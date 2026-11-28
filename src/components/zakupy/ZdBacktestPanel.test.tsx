@@ -140,7 +140,7 @@ describe("panel backtestu — backtest dobiera ustawienia, człowiek tylko włą
           metrics: {
             ...m(2.5, 41_000, 12_000),
             stockouts: { episodes: 30, avgDays: 4.2, everyDays: 85 },
-            sizes: { attempts: 120, nothing: 40, held: 15, deferred: 0, orders: 65, single: 12, singleOne: 2, belowMin: null, medianLines: 6 },
+            sizes: { attempts: 120, nothing: 40, held: 15, heldCases: 6, deferred: 0, orders: 65, single: 12, singleOne: 2, belowMin: null, medianLines: 6 },
           },
         },
         { key: "pessimistic", label: "Automat, opóźnione dostawy", settings: "", metrics: m(3, 41_000, 13_000) },
@@ -150,8 +150,8 @@ describe("panel backtestu — backtest dobiera ustawienia, człowiek tylko włą
     expect(await findByText(/towar wpada w brak średnio co 85 dni i stoi bez stanu 4,2 dni/)).toBeTruthy();
     expect(getByText(/naprawdę co 60 dni, 6,0 dni/)).toBeTruthy();
     expect(getByText("ZD w roku: 65")).toBeTruthy();
-    expect(getByText("1 × 1 wstrzymane: 15")).toBeTruthy();
-    expect(getByText("1 × 1 szt. (pilne): 2")).toBeTruthy();
+    expect(getByText("wstrzymane 1 × 1: 6")).toBeTruthy();
+    expect(getByText("w tym 1 × 1 szt. (pilne): 2")).toBeTruthy();
     expect(queryByText(/odłożone przez minimum/)).toBeNull();
     expect(queryByText(/poniżej minimum/)).toBeNull();
     cleanup();

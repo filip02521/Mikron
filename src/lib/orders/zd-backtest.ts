@@ -180,6 +180,8 @@ export type ZdBacktestSizes = {
   attempts: number;
   nothing: number;
   held: number;
+  /** Wstrzymane mini-ZD liczone jako przypadki: kolejne noce z tą samą wstrzymaną propozycją = jeden. */
+  heldCases?: number;
   deferred: number;
   orders: number;
   single: number;
@@ -788,6 +790,7 @@ export function zdBacktestAttemptSizes(attempts: readonly ZdBacktestAttempt[], m
     attempts: attempts.length,
     nothing: attempts.filter((a) => a.kind === "nothing").length,
     held: attempts.filter((a) => a.kind === "held").length,
+    heldCases: attempts.filter((a, i) => a.kind === "held" && attempts[i - 1]?.kind !== "held").length,
     deferred: attempts.filter((a) => a.kind === "deferred").length,
     orders: orders.length,
     single: orders.filter((a) => a.lines === 1).length,
@@ -796,6 +799,10 @@ export function zdBacktestAttemptSizes(attempts: readonly ZdBacktestAttempt[], m
     medianLines: nearestRank(orders.map((a) => a.lines).sort((a, b) => a - b), 0.5) ?? 0,
   };
 }
+
+/** Dni pokrycia jak `coverDays` minimum: pozycja / tempo; bez tempa nieskończone, chyba że stanu już nie ma (0). */
+export const zdBacktestCoverDays = (c: { position: number; rate: number }) =>
+  c.rate > 0 ? c.position / c.rate : c.position <= 0 ? 0 : Number.POSITIVE_INFINITY;
 
 /**
  * Co nocny przebieg robi z propozycją (`maybeCreateAutoProposal`), w jego kolejności: nic do zamówienia → mini-ZD
@@ -808,7 +815,7 @@ export function zdBacktestGate<C extends { qty: number; rate: number; celTracked
   ctx: { terms: ZdBacktestOrderTerms | null; cycleDays: number; leadDays: number; hasAbc: boolean; holdMini: boolean }
 ): { kind: ZdBacktestAttempt["kind"]; qty: Map<C, number>; attempt: Omit<ZdBacktestAttempt, "t"> } {
   const proposed = cand.filter((c) => c.qty > 0);
-  const urgent = proposed.some((c) => c.rate > 0 && c.position / c.rate < ctx.cycleDays + ctx.leadDays);
+  const urgent = proposed.some((c) => zdBacktestCoverDays(c) < ctx.cycleDays + ctx.leadDays);
   const size = (kind: ZdBacktestAttempt["kind"], lines: ReadonlyArray<{ qty: number; cost: number }>) => ({
     kind,
     lines: lines.length,
@@ -843,7 +850,7 @@ export function zdBacktestApplyOrderTerms<C extends { qty: number; rate: number;
   const value = () => cand.reduce((a, c) => a + (qty.get(c) ?? 0) * c.s.p.cost, 0);
   const v0 = value();
   if (!(v0 > 0) || (min == null && thr == null)) return qty;
-  const cover = (c: C) => (c.rate > 0 ? c.position / c.rate : Number.POSITIVE_INFINITY);
+  const cover = zdBacktestCoverDays;
   const urgent = cand.some((c) => c.qty > 0 && cover(c) < ctx.cycleDays + ctx.leadDays);
   const none = () => new Map(cand.map((c) => [c, 0]));
   if (min != null && v0 < min && !urgent) return none();

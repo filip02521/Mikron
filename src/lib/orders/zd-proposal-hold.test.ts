@@ -65,6 +65,12 @@ describe("mini-ZD w nocnym przebiegu (zdProposalHoldReason)", () => {
     expect(zdProposalHoldReason(ctx([pl(1, 1)], [ten], 2), 7)).not.toBeNull();
   });
 
+  it("towar bez sprzedaży (minimum stanów): bez stanu i bez ZD w drodze — pilny; ze stanem — czeka", () => {
+    expect(zdProposalHoldReason(ctx([pl(1, 1)], [row(1, 0, 0)]), 7)).toBeNull();
+    expect(zdProposalHoldReason(ctx([pl(1, 1)], [row(1, 0, 0, 1)]), 7)).not.toBeNull();
+    expect(zdProposalHoldReason(ctx([pl(1, 1)], [row(1, 2, 0)]), 7)).not.toBeNull();
+  });
+
   it("1 × 1 pod prośbę handlowca idzie (towar pod klienta)", () => {
     expect(zdProposalHoldReason(ctx([pl(1, 1, { prosbaPieces: 1 })], [calm]), 7)).toBeNull();
   });

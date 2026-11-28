@@ -69,10 +69,11 @@ function positionPieces(line: ZdOrderListLine["line"], packaging: PackagingMap):
   return (Number(line.dostepne) || 0) + zdDocumentUnitsToPieces(line.otwarteZd, pack?.unitsPerPackage, pack?.documentUnitMode);
 }
 
-/** Dni pokrycia = pozycja / tempo; bez tempa — nieskończone (nic się nie kończy). */
+/** Dni pokrycia = pozycja / tempo; bez tempa — nieskończone (nic się nie kończy), chyba że stanu już nie ma (0). */
 function coverDays(line: ZdOrderListLine["line"], packaging: PackagingMap): number {
   const v = Number(line.sprzedazDziennie) || 0;
-  return v > 0 ? positionPieces(line, packaging) / v : Number.POSITIVE_INFINITY;
+  const position = positionPieces(line, packaging);
+  return v > 0 ? position / v : position <= 0 ? 0 : Number.POSITIVE_INFINITY;
 }
 
 const valueOf = (lines: readonly ZdAutoProposalLine[]) =>

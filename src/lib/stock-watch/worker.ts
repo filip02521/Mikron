@@ -665,7 +665,8 @@ export type ZdAutoProposalOutcome =
   | { kind: "skipped"; reason: string }
   | { kind: "error"; message: string };
 
-async function maybeCreateAutoProposal(input: {
+/** Eksport dla testu podpięcia (mini-ZD w nocy vs „Przygotuj teraz”). */
+export async function maybeCreateAutoProposal(input: {
   supplierId: string;
   mode: ZdAutoProposalOrigin;
   refreshId: string | null;

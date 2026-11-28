@@ -235,10 +235,10 @@ function StockoutsAndSizes({ metrics, reality }: { metrics: ZdBacktestMetrics; r
   const badges: Array<[string, number]> = (
     [
       ["1 pozycja", sz.single],
-      ["1 × 1 szt. (pilne)", sz.singleOne],
+      ["w tym 1 × 1 szt. (pilne)", sz.singleOne],
       ["poniżej minimum (pilne)", sz.belowMin ?? 0],
       ["odłożone przez minimum", sz.deferred],
-      ["1 × 1 wstrzymane", sz.held],
+      ["wstrzymane 1 × 1", sz.heldCases ?? sz.held],
     ] as Array<[string, number]>
   ).filter(([, n]) => n > 0);
   return (
