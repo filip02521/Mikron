@@ -46,6 +46,7 @@ export function ZdEstimatePairsModal({
   onError,
   seed = null,
   onSeedConsumed,
+  onUseBom,
 }: {
   open: boolean;
   onClose: () => void;
@@ -55,6 +56,8 @@ export function ZdEstimatePairsModal({
   /** Dwa zaznaczone towary ze szacunku — tylko wybór ról + ratio. */
   seed?: readonly [ZdPairSeedProduct, ZdPairSeedProduct] | null;
   onSeedConsumed?: () => void;
+  /** Zestaw składany u nas → okno Składów (z tymi samymi towarami, jeśli są zaznaczone). */
+  onUseBom?: () => void;
 }) {
   const searchId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -255,6 +258,24 @@ export function ZdEstimatePairsModal({
             </p>
           </div>
         </div>
+        {onUseBom ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-slate-200/80 pt-3">
+            <p className="w-full min-w-0 text-xs leading-relaxed text-slate-600 sm:w-auto sm:flex-1">
+              <span className="font-semibold text-slate-900">
+                {ZD_ESTIMATE_UI.pairsAssembledKitTitle}
+              </span>{" "}
+              {ZD_ESTIMATE_UI.pairsAssembledKitBody}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={onUseBom}
+            >
+              {ZD_ESTIMATE_UI.pairsAssembledKitCta}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {fromSeed && seed && seedPack && seedPiece ? (
