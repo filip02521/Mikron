@@ -2,35 +2,42 @@ import type { TeethKind } from "@/lib/teeth/teeth-catalog-types";
 import type { TeethMouldShapeGroup, TeethMouldShapeId } from "@/lib/teeth/teeth-mould-shape-groups";
 
 /**
- * Karta fasonów SR Vivodent S DCL (Ivoclar, PDF 13267).
- * Przody: trójkątne / owalne / kwadratowe (górne) + dolne A3–A10.
+ * Karta fasonów SR Vivodent S PE / S DCL (Ivoclar 688409, wydania 2017 i 2023; PDF przy towarze 13267).
+ * Oba warianty mają te same fasony. Kształt wg ikon tabeli kombinacji: ▲ trójkątne, ● owalne, ■ kwadratowe
+ * (kolejność w grupie: rozmiar Small → Large).
  */
 
-/** Górne — trójkątne (A1*). */
-export const VIVODENT_DCL_UPPER_TRIANGULAR = [
-  "A11", "A12", "A13", "A14", "A15", "A17",
-] as const;
+/** Górne — trójkątne (▲). */
+export const VIVODENT_DCL_UPPER_TRIANGULAR = ["A22", "A42", "A25", "A26", "A27", "A68"] as const;
 
-/** Górne — owalne (A2* + A32, A36). */
-export const VIVODENT_DCL_UPPER_OVAL = [
-  "A22", "A24", "A24B", "A25", "A26", "A27", "A32", "A36",
-] as const;
+/** Górne — owalne (●). */
+export const VIVODENT_DCL_UPPER_OVAL = ["A44", "A54", "A14"] as const;
 
-/** Górne — kwadratowe (A4*, A5*, A6*). */
-export const VIVODENT_DCL_UPPER_SQUARE = [
-  "A41", "A42", "A44", "A54", "A56", "A66", "A68",
-] as const;
+/** Górne — kwadratowe (■). */
+export const VIVODENT_DCL_UPPER_SQUARE = ["A11", "A13", "A12", "A24B", "A66", "A15", "A17"] as const;
 
 /** Dolne przody. */
 export const VIVODENT_DCL_LOWER_ANTERIOR = [
   "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10",
 ] as const;
 
-export const VIVODENT_DCL_ANTERIOR = [
+/**
+ * Kody spoza karty S DCL (starsza lista OnTime) — przyjmowane w starych listach i z OCR,
+ * ale nie pokazywane w wyborze fasonu.
+ */
+export const VIVODENT_DCL_LEGACY_UPPER = ["A24", "A32", "A36", "A41", "A56"] as const;
+
+/** Fasony z karty Ivoclar (bez legacy) — wspólne dla S DCL i S PE. */
+export const VIVODENT_S_CHART_ANTERIOR = [
   ...VIVODENT_DCL_UPPER_TRIANGULAR,
   ...VIVODENT_DCL_UPPER_OVAL,
   ...VIVODENT_DCL_UPPER_SQUARE,
   ...VIVODENT_DCL_LOWER_ANTERIOR,
+] as const;
+
+export const VIVODENT_DCL_ANTERIOR = [
+  ...VIVODENT_S_CHART_ANTERIOR,
+  ...VIVODENT_DCL_LEGACY_UPPER,
 ] as const;
 
 const VIVODENT_DCL_SHAPE_LOOKUP: ReadonlyMap<string, TeethMouldShapeId> = new Map([
@@ -44,33 +51,13 @@ export function ivoclarVivodentDclMouldShapeGroups(kind: TeethKind): TeethMouldS
   if (kind !== "anterior") return [];
 
   return [
-    {
-      shapeId: "triangular",
-      label: "Trójkątne",
-      hint: "Górne · A1*",
-      moulds: VIVODENT_DCL_UPPER_TRIANGULAR,
-    },
-    {
-      shapeId: "square",
-      label: "Kwadratowe",
-      hint: "Górne · A4-A6*",
-      moulds: VIVODENT_DCL_UPPER_SQUARE,
-    },
-    {
-      shapeId: "oval",
-      label: "Owalne",
-      hint: "Górne · A2*",
-      moulds: VIVODENT_DCL_UPPER_OVAL,
-    },
-    {
-      shapeId: "lower",
-      label: "Dolne",
-      hint: "A3-A10",
-      moulds: VIVODENT_DCL_LOWER_ANTERIOR,
-    },
+    { shapeId: "triangular", label: "Trójkątne", hint: "Górne · ▲", moulds: VIVODENT_DCL_UPPER_TRIANGULAR },
+    { shapeId: "square", label: "Kwadratowe", hint: "Górne · ■", moulds: VIVODENT_DCL_UPPER_SQUARE },
+    { shapeId: "oval", label: "Owalne", hint: "Górne · ●", moulds: VIVODENT_DCL_UPPER_OVAL },
+    { shapeId: "lower", label: "Dolne", hint: "A3-A10", moulds: VIVODENT_DCL_LOWER_ANTERIOR },
   ];
 }
 
 export function inferIvoclarVivodentDclShapeId(mould: string): TeethMouldShapeId {
-  return VIVODENT_DCL_SHAPE_LOOKUP.get(mould.trim()) ?? "all";
+  return VIVODENT_DCL_SHAPE_LOOKUP.get(mould.trim().toUpperCase()) ?? "all";
 }

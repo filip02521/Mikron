@@ -189,9 +189,8 @@ Rozróżnij po kontekście:
   ivoclar_vivodent_dcl: `
 ### Ivoclar SR Vivodent S DCL - wskazówki specyficzne:
 - Kolory: VITA (A1-D4) + BL1-BL4.
-- Przody górne trójkątne: A11, A12, A13, A14, A15, A17.
-- Przody górne owalne: A22, A24, A24B, A25, A26, A27, A32, A36.
-- Przody górne kwadratowe: A41, A42, A44, A54, A56, A66, A68.
+- Przody górne (karta Ivoclar): A11, A12, A13, A14, A15, A17, A22, A24B, A25, A26, A27, A42, A44, A54, A66, A68.
+- Starsze kody spotykane na kartkach: A24, A32, A36, A41, A56 - też prawidłowe fasony.
 - Przody dolne: A3, A4, A5, A6, A7, A8, A9, A10.
 - NIE MA boków - boki to Orthotyp DCL.
 

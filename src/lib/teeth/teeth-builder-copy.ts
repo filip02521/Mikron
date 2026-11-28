@@ -74,7 +74,7 @@ export function teethBuilderEmptyListExample(
     return "Dodaj pierwszą pozycję - np. A2 · NU5 × 2 klapki (Typ, U=góra) lub LU5 (Lingual).";
   }
   if (productLine === "ivoclar_vivodent_dcl" && kind === "anterior") {
-    return "Dodaj pierwszą pozycję - np. A2 · A25 × 4 klapki (owalne) lub A7 (dolne).";
+    return "Dodaj pierwszą pozycję - np. A2 · A25 × 4 klapki (trójkątne) lub A7 (dolne).";
   }
   if (productLine === "ivoclar_orthotyp_dcl" && kind === "posterior") {
     return "Dodaj pierwszą pozycję - np. A2 · N5U × 2 klapki (góra) lub N5L (dół) / LU5 (Lingual).";

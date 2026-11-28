@@ -32,11 +32,7 @@ import {
   inferIvoclarPhonaresIiShapeId,
   ivoclarPhonaresIiMouldShapeGroups,
 } from "./ivoclar-phonares-ii-mould-shapes";
-import {
-  inferIvoclarVivodentSpeShapeId,
-  ivoclarOrthotypSpeMouldShapeGroups,
-  ivoclarVivodentSpeMouldShapeGroups,
-} from "./ivoclar-spe-mould-shapes";
+import { ivoclarOrthotypSpeMouldShapeGroups } from "./ivoclar-spe-mould-shapes";
 
 /** Boki Orthotyp (S DCL i S PE): szczęka w fasonie N*U / N*L. */
 function isOrthotypLine(productLine: TeethProductLine | null | undefined): boolean {
@@ -131,14 +127,11 @@ export function mouldShapeGroupsFor(
   if (productLine === "ivoclar_phonares_ii") {
     return ivoclarPhonaresIiMouldShapeGroups(kind);
   }
-  if (productLine === "ivoclar_vivodent_dcl") {
+  if (productLine === "ivoclar_vivodent_dcl" || productLine === "ivoclar_vivodent_pe") {
     return ivoclarVivodentDclMouldShapeGroups(kind);
   }
   if (productLine === "ivoclar_orthotyp_dcl") {
     return ivoclarOrthotypDclMouldShapeGroups(kind);
-  }
-  if (productLine === "ivoclar_vivodent_pe") {
-    return ivoclarVivodentSpeMouldShapeGroups(kind);
   }
   if (productLine === "ivoclar_orthotyp_pe") {
     return ivoclarOrthotypSpeMouldShapeGroups(kind);
@@ -186,14 +179,11 @@ export function inferShapeIdForMould(
   if (productLine === "ivoclar_phonares_ii") {
     return inferIvoclarPhonaresIiShapeId(trimmed);
   }
-  if (productLine === "ivoclar_vivodent_dcl") {
+  if (productLine === "ivoclar_vivodent_dcl" || productLine === "ivoclar_vivodent_pe") {
     return inferIvoclarVivodentDclShapeId(trimmed);
   }
   if (isOrthotypLine(productLine)) {
     return inferIvoclarOrthotypDclShapeId(trimmed);
-  }
-  if (productLine === "ivoclar_vivodent_pe") {
-    return inferIvoclarVivodentSpeShapeId(trimmed);
   }
   if (productLine === "wiedent_estetic" && kind === "anterior") {
     return inferWiedentEsteticShapeId(trimmed);
