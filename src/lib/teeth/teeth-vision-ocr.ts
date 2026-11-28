@@ -1,6 +1,7 @@
 import {
   createTeethGroupDraft,
   groupTeethDetails,
+  TEETH_GROUP_MAX_COUNT,
   type TeethCatalogRef,
   type TeethGroupDraft,
   type TeethJaw,
@@ -42,7 +43,7 @@ export type TeethVisionOcrResult =
   | { ok: false; error: string };
 
 const MAX_OCR_ITEMS = 500;
-const MAX_OCR_COUNT = 200;
+const MAX_OCR_COUNT = TEETH_GROUP_MAX_COUNT;
 
 type RawOcrItem = {
   productLine?: unknown;

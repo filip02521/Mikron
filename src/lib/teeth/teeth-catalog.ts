@@ -374,6 +374,9 @@ export function teethGroupsFromDetails(
   );
 }
 
+/** Górny limit klapek jednej pozycji listy (wpis ręczny i OCR); prośby bywają na 300+ klapek. */
+export const TEETH_GROUP_MAX_COUNT = 999;
+
 export function expandTeethGroups(groups: TeethGroupDraft[]): TeethLineDetail[] {
   const result: TeethLineDetail[] = [];
   let position = 1;
