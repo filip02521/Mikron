@@ -109,6 +109,8 @@ export type ZdEstimatePrepFormProps = {
   onManualDataOdChange: (value: string) => void;
   onManualDataDoChange: (value: string) => void;
   salesWindowSource: "stock" | "manual";
+  /** Okno (np. zostawione po zmianie zakresu) ≠ okno z karty wybranego dostawcy. */
+  salesWindowDiffersFromCard: boolean;
   onRestoreSalesWindowFromStock: () => void;
   showAdvanced: boolean;
   onToggleAdvanced: () => void;
@@ -221,6 +223,7 @@ export function ZdEstimatePrepForm({
   onManualDataOdChange,
   onManualDataDoChange,
   salesWindowSource,
+  salesWindowDiffersFromCard,
   onRestoreSalesWindowFromStock,
   showAdvanced,
   onToggleAdvanced,
@@ -924,10 +927,12 @@ export function ZdEstimatePrepForm({
                 />
               </Field>
             </div>
-            {salesWindowSource === "manual" ? (
+            {salesWindowSource === "manual" || salesWindowDiffersFromCard ? (
               <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200/90 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-950">
                 <span className="font-medium">
-                  {ZD_ESTIMATE_UI.advancedSalesWindowManualNote}
+                  {salesWindowSource === "manual"
+                    ? ZD_ESTIMATE_UI.advancedSalesWindowManualNote
+                    : ZD_ESTIMATE_UI.advancedSalesWindowKeptNote}
                 </span>
                 <Button
                   type="button"

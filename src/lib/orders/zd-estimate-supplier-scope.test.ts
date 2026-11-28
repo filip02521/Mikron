@@ -176,6 +176,7 @@ describe("parseZdEstimateLaunchQuery", () => {
       grupaId: null,
       cechaId: null,
       leadTimeHorizon: false,
+      salesWindow: null,
     });
   });
 
@@ -210,6 +211,25 @@ describe("buildZdEstimateLaunchHref", () => {
     expect(buildZdEstimateLaunchHref("s1", { leadTimeHorizon: true })).toBe(
       "/zakupy/szacunek?from=daily&supplierId=s1&autorun=1&horizon=1"
     );
+  });
+
+  it("okno sprzedaży z Kreatora wraca w parserze", () => {
+    const href = buildZdEstimateLaunchHref("s1", {
+      salesWindow: { dataOd: "2026-09-30", dataDo: "2026-11-28", manual: true },
+    });
+    expect(href).toBe(
+      "/zakupy/szacunek?from=daily&supplierId=s1&autorun=1&od=2026-09-30&do=2026-11-28&okno=reczne"
+    );
+    const q = Object.fromEntries(new URL(href, "http://x").searchParams);
+    expect(parseZdEstimateLaunchQuery(q).salesWindow).toEqual({
+      dataOd: "2026-09-30",
+      dataDo: "2026-11-28",
+      manual: true,
+    });
+    expect(parseZdEstimateLaunchQuery({ supplierId: "s1" }).salesWindow).toBeNull();
+    expect(
+      parseZdEstimateLaunchQuery({ od: "2026-11-28", do: "2026-09-30" }).salesWindow
+    ).toBeNull();
   });
 });
 
