@@ -103,6 +103,14 @@ describe("zdAutomatSupplierView", () => {
     const ctx = { todayKey: WED, nightPassed: true };
     const nothing = supplier({ lastAttempt: { at: `${WED}T04:40:00.000Z`, kind: "nothing_to_order", detail: null } });
     expect(zdAutomatSupplierView(nothing, ctx)).toMatchObject({ attemptProblem: null, attemptNote: "dziś: nic do zamówienia" });
+    // wstrzymane mini-ZD: powód z workera, nie problem
+    const held = supplier({
+      lastAttempt: { at: `${WED}T04:40:00.000Z`, kind: "nothing_to_order", detail: "za mało na ZD (1 towar × 1 szt.), dołączy do kolejnej propozycji" },
+    });
+    expect(zdAutomatSupplierView(held, ctx)).toMatchObject({
+      attemptProblem: null,
+      attemptNote: "dziś: za mało na ZD (1 towar × 1 szt.), dołączy do kolejnej propozycji",
+    });
     // termin dziś (brak propozycji), noc przeszła, wynik próby wczorajszy — dostawca nie był liczony
     const stale = supplier({ lastAttempt: { at: "2026-10-27T04:40:00.000Z", kind: "nothing_to_order", detail: null } });
     expect(zdAutomatSupplierView(stale, ctx).attemptProblem).toBe("dziś termin, a nocny przebieg nie policzył dostawcy");

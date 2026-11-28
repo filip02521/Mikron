@@ -126,4 +126,37 @@ describe("panel backtestu — backtest dobiera ustawienia, człowiek tylko włą
     expect(queryByText("Automat ma już te ustawienia.")).toBeNull();
     expect(getByRole("button", { name: "Policz ponownie" }).className).not.toContain("hover:bg-slate-100");
   });
+
+  it("v4: co ile towar wpada w brak i wielkość ZD — odznaki tylko dla niezerowych; v3 bez tej linii", async () => {
+    const v4 = result({
+      version: 4,
+      reality: { zeroShare: 4, avgStock: 60_000, cycleDays: 14, stockouts: { episodes: 40, avgDays: 6, everyDays: 60 } },
+      variants: [
+        { key: "kreator", label: "Kreator dziś", settings: "", metrics: m(5, 70_000, 20_000) },
+        {
+          key: "automat",
+          label: "Automat",
+          settings: "",
+          metrics: {
+            ...m(2.5, 41_000, 12_000),
+            stockouts: { episodes: 30, avgDays: 4.2, everyDays: 85 },
+            sizes: { attempts: 120, nothing: 40, held: 15, deferred: 0, orders: 65, single: 12, singleOne: 2, belowMin: null, medianLines: 6 },
+          },
+        },
+        { key: "pessimistic", label: "Automat, opóźnione dostawy", settings: "", metrics: m(3, 41_000, 13_000) },
+      ],
+    });
+    const { findByText, getByText, queryByText } = open(classic, run(v4));
+    expect(await findByText(/towar wpada w brak średnio co 85 dni i stoi bez stanu 4,2 dni/)).toBeTruthy();
+    expect(getByText(/naprawdę co 60 dni, 6,0 dni/)).toBeTruthy();
+    expect(getByText("ZD w roku: 65")).toBeTruthy();
+    expect(getByText("1 × 1 wstrzymane: 15")).toBeTruthy();
+    expect(getByText("1 × 1 szt. (pilne): 2")).toBeTruthy();
+    expect(queryByText(/odłożone przez minimum/)).toBeNull();
+    expect(queryByText(/poniżej minimum/)).toBeNull();
+    cleanup();
+    const v3 = open(classic, run(result()));
+    expect((await v3.findAllByText("Koszt roku")).length).toBeGreaterThan(0);
+    expect(v3.queryByText(/ZD w roku: /)).toBeNull();
+  });
 });

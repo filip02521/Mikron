@@ -13,7 +13,8 @@ import { polishPluralWord } from "@/lib/email/polish-plural";
 import { IconCheck, IconChevronDown } from "@/components/icons/StrokeIcons";
 import type { ZdBacktestProgress, ZdBacktestResult, ZdBacktestRun } from "@/lib/data/zd-backtest-run";
 import type { ZdSupplierOrderPolicyRow } from "@/lib/data/zd-supplier-order-policy";
-import type { ZdBacktestVerdictKind } from "@/lib/orders/zd-backtest";
+import type { ZdBacktestMetrics, ZdBacktestVerdictKind } from "@/lib/orders/zd-backtest";
+import { Badge } from "@/components/ui/Badge";
 import { formatWarsawDateTime } from "@/lib/time/warsaw";
 import { ZD_BACKTEST_SEARCH_VERSION, ZD_BACKTEST_VERDICT_LABEL, zdBacktestApplyBlock, zdBacktestCycleText } from "@/lib/orders/zd-automat-status";
 
@@ -219,6 +220,44 @@ function AnswerMetric({ label, value, base, baseLabel, better }: { label: string
           {baseLabel} {base}
         </span>
       </dd>
+    </div>
+  );
+}
+
+const days = (v: number) => `${v >= 10 ? nf0.format(v) : nf1.format(v)} dni`;
+
+/** Co ile towar wpada w brak i jak duże są ZD automatu (wyniki od v4 — starsze nie mają tych pól). */
+function StockoutsAndSizes({ metrics, reality }: { metrics: ZdBacktestMetrics; reality: ZdBacktestResult["reality"] }) {
+  const so = metrics.stockouts;
+  const sz = metrics.sizes;
+  if (!so || !sz) return null;
+  const real = reality.stockouts;
+  const badges: Array<[string, number]> = (
+    [
+      ["1 pozycja", sz.single],
+      ["1 × 1 szt. (pilne)", sz.singleOne],
+      ["poniżej minimum (pilne)", sz.belowMin ?? 0],
+      ["odłożone przez minimum", sz.deferred],
+      ["1 × 1 wstrzymane", sz.held],
+    ] as Array<[string, number]>
+  ).filter(([, n]) => n > 0);
+  return (
+    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-sm text-slate-700">
+      <p>
+        <span className="font-medium text-slate-900">Braki: </span>
+        {so.everyDays != null && so.avgDays != null
+          ? `towar wpada w brak średnio co ${days(so.everyDays)} i stoi bez stanu ${days(so.avgDays)}`
+          : "w roku bez braków"}
+        {real?.everyDays != null && real.avgDays != null ? (
+          <span className="text-slate-500">{` (naprawdę co ${days(real.everyDays)}, ${days(real.avgDays)})`}</span>
+        ) : null}
+      </p>
+      <p className="flex flex-wrap items-center gap-1.5">
+        <span className="me-1 font-medium text-slate-900">{`ZD w roku: ${nf0.format(sz.orders)}`}</span>
+        {badges.map(([label, n]) => (
+          <Badge key={label}>{`${label}: ${nf0.format(n)}`}</Badge>
+        ))}
+      </p>
     </div>
   );
 }
@@ -597,6 +636,7 @@ export function ZdBacktestPanel({
                     Gdy dostawca się spóźnia (towar dopiero z ostatnią dostawą), braki rosną do {pct(pessimistic.metrics.zeroShare)}.
                   </p>
                 ) : null}
+                <StockoutsAndSizes metrics={automat.metrics} reality={result.reality} />
                 {result.verdict.kind === "fails" ? (
                   <p className="mt-2 text-sm font-medium text-amber-900">
                     Nawet najlepsze ustawienia mają więcej braków niż naprawdę i nie są tańsze od Kreatora - zostań przy Kreatorze.

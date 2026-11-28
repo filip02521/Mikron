@@ -26,6 +26,7 @@ import { computeZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
 import { zdDocumentUnitsToPieces } from "@/lib/orders/zd-estimate-units";
 import type { ZdOrderListLine } from "@/lib/orders/zd-order-list";
 import { formatZdMinimumZl, isPlnCurrency, ZD_TOP_UP_MAX_GAP_SHARE } from "@/lib/orders/zd-proposal-minimum-notice";
+import { zdProposalMiniHoldReason } from "@/lib/orders/zd-proposal-hold";
 import type { ZdProposalHookContext } from "@/lib/orders/zd-proposal-hook-context";
 import { unitPricePerPiece } from "@/lib/stock-watch/analysis";
 
@@ -77,6 +78,26 @@ function coverDays(line: ZdOrderListLine["line"], packaging: PackagingMap): numb
 const valueOf = (lines: readonly ZdAutoProposalLine[]) =>
   round2(lines.reduce((a, l) => a + (l.priceNet != null ? l.priceNet * l.pieces : 0), 0));
 
+/** Linie pilne: prośba albo (dostępne + otwarte ZD) / tempo < cykl + czas dostawy. */
+function urgentLineCount(ctx: ZdProposalHookContext, lines: readonly ZdAutoProposalLine[], cycleDays: number): number {
+  const listByTw = new Map(ctx.list.lines.map((l) => [l.line.tw_Id, l]));
+  const urgentDays = cycleDays + (ctx.horizon?.automatLeadDays ?? ctx.horizon?.leadDays ?? ZD_MINIMUM_DEFAULT_DAYS);
+  return lines.filter((l) => {
+    if (l.prosbaPieces > 0) return true;
+    const row = listByTw.get(l.twId);
+    return row != null && coverDays(row.line, ctx.engine.packagingLookup) < urgentDays;
+  }).length;
+}
+
+/**
+ * Nocna propozycja pusta albo „1 towar × 1 szt.” bez pilnej linii — nie powstaje (`zdProposalMiniHoldReason`).
+ * Pilność jak w minimum; liczona przed cenami i progami, więc działa też u dostawcy bez minimum.
+ */
+export function zdProposalHoldReason(ctx: ZdProposalHookContext, cycleDays: number | null): string | null {
+  const urgent = urgentLineCount(ctx, ctx.lines, cycleDays ?? ZD_MINIMUM_DEFAULT_DAYS) > 0;
+  return zdProposalMiniHoldReason(ctx.lines.map((l) => l.pieces), urgent);
+}
+
 export async function decideZdProposalMinimum(
   ctx: ZdProposalHookContext,
   deps: ZdProposalMinimumDeps
@@ -119,14 +140,8 @@ export async function decideZdProposalMinimum(
     return ok(lines);
   }
 
-  const listByTw = new Map(ctx.list.lines.map((l) => [l.line.tw_Id, l]));
   const cycleDays = deps.cycleDays ?? ZD_MINIMUM_DEFAULT_DAYS;
-  const urgentDays = cycleDays + (ctx.horizon?.automatLeadDays ?? ctx.horizon?.leadDays ?? ZD_MINIMUM_DEFAULT_DAYS);
-  const urgent = lines.filter((l) => {
-    if (l.prosbaPieces > 0) return true;
-    const row = listByTw.get(l.twId);
-    return row != null && coverDays(row.line, packaging) < urgentDays;
-  }).length;
+  const urgent = urgentLineCount(ctx, lines, cycleDays);
   const urgentWhy = `${urgent} ${polishPluralWord(urgent, "pozycja pilna", "pozycje pilne", "pozycji pilnych")} (prośba albo koniec stanu przed kolejną dostawą)`;
 
   if (minApplies && value < min) {

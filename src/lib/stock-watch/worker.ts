@@ -31,7 +31,7 @@ import { zdDeliveryRisk, type ZdOrderHorizon } from "@/lib/orders/zd-order-horiz
 import { loadZdOrderHorizons } from "@/lib/orders/zd-order-horizon-load";
 import type { ZdProposalHookContext } from "@/lib/orders/zd-proposal-hook-context";
 import { applyZdProposalGuards } from "@/lib/orders/zd-proposal-guards";
-import { applyZdProposalMinimum } from "@/lib/orders/zd-proposal-minimum";
+import { applyZdProposalMinimum, zdProposalHoldReason } from "@/lib/orders/zd-proposal-minimum";
 import { buildZdOrderList } from "@/lib/orders/zd-order-list";
 import { zdAutoProposalBlockReason } from "@/lib/orders/zd-auto-proposal-create";
 import { collectZdPackagingPairConflicts } from "@/lib/orders/zd-estimate-packaging-pair-conflict";
@@ -633,7 +633,12 @@ async function computeSupplierOrder(input: {
   if (proposal && input.proposalMode !== "review") {
     await recordZdAutomatAttempt(supplier.id, {
       kind: proposal.kind,
-      detail: proposal.kind === "skipped" ? proposal.reason : proposal.kind === "error" ? proposal.message : null,
+      detail:
+        proposal.kind === "skipped" || proposal.kind === "nothing_to_order"
+          ? (proposal.reason ?? null)
+          : proposal.kind === "error"
+            ? proposal.message
+            : null,
     });
   }
 
@@ -653,7 +658,8 @@ async function computeSupplierOrder(input: {
 /** Wynik próby propozycji — „Przygotuj teraz” pokazuje go zamiast zgadywać. */
 export type ZdAutoProposalOutcome =
   | { kind: "created"; id: string }
-  | { kind: "nothing_to_order" }
+  /** `reason`: wstrzymana mini-propozycja (1 towar × 1 szt. bez pilnych) — bez wiersza, próba kolejnej nocy. */
+  | { kind: "nothing_to_order"; reason?: string }
   | { kind: "not_due" }
   | { kind: "disabled" }
   | { kind: "skipped"; reason: string }
@@ -695,6 +701,10 @@ async function maybeCreateAutoProposal(input: {
       dniZapasuUsed: input.dniZapasuUsed,
       dataDo: input.dataDo,
     };
+    // Mini-ZD (1 towar × 1 szt.) bez pilnych nie powstaje — bez wiersza termin się nie przesuwa, próba kolejnej nocy.
+    // „Przygotuj teraz” i przeliczenie w panelu to decyzja człowieka — idą zawsze.
+    const held = force ? null : zdProposalHoldReason(ctx, policy.cycleDays);
+    if (held) return { kind: "nothing_to_order", reason: held };
     // Najpierw ceny kartotekowe i minimum (dopełnienie dodaje linie), potem bezpieczniki na końcowej liście —
     // flagi wartościowe liczą się z tej samej ceny, którą zapisuje propozycja, a dopełnienie też jest sprawdzone.
     const minimum = await applyZdProposalMinimum(ctx);

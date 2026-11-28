@@ -204,7 +204,13 @@ export function zdAutomatSupplierView(
     nextKey: zdAutomatNextProposalKey(s, ctx),
     pending: s.proposals[0]?.status === "pending" ? s.proposals[0] : null,
     attemptProblem,
-    attemptNote: attemptToday && !attemptProblem ? (ATTEMPT_NOTE[a.kind] ?? null) : null,
+    // „nic do zamówienia” z powodem = wstrzymane mini-ZD (1 towar × 1 szt.) — powód z workera.
+    attemptNote:
+      attemptToday && !attemptProblem
+        ? a.kind === "nothing_to_order" && a.detail?.trim()
+          ? `dziś: ${a.detail.trim()}`
+          : (ATTEMPT_NOTE[a.kind] ?? null)
+        : null,
   };
 }
 

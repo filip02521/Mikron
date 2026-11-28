@@ -145,6 +145,14 @@ Po policzeniu wszystkich linii dostawcy:
    - z liniami pilnymi → wysłać mimo minimum/progu, powód w logu.
    Linia bez ceny → propozycji nie odkładamy i nie dopełniamy (wartość nieznana).
 
+**Mini-ZD (2026-11-28).** Przed minimum, także u dostawcy bez minimum i progu: nocna propozycja z jednym
+towarem × 1 szt. (sztuki, które przyjadą — 1 paczka po 10 szt. to nie mini-ZD) bez linii pilnej (prośba albo
+pilność jak w p. 2) **nie powstaje** (`zdProposalHoldReason`). Wiersza nie ma, więc termin cyklu się nie
+przesuwa: kolejnej nocy automat liczy jeszcze raz i towar wchodzi do następnej propozycji (panel dzienny: „dziś: za
+mało na ZD…”). Pusta propozycja nie powstawała już wcześniej („nic do zamówienia”). „Przygotuj teraz” i przeliczenie
+w panelu idą zawsze. Backtest liczy to samo (`zdBacktestGate`, wynik v4): próby jak worker (po pustej / wstrzymanej
+kolejnej nocy, po utworzonej lub odłożonej po cyklu), rozkład wielkości ZD i epizody braku.
+
 ### 3.5. Bezpieczniki
 
 | Bezpiecznik | Reguła | Skutek |
