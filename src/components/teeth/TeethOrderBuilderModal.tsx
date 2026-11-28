@@ -58,9 +58,10 @@ import { plKlapka } from "@/lib/ui/polish-plurals";
 import { panelChoiceChipClass, panelChoiceChipIdleClass, panelChoiceChipSelectedClass } from "@/lib/ui/ontime-theme";
 import { askConfirm } from "@/components/ui/ConfirmHost";
 
-const TEETH_MODAL_SHELL_LAYOUT = {
-  bodyScroll: false,
-  bodyClassName: "overflow-visible px-3 py-3 sm:px-5",
+export const TEETH_MODAL_SHELL_LAYOUT = {
+  // Treść przewija się, stopka z „Zapisz” zostaje na dole — przy dużej czcionce (xlarge) inaczej znika pod krawędzią.
+  bodyScroll: true,
+  bodyClassName: "overscroll-contain px-3 py-3 sm:px-5",
   className:
     "top-[max(0.5rem,env(safe-area-inset-top))] max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-0.75rem)] -translate-y-0",
 } as const;
@@ -339,8 +340,8 @@ function TeethDualKindOrderBuilderModal({
       titleHint={TEETH_DUAL_MODAL_TITLE_HINT}
       {...TEETH_MODAL_SHELL_LAYOUT}
       footer={
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
+        <div className="w-full min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -732,8 +733,8 @@ function TeethSingleKindOrderBuilderModal({
       titleHint={teethSingleModalTitleHint(productLine)}
       {...TEETH_MODAL_SHELL_LAYOUT}
       footer={
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
+        <div className="w-full min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"

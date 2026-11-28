@@ -9,6 +9,7 @@ import {
   type TeethBuilderStep,
 } from "@/lib/teeth/teeth-builder-copy";
 import {
+  TEETH_GROUP_MAX_COUNT,
   TEETH_KIND_LABELS,
   type TeethGroupDraft,
   type TeethKind,
@@ -341,24 +342,24 @@ export function TeethBuilderQuantityRow({
             <input
               type="number"
               min={1}
-              max={99}
+              max={TEETH_GROUP_MAX_COUNT}
               disabled={disabled}
               value={count}
               onFocus={(e) => e.target.select()}
               onChange={(e) => {
                 const n = parseInt(e.target.value, 10);
-                onCountChange(Number.isFinite(n) && n >= 1 ? Math.min(99, n) : 1);
+                onCountChange(Number.isFinite(n) && n >= 1 ? Math.min(TEETH_GROUP_MAX_COUNT, n) : 1);
               }}
               className={cn(
-                "w-11 border-x border-slate-200/90 bg-card py-1 text-center text-xs font-semibold tabular-nums",
+                "w-14 border-x border-slate-200/90 bg-card py-1 text-center text-xs font-semibold tabular-nums",
                 controlFocusClass,
               )}
               aria-label="Liczba klapek tej pozycji"
             />
             <QuantityStepButton
               label="+"
-              disabled={disabled || count >= 99}
-              onClick={() => onCountChange(Math.min(99, count + 1))}
+              disabled={disabled || count >= TEETH_GROUP_MAX_COUNT}
+              onClick={() => onCountChange(Math.min(TEETH_GROUP_MAX_COUNT, count + 1))}
             />
           </div>
         </div>
