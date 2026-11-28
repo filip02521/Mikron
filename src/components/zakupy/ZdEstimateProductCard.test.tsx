@@ -216,6 +216,24 @@ describe("ZdEstimateProductCard", () => {
     expect(screen.getByText("Brak sprzedaży w wybranym okresie.")).toBeTruthy();
   });
 
+  it("ZD sprzed reguły opakowania: ilość w sztukach, bez mnożenia przez paczkę", async () => {
+    historyMock.mockResolvedValueOnce({
+      ...movementHistory,
+      purchases: {
+        ok: true,
+        rows: [{ ...movementHistory.purchases.rows[0]!, qtyInPieces: true }],
+      },
+    });
+    renderCard();
+    await screen.findByText("Przyjęto");
+    const movement = screen.getAllByRole("region", { name: "Ruch towaru" })[0]!;
+    // Ten sam ZD co wyżej (36), ale sprzed reguły 5 szt./worek: +36 szt, nie +180.
+    expect(within(movement).getAllByText("+36 szt").length).toBeGreaterThan(0);
+    expect(within(movement).queryByText("+180 szt")).toBeNull();
+    expect(screen.getAllByText("36 szt").length).toBeGreaterThan(0);
+    expect(screen.queryByText("36 worek")).toBeNull();
+  });
+
   it("sprzedaż: kliknięty klient zawęża dokumenty, chip zdejmuje filtr", async () => {
     historyMock.mockResolvedValueOnce(movementHistory);
     renderCard();

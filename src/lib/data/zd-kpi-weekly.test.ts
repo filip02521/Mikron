@@ -115,7 +115,7 @@ describe("zd-kpi-weekly — minima", () => {
 });
 
 describe("zd-kpi-weekly — cena z ostatniego ZD za sztukę", () => {
-  it("opakowanie w trybie paczek dzieli cenę; tryb wielokrotności sztuk i brak opakowania zostawia; para wygrywa", () => {
+  it("dzieli tylko para; reguła opakowania (oba tryby) i brak opakowania zostawiają cenę karty", () => {
     const m = zdKpiLastZdPricePerPiece(
       [
         { twId: 1, priceNet: 100 },
@@ -131,7 +131,7 @@ describe("zd-kpi-weekly — cena z ostatniego ZD za sztukę", () => {
       ],
       [{ packTwId: 4, unitsPerPack: 6 }]
     );
-    expect(m.get(1)).toBe(10);
+    expect(m.get(1)).toBe(100);
     expect(m.get(2)).toBe(100);
     expect(m.get(3)).toBe(100);
     expect(m.get(4)).toBe(10);

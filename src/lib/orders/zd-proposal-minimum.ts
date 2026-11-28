@@ -125,7 +125,7 @@ export async function decideZdProposalMinimum(
       notes.push("Ceny kartotekowe z Subiekta niedostępne - wartość z cen ostatnich ZD.");
     }
   };
-  // Za sztukę, jak `priceNet` w workerze: obie ceny są w jednostce dokumentu ZD.
+  // Za sztukę, jak `priceNet` w workerze: obie ceny są za jednostkę karty Subiekta (dzieli tylko para).
   const priceOf = (twId: number) =>
     unitPricePerPiece(catalog.get(twId) ?? ctx.prices.get(twId)?.priceNet ?? null, packaging.get(twId) ?? null);
 
