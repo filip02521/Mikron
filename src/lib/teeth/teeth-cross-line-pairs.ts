@@ -6,6 +6,7 @@ export const TEETH_CROSS_LINE_DUAL_KIND_PAIRS: ReadonlyArray<
 > = [
   ["ivoclar_ivostar", "ivoclar_gnathostar"],
   ["ivoclar_vivodent_dcl", "ivoclar_orthotyp_dcl"],
+  ["ivoclar_vivodent_pe", "ivoclar_orthotyp_pe"],
 ] as const;
 
 export function isCrossLineDualKindPair(

@@ -22,6 +22,12 @@ export function teethSingleModalTitleHint(productLine?: TeethProductLine | null)
   if (productLine === "ivoclar_orthotyp_dcl") {
     return "Orthotyp S DCL: boki Orthotyp (N*U = góra, N*L = dół) lub Lingual (LU*/LL*) - szczęka wynika z fasonu, bez osobnego wyboru.";
   }
+  if (productLine === "ivoclar_vivodent_pe") {
+    return "Vivodent S PE: kolory PE (Chromascop, np. 130/2A), przody trójkątne / owalne / kwadratowe lub dolne A3-A10 - bez pola szczęki. W trybie dual uzupełnij też boki Orthotyp S PE.";
+  }
+  if (productLine === "ivoclar_orthotyp_pe") {
+    return "Orthotyp S PE: kolory PE (Chromascop), boki N*U = góra, N*L = dół - szczęka wynika z fasonu. Lingual jest tylko w S DCL.";
+  }
   return TEETH_SINGLE_MODAL_TITLE_HINT_DEFAULT;
 }
 
@@ -68,10 +74,16 @@ export function teethBuilderEmptyListExample(
     return "Dodaj pierwszą pozycję - np. A2 · NU5 × 2 klapki (Typ, U=góra) lub LU5 (Lingual).";
   }
   if (productLine === "ivoclar_vivodent_dcl" && kind === "anterior") {
-    return "Dodaj pierwszą pozycję - np. A2 · A25 × 4 klapki (owalne) lub A7 (dolne).";
+    return "Dodaj pierwszą pozycję - np. A2 · A25 × 4 klapki (trójkątne) lub A7 (dolne).";
   }
   if (productLine === "ivoclar_orthotyp_dcl" && kind === "posterior") {
     return "Dodaj pierwszą pozycję - np. A2 · N5U × 2 klapki (góra) lub N5L (dół) / LU5 (Lingual).";
+  }
+  if (productLine === "ivoclar_vivodent_pe" && kind === "anterior") {
+    return "Dodaj pierwszą pozycję - np. 130/2A · A25 × 4 klapki lub A7 (dolne).";
+  }
+  if (productLine === "ivoclar_orthotyp_pe" && kind === "posterior") {
+    return "Dodaj pierwszą pozycję - np. 130/2A · N5U × 2 klapki (góra) lub N5L (dół).";
   }
   if (kind === "anterior") {
     return "Dodaj pierwszą pozycję - np. A2 · S61 × 4 klapki";
