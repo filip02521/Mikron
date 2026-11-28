@@ -231,6 +231,23 @@ Rozróżnij po kontekście:
 - Jeśli w tej samej sekcji są fasony "S*", "B*", "L5*" (przody Phonares) → to Phonares II.
 `,
 
+  ivoclar_vivodent_pe: `
+### Ivoclar SR Vivodent S PE - wskazówki specyficzne:
+- Kolory: TYLKO 20 odcieni PE / Chromascop (XXX/YY). Klienci piszą sufiks-only ("2a" → "130/2A", "01" → "110/01"). Brak VITA i BL.
+- Przody górne: A11, A12, A13, A14, A15, A17, A22, A24B, A25, A26, A27, A42, A44, A54, A66, A68.
+- Przody dolne: A3, A4, A5, A6, A7, A8, A9, A10.
+- Fasony "A*" to jeden token - "A22" to fason, nie kolor A2 × 2.
+- NIE MA boków - boki to Orthotyp S PE.
+`,
+
+  ivoclar_orthotyp_pe: `
+### Ivoclar SR Orthotyp S PE - wskazówki specyficzne:
+- Kolory: TYLKO 20 odcieni PE / Chromascop (XXX/YY), jak Vivodent S PE.
+- Boki: N3U, N4U, N5U, N6U (upper), N3L, N4L, N5L, N6L (lower). Kody legacy N3-N6 → upper.
+- Szczęka wynika ZAWSZE z fasonu (U=upper, L=lower).
+- NIE MA Lingual (LU/LL) - to tylko Orthotyp S DCL. NIE MA przodów - przody to Vivodent S PE.
+`,
+
   major_super_lux: `
 ### Major Super Lux - wskazówki specyficzne:
 - Kolory: pełna VITA A1-D4.

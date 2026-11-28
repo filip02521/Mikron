@@ -108,13 +108,33 @@ export function isWiedentEsteticVitaProductName(productName: string): boolean {
 }
 
 /**
- * Vivodent/Orthotyp bez „DCL” (np. S PE) to inny towar bez katalogu w OnTime. Nie zgadujemy linii
- * ani nie spadamy do domyślnej linii Ivoclar: w rejestrze PE nadpisałby DCL albo Ivostar,
- * a zatwierdzenie prośby podmieniłoby towar na cudzy.
+ * Towary zębowe bez katalogu w OnTime: Vivodent/Orthotyp bez „DCL” ani „PE” oraz Major PLUS / Bambino
+ * (Super Lux to tylko „Major przody/boki”). Nie zgadujemy linii ani nie spadamy do domyślnej linii
+ * producenta: w rejestrze taki towar zająłby klucz cudzej linii, a zatwierdzenie prośby podmieniłoby towar.
  */
-export function isIvoclarNonDclProductName(productName: string): boolean {
+export function isUncataloguedTeethProductName(productName: string): boolean {
   const n = productName.toLowerCase();
-  return (n.includes("vivodent") || n.includes("orthotyp")) && !/\bdcl\b/.test(n);
+  if ((n.includes("vivodent") || n.includes("orthotyp")) && !/\b(dcl|pe)\b/.test(n)) return true;
+  return n.includes("major") && /\bplus\b|bambino/.test(n);
+}
+
+const IVOCLAR_S_VARIANT_LINES: ReadonlySet<TeethProductLine> = new Set([
+  "ivoclar_vivodent_dcl",
+  "ivoclar_orthotyp_dcl",
+  "ivoclar_vivodent_pe",
+  "ivoclar_orthotyp_pe",
+]);
+
+/** Czy linia z nazwy towaru wygrywa z zapisaną (admin / rejestr), bo nazwa mówi wariant wprost. */
+export function nameOverridesStoredTeethLine(
+  stored: TeethProductLine,
+  fromName: TeethProductLine | null,
+): fromName is TeethProductLine {
+  if (!fromName || fromName === stored) return false;
+  // Legacy admin: ogólny estetic zamiast linii Vita.
+  if (stored === "wiedent_estetic" && fromName === "wiedent_estetic_vita") return true;
+  // „S PE” / „S DCL” w nazwie — mapowanie drugiego wariantu podmieniłoby towar przy zatwierdzeniu.
+  return IVOCLAR_S_VARIANT_LINES.has(stored) && IVOCLAR_S_VARIANT_LINES.has(fromName);
 }
 
 export function detectTeethKind(name: string): TeethKind | null {
@@ -148,9 +168,9 @@ export function detectTeethProductLine(
   }
 
   if (n.includes("phonares")) return "ivoclar_phonares_ii";
-  if (isIvoclarNonDclProductName(productName)) return null;
-  if (n.includes("vivodent")) return "ivoclar_vivodent_dcl";
-  if (n.includes("orthotyp")) return "ivoclar_orthotyp_dcl";
+  if (isUncataloguedTeethProductName(productName)) return null;
+  if (n.includes("vivodent")) return /\bpe\b/.test(n) ? "ivoclar_vivodent_pe" : "ivoclar_vivodent_dcl";
+  if (n.includes("orthotyp")) return /\bpe\b/.test(n) ? "ivoclar_orthotyp_pe" : "ivoclar_orthotyp_dcl";
   if (n.includes("gnathostar")) return "ivoclar_gnathostar";
   if (n.includes("ivostar")) return "ivoclar_ivostar";
 
@@ -215,21 +235,16 @@ export function authoritativeTeethProductLine(input: {
   product?: string | null;
   frozenProductLine?: TeethProductLine | null;
 }): TeethProductLine | null {
-  // Także ręczne mapowanie admina: PE pod linią DCL/Ivostar przy zatwierdzeniu zamienia towar na cudzy.
-  if (input.product && isIvoclarNonDclProductName(input.product)) return null;
+  // Także przy ręcznym mapowaniu admina: towar bez katalogu pod cudzą linią zostałby podmieniony.
+  if (input.product && isUncataloguedTeethProductName(input.product)) return null;
   const fromName = input.product?.trim()
     ? detectTeethProductLine(input.product, { manufacturer: input.teethManufacturer })
     : null;
 
   if (input.adminProductLine) {
-    // Legacy admin: ogólny estetic zamiast linii Vita wykrytej z nazwy towaru.
-    if (
-      input.adminProductLine === "wiedent_estetic" &&
-      fromName === "wiedent_estetic_vita"
-    ) {
-      return fromName;
-    }
-    return input.adminProductLine;
+    return nameOverridesStoredTeethLine(input.adminProductLine, fromName)
+      ? fromName
+      : input.adminProductLine;
   }
   if (fromName) return fromName;
   if (input.frozenProductLine) return input.frozenProductLine;

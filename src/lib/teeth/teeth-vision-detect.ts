@@ -56,6 +56,8 @@ function buildDetectPrompt(): string {
     ivoclar_phonares_ii: "Fasony S*/B*/L* (przody), NU/NL/LU/LL (boki), kolory VITA+BL, 'Phonares'",
     ivoclar_vivodent_dcl: "Fasony A1*-A6* + A3-A10 (dolne), 'Vivodent'",
     ivoclar_orthotyp_dcl: "Fasony N*U/N*L/LU*/LL* (boki), 'Orthotyp' - często z Vivodent",
+    ivoclar_vivodent_pe: "Fasony jak Vivodent DCL, ale kolory Chromascop/PE (01, 1A, 2A… lub 110/01), 'Vivodent PE'",
+    ivoclar_orthotyp_pe: "Fasony N*U/N*L (boki, bez LU/LL), kolory Chromascop/PE, 'Orthotyp PE' - często z Vivodent PE",
     major_super_lux: "Prefiksy 0/1, fasony 0/3-0/11, 50-62, 1/xx, 70N-79N, 'Super Lux'; prefix 'M' na kartce",
     major_composite: "Fasony B/L/M/S + A/T, 'kompozytowe'; prefix 'M' na kartce",
     major_dent: "Fasony 2-cyfrowe + litery (7A, 19A), kolory VITA + 2C-3R, 'Major DENT'; prefix 'M' na kartce",

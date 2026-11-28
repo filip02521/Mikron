@@ -266,26 +266,55 @@ describe("teeth-catalog", () => {
 });
 
 describe("detectTeethProductLine Ivoclar DCL vs PE", () => {
-  it("DCL w nazwie daje linię DCL, PE nie dostaje żadnej linii (także z podpowiedzią producenta)", () => {
+  it("DCL i PE w nazwie dają osobne linie; Vivodent bez wariantu nie dostaje żadnej", () => {
     expect(detectTeethProductLine("SR Vivodent S DCL set of 6")).toBe("ivoclar_vivodent_dcl");
     expect(detectTeethProductLine("SR Orthotyp S DCL set of 8")).toBe("ivoclar_orthotyp_dcl");
-    expect(detectTeethProductLine("Vivodent S PE set of 6", { manufacturer: "ivoclar" })).toBeNull();
-    expect(detectTeethProductLine("Orthotyp S PE set 8", { manufacturer: "ivoclar" })).toBeNull();
+    expect(detectTeethProductLine("Vivodent S PE set of 6", { manufacturer: "ivoclar" })).toBe("ivoclar_vivodent_pe");
+    expect(detectTeethProductLine("Orthotyp S PE set 8", { manufacturer: "ivoclar" })).toBe("ivoclar_orthotyp_pe");
+    expect(detectTeethProductLine("Vivodent zęby", { manufacturer: "ivoclar" })).toBeNull();
   });
 
-  it("wybrany towar PE nie dostaje domyślnej linii Ivoclar (Ivostar)", () => {
-    expect(
-      authoritativeTeethProductLine({ product: "Vivodent S PE set of 6", teethManufacturer: "ivoclar" }),
-    ).toBeNull();
+  it("nazwa PE wygrywa z mapowaniem admina na DCL (i odwrotnie)", () => {
     expect(
       authoritativeTeethProductLine({
         product: "Vivodent S PE set of 6",
         adminProductLine: "ivoclar_vivodent_dcl",
         frozenProductLine: "ivoclar_vivodent_dcl",
       }),
-    ).toBeNull();
+    ).toBe("ivoclar_vivodent_pe");
+    expect(
+      authoritativeTeethProductLine({ product: "SR Orthotyp S DCL set of 8", adminProductLine: "ivoclar_orthotyp_pe" }),
+    ).toBe("ivoclar_orthotyp_dcl");
     expect(
       authoritativeTeethProductLine({ product: "Ivoclar zęby przednie", teethManufacturer: "ivoclar" }),
     ).toBe("ivoclar_ivostar");
+  });
+
+  it("linie S PE: 20 odcieni PE, fasony z karty Ivoclar, bez Lingual", () => {
+    const pe: TeethCatalogRef = { productLine: "ivoclar_vivodent_pe" };
+    const ortho: TeethCatalogRef = { productLine: "ivoclar_orthotyp_pe" };
+    expect(teethColorsFor(pe)).toHaveLength(20);
+    expect(teethColorsFor(pe)).toContain("130/2A");
+    expect(teethColorsFor(pe)).not.toContain("A2");
+    expect(toothMouldsFor(pe, "anterior")).toHaveLength(24);
+    expect(toothMouldsFor(pe, "anterior")).toEqual(expect.arrayContaining(["A24B", "A68", "A3", "A10"]));
+    expect(toothMouldsFor(pe, "anterior")).not.toContain("A32");
+    expect(toothMouldsFor(ortho, "posterior")).toEqual(expect.arrayContaining(["N3U", "N6L"]));
+    expect(toothMouldsFor(ortho, "posterior")).not.toContain("LU5");
+  });
+});
+
+describe("Major Super Lux to tylko „Major przody/boki”", () => {
+  it("Major PLUS i Bambino nie dostają linii Super Lux", () => {
+    expect(detectTeethProductLine("Major przody 6szt")).toBe("major_super_lux");
+    expect(detectTeethProductLine("Major PLUS przody 6szt", { manufacturer: "major" })).toBeNull();
+    expect(detectTeethProductLine("Major Bambino boki 8szt", { manufacturer: "major" })).toBeNull();
+    expect(
+      authoritativeTeethProductLine({
+        product: "Major PLUS boki 8szt.",
+        adminProductLine: "major_super_lux",
+        teethManufacturer: "major",
+      }),
+    ).toBeNull();
   });
 });
