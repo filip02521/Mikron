@@ -278,6 +278,13 @@ describe("detectTeethProductLine Ivoclar DCL vs PE", () => {
       authoritativeTeethProductLine({ product: "Vivodent S PE set of 6", teethManufacturer: "ivoclar" }),
     ).toBeNull();
     expect(
+      authoritativeTeethProductLine({
+        product: "Vivodent S PE set of 6",
+        adminProductLine: "ivoclar_vivodent_dcl",
+        frozenProductLine: "ivoclar_vivodent_dcl",
+      }),
+    ).toBeNull();
+    expect(
       authoritativeTeethProductLine({ product: "Ivoclar zęby przednie", teethManufacturer: "ivoclar" }),
     ).toBe("ivoclar_ivostar");
   });

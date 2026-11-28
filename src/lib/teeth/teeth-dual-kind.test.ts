@@ -543,4 +543,12 @@ describe("teeth-dual-kind rejestr z PE i DCL (nazwy bez product_line)", () => {
     expect(twIds).not.toContain(11676);
     expect(twIds).not.toContain(11677);
   });
+
+  it("PE z ręcznym mapowaniem admina na DCL nie wypiera towaru DCL", () => {
+    const rows = ivoclarRows.map((r) =>
+      r.twId === 11676 ? { ...r, productLine: VIVODENT_LINE } : r,
+    );
+    const index = buildTeethRegistryIndex([...rows, ...rows.slice().reverse()]);
+    expect(resolveTeethCatalogProduct(index, VIVODENT_LINE, "anterior")?.twId).toBe(13267);
+  });
 });

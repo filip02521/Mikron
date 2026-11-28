@@ -215,6 +215,8 @@ export function authoritativeTeethProductLine(input: {
   product?: string | null;
   frozenProductLine?: TeethProductLine | null;
 }): TeethProductLine | null {
+  // Także ręczne mapowanie admina: PE pod linią DCL/Ivostar przy zatwierdzeniu zamienia towar na cudzy.
+  if (input.product && isIvoclarNonDclProductName(input.product)) return null;
   const fromName = input.product?.trim()
     ? detectTeethProductLine(input.product, { manufacturer: input.teethManufacturer })
     : null;
@@ -231,7 +233,6 @@ export function authoritativeTeethProductLine(input: {
   }
   if (fromName) return fromName;
   if (input.frozenProductLine) return input.frozenProductLine;
-  if (input.product && isIvoclarNonDclProductName(input.product)) return null;
   if (input.teethManufacturer) {
     return defaultProductLineForManufacturer(input.teethManufacturer);
   }

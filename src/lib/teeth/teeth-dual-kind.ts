@@ -5,6 +5,7 @@ import {
   expandTeethGroups,
   detectTeethKind,
   detectTeethProductLine,
+  isIvoclarNonDclProductName,
   manufacturerForProductLine,
   teethGroupsFromDetails,
   type TeethGroupDraft,
@@ -81,6 +82,8 @@ export function enrichTeethRegistryEntry(entry: TeethRegistryEntry): TeethRegist
   if (twId <= 0) return null;
 
   const name = entry.name?.trim() ?? "";
+  // PE nie ma katalogu: niezależnie od product_line z admina nie zajmuje klucza linii DCL ani Ivostar.
+  if (isIvoclarNonDclProductName(name)) return null;
   let manufacturer = entry.manufacturer;
   let productLine = entry.productLine;
   let kind = entry.kind;
