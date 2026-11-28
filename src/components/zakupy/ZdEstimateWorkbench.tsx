@@ -1457,6 +1457,8 @@ export function ZdEstimateWorkbench({
   const [settingsLiveMessage, setSettingsLiveMessage] = useState<string | null>(
     null
   );
+  /** Nieudany zapis preferencji — ten sam toast, ale ostrzeżenie zamiast „Lista na bieżąco”. */
+  const [settingsLiveFailed, setSettingsLiveFailed] = useState(false);
   const [paramInfo, setParamInfo] = useState<Record<string, unknown> | null>(null);
   const [meta, setMeta] = useState<RunMeta | null>(null);
   const {
@@ -1729,7 +1731,8 @@ export function ZdEstimateWorkbench({
   // Pochodna zamiast effect — errorTitle żyje tylko gdy errorMessage żyje.
   const effectiveErrorTitle = errorMessage ? errorTitle : null;
 
-  const flashSettingsLive = useCallback((message: string) => {
+  const flashSettingsLive = useCallback((message: string, failed = false) => {
+    setSettingsLiveFailed(failed);
     setSettingsLiveMessage(message);
   }, []);
 
@@ -1824,8 +1827,11 @@ export function ZdEstimateWorkbench({
     void actionSaveZdEstimateUiPrefs({ patch }).then((res) => {
       if (!res.ok) {
         prefsDirtyRef.current = true;
+        // Surowy błąd bazy (np. „could not load library…”) tylko w konsoli — użytkownikowi skutek.
+        console.warn("[zd-estimate] zapis preferencji", res.message);
         flashSettingsLive(
-          res.message || "Nie udało się zapisać preferencji kreatora."
+          "Nie zapisano ustawień widoku (kolumny, sortowanie, zapas). Lista liczy się normalnie.",
+          true
         );
         return;
       }
@@ -6877,8 +6883,8 @@ export function ZdEstimateWorkbench({
       {settingsLiveMessage ? (
         <Toast
           key={`live:${settingsLiveMessage}`}
-          tone="success"
-          title="Lista na bieżąco"
+          tone={settingsLiveFailed ? "warning" : "success"}
+          title={settingsLiveFailed ? "Nie zapisano ustawień" : "Lista na bieżąco"}
           description={settingsLiveMessage}
           durationMs={3200}
           onDismiss={() => setSettingsLiveMessage(null)}
@@ -7762,8 +7768,10 @@ export function ZdEstimateWorkbench({
 
       <div
         className={cn(
-          "flex min-h-0 flex-col gap-1.5",
-          (Boolean(lines) || lastEstimateFailed) && "flex-1"
+          "flex flex-col gap-1.5",
+          // Pusty stan nie kurczy się poniżej treści: przy wysokim formularzu ściśnięta karta
+          // wylewała ikonę na „Policz listę” i przechwytywała kliknięcie.
+          lines ? "min-h-0 flex-1" : lastEstimateFailed && "flex-1 shrink-0"
         )}
       >
       {!lines &&
@@ -7773,7 +7781,7 @@ export function ZdEstimateWorkbench({
         <Card
           padding={false}
           className={cn(
-            "flex min-h-0 flex-1 flex-col justify-center",
+            "flex flex-1 flex-col justify-center",
             zdEstimateCardSurfaceClass
           )}
         >
@@ -8200,7 +8208,7 @@ export function ZdEstimateWorkbench({
                                 key={col}
                                 className={cn("zd-estimate-num-col zd-estimate-value-col", sectionCls)}
                                 scope="col"
-                                title="Wartość pozycji: sztuki po dostawie × ostatnia cena z ZD (netto)."
+                                title="Wartość zamówienia w tej pozycji: sztuki z tego ZD × ostatnia cena z ZD (netto)."
                               >
                                 Wartość
                               </th>
@@ -8610,7 +8618,7 @@ export function ZdEstimateWorkbench({
                 {orderSummary.count > 0 ? (
                   <span
                     className="ml-1 inline-flex min-w-0 flex-wrap items-center gap-1 border-l border-slate-200 pl-2.5 text-[12px] tabular-nums text-slate-600 sm:flex-nowrap sm:whitespace-nowrap"
-                    title="Suma pozycji „Do ZD” z Twoimi zmianami ilości; wartość = sztuki po dostawie × ostatnia cena z ZD (netto)"
+                    title="Suma pozycji „Do ZD” z Twoimi zmianami ilości; wartość = sztuki z tego ZD × ostatnia cena z ZD (netto)"
                     role="status"
                   >
                     <strong className="font-semibold text-slate-900">{orderSummary.count}</strong>
