@@ -264,3 +264,21 @@ describe("teeth-catalog", () => {
     });
   });
 });
+
+describe("detectTeethProductLine Ivoclar DCL vs PE", () => {
+  it("DCL w nazwie daje linię DCL, PE nie dostaje żadnej linii (także z podpowiedzią producenta)", () => {
+    expect(detectTeethProductLine("SR Vivodent S DCL set of 6")).toBe("ivoclar_vivodent_dcl");
+    expect(detectTeethProductLine("SR Orthotyp S DCL set of 8")).toBe("ivoclar_orthotyp_dcl");
+    expect(detectTeethProductLine("Vivodent S PE set of 6", { manufacturer: "ivoclar" })).toBeNull();
+    expect(detectTeethProductLine("Orthotyp S PE set 8", { manufacturer: "ivoclar" })).toBeNull();
+  });
+
+  it("wybrany towar PE nie dostaje domyślnej linii Ivoclar (Ivostar)", () => {
+    expect(
+      authoritativeTeethProductLine({ product: "Vivodent S PE set of 6", teethManufacturer: "ivoclar" }),
+    ).toBeNull();
+    expect(
+      authoritativeTeethProductLine({ product: "Ivoclar zęby przednie", teethManufacturer: "ivoclar" }),
+    ).toBe("ivoclar_ivostar");
+  });
+});

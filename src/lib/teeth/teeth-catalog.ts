@@ -107,6 +107,16 @@ export function isWiedentEsteticVitaProductName(productName: string): boolean {
   return n.includes("vita");
 }
 
+/**
+ * Vivodent/Orthotyp bez „DCL” (np. S PE) to inny towar bez katalogu w OnTime. Nie zgadujemy linii
+ * ani nie spadamy do domyślnej linii Ivoclar: w rejestrze PE nadpisałby DCL albo Ivostar,
+ * a zatwierdzenie prośby podmieniłoby towar na cudzy.
+ */
+export function isIvoclarNonDclProductName(productName: string): boolean {
+  const n = productName.toLowerCase();
+  return (n.includes("vivodent") || n.includes("orthotyp")) && !/\bdcl\b/.test(n);
+}
+
 export function detectTeethKind(name: string): TeethKind | null {
   const lower = name.toLowerCase();
   if (ANTERIOR_KEYWORDS.some((kw) => lower.includes(kw))) return "anterior";
@@ -138,6 +148,7 @@ export function detectTeethProductLine(
   }
 
   if (n.includes("phonares")) return "ivoclar_phonares_ii";
+  if (isIvoclarNonDclProductName(productName)) return null;
   if (n.includes("vivodent")) return "ivoclar_vivodent_dcl";
   if (n.includes("orthotyp")) return "ivoclar_orthotyp_dcl";
   if (n.includes("gnathostar")) return "ivoclar_gnathostar";
@@ -220,6 +231,7 @@ export function authoritativeTeethProductLine(input: {
   }
   if (fromName) return fromName;
   if (input.frozenProductLine) return input.frozenProductLine;
+  if (input.product && isIvoclarNonDclProductName(input.product)) return null;
   if (input.teethManufacturer) {
     return defaultProductLineForManufacturer(input.teethManufacturer);
   }

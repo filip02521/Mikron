@@ -520,3 +520,27 @@ describe("teeth-dual-kind Vivodent/Orthotyp", () => {
     expect(anterior?.teethDetails?.every((d) => d.jaw == null)).toBe(true);
   });
 });
+
+describe("teeth-dual-kind rejestr z PE i DCL (nazwy bez product_line)", () => {
+  const ivoclarRows: TeethRegistryEntry[] = [
+    { twId: 2, name: "Ivostar set of 6", manufacturer: "ivoclar", productLine: "ivoclar_ivostar", kind: "anterior" },
+    { twId: 13267, name: "SR Vivodent S DCL set of 6", manufacturer: "ivoclar", productLine: null, kind: "anterior" },
+    { twId: 11676, name: "Vivodent S PE set of 6", manufacturer: "ivoclar", productLine: null, kind: "anterior" },
+    { twId: 13268, name: "SR Orthotyp S DCL set of 8", manufacturer: "ivoclar", productLine: null, kind: "posterior" },
+    { twId: 11677, name: "Orthotyp S PE set 8", manufacturer: "ivoclar", productLine: null, kind: "posterior" },
+  ];
+
+  it.each([
+    ["kolejność z bazy", ivoclarRows],
+    ["odwrócona kolejność", [...ivoclarRows].reverse()],
+  ])("linia DCL wskazuje towar DCL, nie PE (%s)", (_label, rows) => {
+    const index = buildTeethRegistryIndex(rows);
+    expect(resolveTeethCatalogProduct(index, VIVODENT_LINE, "anterior")?.twId).toBe(13267);
+    expect(resolveTeethCatalogProduct(index, ORTHOTYP_LINE, "posterior")?.twId).toBe(13268);
+    // PE nie spada do domyślnej linii Ivoclar i nie zastępuje Ivostar.
+    expect(resolveTeethCatalogProduct(index, "ivoclar_ivostar", "anterior")?.twId).toBe(2);
+    const twIds = [...index.byLineAndKind.values()].map((p) => p.twId);
+    expect(twIds).not.toContain(11676);
+    expect(twIds).not.toContain(11677);
+  });
+});
