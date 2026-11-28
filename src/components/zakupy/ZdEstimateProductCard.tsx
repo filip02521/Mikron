@@ -305,7 +305,7 @@ export function ZdEstimateProductCard({
   const purchaseUnit = (r: ZdProductPurchaseRow): { label: string; piecesPerUnit: number | null } => {
     if (activePair && r.twId !== line.tw_Id) return { label: "szt", piecesPerUnit: null };
     if (activePair) return { label: packLabel, piecesPerUnit: activePair.unitsPerPack };
-    return qty.hasPackaging && isPackagingPackagesMode(qty.documentUnitMode)
+    return qty.hasPackaging && isPackagingPackagesMode(qty.documentUnitMode) && !r.qtyInPieces
       ? { label: packLabel, piecesPerUnit: qty.unitsPerPackage }
       : { label: "szt", piecesPerUnit: null };
   };

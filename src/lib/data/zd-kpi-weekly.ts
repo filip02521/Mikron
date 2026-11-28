@@ -22,6 +22,7 @@ import { readPrices } from "@/lib/price-lists/subiekt-prices";
 import { fetchZdEstimatePackaging, type ZdEstimatePackagingRow } from "@/lib/data/zd-estimate-packaging";
 import { fetchZdProductPairs, type ZdProductPairRow } from "@/lib/data/zd-product-pairs";
 import { unitPricePerPiece, type StockWatchPackaging } from "@/lib/stock-watch/analysis";
+import { loadProductPurchasePrices } from "@/lib/stock-watch/data";
 import { todayDateKeyInWarsaw } from "@/lib/time/warsaw";
 import { ZD_AUTOMAT_SUPPLIER_LOCATION, type ZdAbc } from "@/lib/orders/zd-automat-contract";
 import { zdAutomatLevelRollback } from "@/lib/orders/zd-automat-status";
@@ -71,8 +72,8 @@ export function zdKpiOosA(rows: ReadonlyArray<{ twId: number; available: number 
 }
 
 /**
- * Cena z ostatniego ZD za sztukę karty: `product_purchase_prices` jest w jednostce dokumentu ZD
- * (przy opakowaniach — za paczkę), a stan w sztukach. Opakowania i pary jak w Kreatorze (pary wygrywają).
+ * Cena z ostatniego ZD za sztukę karty: `product_purchase_prices` jest za jednostkę karty Subiekta
+ * (reguła opakowania nie zmienia ceny), a stan w sztukach. Dzieli tylko para (karta paczki), jak w Kreatorze.
  */
 export function zdKpiLastZdPricePerPiece(
   prices: ReadonlyArray<{ twId: number; priceNet: number }>,
@@ -81,7 +82,7 @@ export function zdKpiLastZdPricePerPiece(
 ): Map<number, number> {
   const pkg = new Map<number, StockWatchPackaging>();
   for (const r of packaging) pkg.set(r.subiektTwId, { unitsPerPackage: r.unitsPerPackage, documentUnitMode: r.documentUnitMode });
-  for (const p of pairs) pkg.set(p.packTwId, { unitsPerPackage: p.unitsPerPack, documentUnitMode: "packages" });
+  for (const p of pairs) pkg.set(p.packTwId, { unitsPerPackage: p.unitsPerPack, documentUnitMode: "packages", pricePerPackage: true });
   const out = new Map<number, number>();
   for (const p of prices) {
     const unit = unitPricePerPiece(p.priceNet, pkg.get(p.twId) ?? null);
@@ -436,12 +437,12 @@ export async function runZdKpiWeekly(opts: { today?: string } = {}): Promise<
     const suppliers = await loadKpiSuppliers();
     base.suppliers = suppliers.length;
     const [prices, packaging, pairs] = await Promise.all([
-      query<{ tw: number; price: string }>(`SELECT subiekt_tw_id AS tw, price_net AS price FROM product_purchase_prices`),
+      loadProductPurchasePrices(),
       fetchZdEstimatePackaging(),
       fetchZdProductPairs(),
     ]);
     const lastZdPrice = zdKpiLastZdPricePerPiece(
-      prices.rows.map((r) => ({ twId: Number(r.tw), priceNet: Number(r.price) })),
+      [...prices.values()].map((p) => ({ twId: p.subiektTwId, priceNet: p.priceNet })),
       packaging,
       pairs
     );

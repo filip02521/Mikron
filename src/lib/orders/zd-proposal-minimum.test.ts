@@ -211,7 +211,7 @@ describe("decideZdProposalMinimum — minimum", () => {
     const c = ctx({
       lines: [{ ...pl(1, 10), zdUnits: 2, unitLabel: "op." }],
       rows: [calm],
-      lastZd: { 1: 100 }, // za opakowanie 5 szt → 20 zł/szt → 200 zł
+      lastZd: { 1: 20 }, // cena karty za sztukę (reguła opakowania nie zmienia ceny) → 2 op. × 5 szt = 200 zł
       packaging: { 1: { unitsPerPackage: 5, documentUnitMode: "packages" } },
     });
     const r = await decideZdProposalMinimum(c, d);
@@ -228,7 +228,7 @@ describe("decideZdProposalMinimum — darmowa dostawa", () => {
   const later = row(3, { dostepne: 5, v: 1, cel: 10 }); // 5 dni pokrycia
 
   it("brakuje dokładnie 15% → dopełnienie towarem z najmniejszym pokryciem, zaokrąglone do opakowania", async () => {
-    const { d } = deps({ free: 1000, catalog: { 1: 10, 2: 100, 3: 1 } }); // tw 2: 100 zł / op. 5 szt = 20 zł/szt
+    const { d } = deps({ free: 1000, catalog: { 1: 10, 2: 20, 3: 1 } }); // tw 2: 20 zł/szt (cena karty), op. 5 szt
     const r = await decideZdProposalMinimum(
       ctx({
         lines: [pl(1, 85)],
