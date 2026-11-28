@@ -4901,8 +4901,10 @@ export function ZdEstimateWorkbench({
     markZdEstimateLaunchAutorunDone(pending.launchKey);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("autorun")) {
-        url.searchParams.delete("autorun");
+      // Jednorazowe: autorun i okno sprzedaży z wyboru dostawcy (od/do/okno) — reload nie wraca do starych dat.
+      const oneShot = ["autorun", "od", "do", "okno"].filter((k) => url.searchParams.has(k));
+      if (oneShot.length > 0) {
+        for (const k of oneShot) url.searchParams.delete(k);
         const qs = url.searchParams.toString();
         window.history.replaceState(
           {},
@@ -5033,8 +5035,10 @@ export function ZdEstimateWorkbench({
     launchedRef.current = true;
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("autorun")) {
-        url.searchParams.delete("autorun");
+      // Jednorazowe: autorun i okno sprzedaży z wyboru dostawcy (od/do/okno) — reload nie wraca do starych dat.
+      const oneShot = ["autorun", "od", "do", "okno"].filter((k) => url.searchParams.has(k));
+      if (oneShot.length > 0) {
+        for (const k of oneShot) url.searchParams.delete(k);
         const qs = url.searchParams.toString();
         window.history.replaceState(
           {},
