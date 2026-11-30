@@ -35,6 +35,7 @@ export function htmlToBlockText(html: string): string {
       .replace(/<\/?(p|div|h[1-6]|li|ul|ol|tr|table|tbody|thead|blockquote|section|article|header|footer)\b[^>]*>/gi, "\n")
       .replace(/<\/t[dh]>/gi, "\t")
       .replace(/<[^>]+>/g, "")
+      .replace(/[<>]/g, "") // niedomknięty znacznik („<script” bez „>”) nie przechodzi do tekstu
   )
     .split("\n")
     .map((l) =>

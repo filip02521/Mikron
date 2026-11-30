@@ -17,6 +17,10 @@ describe("zkMailInboxQuery", () => {
 });
 
 describe("parseFromHeader", () => {
+  it("nazwa nadawcy bez resztek nawiasów ostrych", () => {
+    expect(parseFromHeader("Jan <<script>Wymyślony <jan@przyklad.test>").name).not.toMatch(/[<>]/);
+  });
+
   it("nazwa i adres; sam adres bez nazwy; cudzysłowy zdjęte", () => {
     expect(parseFromHeader('"Jan Nowak" <Jan.Nowak@Alfa-Dental.pl>')).toEqual({ name: "Jan Nowak", email: "jan.nowak@alfa-dental.pl" });
     expect(parseFromHeader("lab@beta-lab.pl")).toEqual({ name: "", email: "lab@beta-lab.pl" });

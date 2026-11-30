@@ -184,7 +184,7 @@ function codesOf(text: string, used: Array<[number, number]>): { codes: string[]
 function nameOf(text: string, codes: string[], cut: Array<[number, number]>): string {
   let s = text;
   for (const [a, b] of [...cut].sort((x, y) => y[0] - x[0])) s = s.slice(0, a) + " " + s.slice(b);
-  for (const c of codes) s = s.replace(new RegExp(String.raw`(?:kod\s*:?\s*)?\b${c.replace(/[-/.]/g, "\\$&")}\b`, "i"), " ");
+  for (const c of codes) s = s.replace(new RegExp(String.raw`(?:kod\s*:?\s*)?\b${c.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&")}\b`, "i"), " ");
   return s
     .replace(/\((?:[^()]*\d[^()]*)\)/g, " ")
     .replace(/\b(?:promocja|nowo[śs][ćc]|gratis)\b/gi, " ")

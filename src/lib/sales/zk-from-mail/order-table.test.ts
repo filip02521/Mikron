@@ -135,6 +135,10 @@ const SHOP_LINKS_TEXT = [
 ].join("\n");
 
 describe("htmlToBlockText — pozycje z bloków HTML zamiast łamanego tekstu", () => {
+  it("niedomknięty znacznik nie zostawia w tekście nawiasu ostrego", () => {
+    expect(htmlToBlockText("<p>Gips 2 worki</p>Wosk x3 <script")).not.toMatch(/[<>]/);
+  });
+
   it("jedna linia na blok; kod z linku sklepu dopisany tylko, gdy go nie ma w linii", () => {
     expect(htmlToBlockText(SHOP_LINKS_HTML).split("\n").filter(Boolean)).toEqual([
       "Lutowie uniwersalne w krążku 700 °C 10g Dentaurum x3 2573",

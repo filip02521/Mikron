@@ -24,6 +24,7 @@ export function parseFromHeader(from: string): ParsedFrom {
   const email = (raw.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? raw.match(/[^\s<>"]+@[^\s<>"]+/)?.[0] ?? "").toLowerCase();
   const name = raw
     .replace(/<[^<>]*>/, "")
+    .replace(/[<>]/g, "") // resztki nawiasów: z nazwy nadawcy nie może zostać początek znacznika
     .replace(/^"|"$/g, "")
     .trim()
     .replace(/^"|"$/g, "");
