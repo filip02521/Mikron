@@ -22,12 +22,9 @@ export type ParsedFrom = { name: string; email: string };
 export function parseFromHeader(from: string): ParsedFrom {
   const raw = String(from ?? "").trim();
   const email = (raw.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? raw.match(/[^\s<>"]+@[^\s<>"]+/)?.[0] ?? "").toLowerCase();
-  const name = raw
-    .replace(/<[^<>]*>/, "")
-    .replace(/[<>]/g, "") // resztki nawiasów: z nazwy nadawcy nie może zostać początek znacznika
-    .replace(/^"|"$/g, "")
-    .trim()
-    .replace(/^"|"$/g, "");
+  // Nazwa = tekst przed ostatnim „<” (adres). Bez wycinania znaczników regexem: nawiasy i cudzysłowy znikają pojedynczo.
+  const cut = raw.lastIndexOf("<");
+  const name = (cut >= 0 ? raw.slice(0, cut) : raw).replace(/[<>"]/g, " ").replace(/\s+/g, " ").trim();
   return { name: name && name.toLowerCase() !== email ? name : "", email };
 }
 
