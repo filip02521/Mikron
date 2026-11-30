@@ -7,7 +7,8 @@ import {
 } from "@/lib/sales/zk-watch-line-ui-state";
 import { salesTypography } from "@/lib/ui/ontime-theme";
 import { ZkWatchLineStatusChip } from "./ZkWatchLineStatusChip";
-import { ZkWatchRowColorLegendGuide } from "./ZkWatchRowColorLegend";
+import { ZK_ROW_STATUS_GUIDE } from "@/lib/sales/zk-watch-row-status";
+import { ZkWatchRowStatusBadge } from "./ZkWatchRowStatusBadge";
 
 export function ZkWatchStatusGuideContent({
   compact = false,
@@ -20,9 +21,16 @@ export function ZkWatchStatusGuideContent({
     <div className={cn("space-y-4", className)}>
       <div>
         <p className={cn("mb-2 font-medium text-slate-800", compact ? "text-xs" : "text-sm")}>
-          Kolory wiersza na liście
+          Stan ZK na liście
         </p>
-        <ZkWatchRowColorLegendGuide />
+        <ul className={cn("space-y-2", compact ? "text-xs" : "text-sm")}>
+          {ZK_ROW_STATUS_GUIDE.map(({ status, hint }) => (
+            <li key={status.kind} className="flex items-start gap-2 leading-relaxed text-slate-700">
+              <ZkWatchRowStatusBadge status={{ ...status, title: hint, needsAction: false }} className="mt-0.5 shrink-0" />
+              <span>{hint}</span>
+            </li>
+          ))}
+        </ul>
       </div>
       <div>
         <p className={cn("mb-2 font-medium text-slate-800", compact ? "text-xs" : "text-sm")}>

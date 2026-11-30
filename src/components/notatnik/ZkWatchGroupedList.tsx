@@ -343,8 +343,9 @@ export function ZkWatchGroupedList({
 
   return (
     <div>
+      {/* Zwijanie wszystkiego naraz tylko w archiwum (miesiące); lista ma dwie grupy, każda z własnym przełącznikiem. */}
       <ZkWatchMonthExpandControl
-        groupCount={groups.length}
+        groupCount={archived ? groups.length : 0}
         allExpanded={allExpanded}
         onExpandAll={expandAll}
         onCollapseAll={collapseAll}

@@ -130,15 +130,15 @@ export function getSalesOnboardingSteps(role: UserRole): SalesOnboardingStep[] {
       lead:
         "Tu śledzisz zamówienia klientów (ZK) z Subiekta - na co czekasz, co dotarło na magazyn i skąd wysyłasz prośbę do zakupów. Prywatny Notatnik z przypomnieniami znajdziesz osobno w menu po lewej.",
       bullets: [
-        "„Do zrobienia dziś” u góry - zacznij od przypomnień ZK (notatki są w osobnym Notatniku).",
+        "Grupa „Do zrobienia” u góry listy - ZK, przy których masz coś zrobić: zamknąć, odebrać z regału, zgłosić prośbę, przypomnienie. Reszta czeka w „Czeka na towar” z terminem dostawy.",
         "Zakładka „ZK” - wpisz numer ZK. System wczyta klienta i pozycje z Subiekta.",
         "Przy ZK jest „Zgłoś prośbę” - formularz wypełni się sam klientem i pozycjami.",
         "W liście pozycji chipy pokazują etap: „Na regale” (auto-zaznaczenie), „Odebrane z regału” (Moje), „Zakończone” (ręczny checkbox po odbiorze).",
-        "Badge „Nowy na regale” oznacza nieodczytany towar czekający na odbiór. Po obejrzeniu znika z „Do zrobienia dziś”, ale fioletowy badge „Czeka na odbiór” zostaje na karcie ZK.",
+        "Stan „Nowy na regale” to towar, który właśnie dotarł na regał. Po obejrzeniu zmienia się na „Czeka na odbiór” i zostaje do potwierdzenia odbioru w Moje zamówienia.",
         "„Notatnik” (prywatne przypomnienia) to osobna pozycja w menu - bez wysyłki do zakupów.",
         "Liczba przy „ZK czekające” w menu oznacza zaległe przypomnienia ZK (oddzielnie licznik Notatnika).",
       ],
-      tip: "Na górze listy ZK jest skrót statusów - możesz go ukryć przyciskiem „Rozumiem”. Szczegóły też w Pomoc →.",
+      tip: "Co oznacza każdy stan ZK, wyjaśnia przycisk „Co znaczą statusy?” nad listą. Szczegóły też w Pomoc →.",
     },
     {
       id: "notatnik-notes",

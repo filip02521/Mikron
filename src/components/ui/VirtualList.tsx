@@ -47,6 +47,8 @@ export function VirtualList<T>({
     count: enabled ? items.length : 0,
     getScrollElement: () => parentRef.current,
     estimateSize: (index) => estimateSize(index, items[index]!),
+    // Pamięć wysokości po kluczu, nie po indeksie: zwinięcie grupy przesuwa indeksy.
+    getItemKey: (index) => getItemKey(items[index]!, index),
     overscan: 10,
     // React 19: unikaj flushSync z measureElement w trakcie commit.
     useFlushSync: false,
@@ -62,8 +64,11 @@ export function VirtualList<T>({
 
   useLayoutEffect(() => {
     if (!enabled) return;
-    // measure() → notify(false); bez flushSync. Sync layout = świeży cache przed paintem.
-    virtualizer.measure();
+    // Bez measure(): czyści pamięć wysokości do szacunków i po zwinięciu grupy wiersze nachodziły na siebie.
+    // Pamięć jest po kluczu (getItemKey), więc wystarczy przemierzyć zamontowane wiersze.
+    parentRef.current
+      ?.querySelectorAll<HTMLElement>("[data-index]")
+      .forEach((el) => virtualizer.measureElement(el));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- remeasure on layout-sensitive keys
   }, [enabled, remeasureKey, items.length]);
 

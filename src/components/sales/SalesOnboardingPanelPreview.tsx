@@ -231,15 +231,22 @@ export function SalesOnboardingPanelPreview({ stepId }: { stepId: string }) {
               Archiwum
             </div>
           </div>
-          <div className="rounded-md border border-violet-200 bg-violet-50/80 px-2.5 py-1.5 text-[0.625rem] text-violet-900">
-            Do zrobienia dziś · przypomnienie ZK
-          </div>
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[0.6875rem] text-amber-950">
-            <p className="font-semibold">ZK/2026/0138 · Gabinet Dr Kowalski</p>
-            <p className="mt-0.5 text-[0.625rem] font-medium text-amber-800">Czeka na towar</p>
-            <span className="mt-1.5 inline-block rounded bg-indigo-600 px-1.5 py-0.5 text-[0.5625rem] font-semibold text-white">
-              Zgłoś prośbę
-            </span>
+          <p className="text-[0.625rem] text-slate-600">
+            <span className="font-semibold text-amber-800">1</span> do zrobienia ·{" "}
+            <span className="font-semibold text-slate-800">1</span> czeka na towar
+          </p>
+          <p className="text-[0.625rem] font-semibold text-slate-600">Do zrobienia (1)</p>
+          <div className="rounded-md border border-slate-200 bg-card px-2.5 py-2 text-[0.6875rem] text-slate-800">
+            <div className="flex items-center justify-between gap-2">
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[0.5625rem] font-medium text-amber-800">
+                Do prośby
+              </span>
+              <span className="rounded border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[0.5625rem] font-semibold text-indigo-800">
+                Zgłoś prośbę
+              </span>
+            </div>
+            <p className="mt-1 font-semibold">Gabinet Dr Kowalski</p>
+            <p className="text-[0.625rem] text-slate-500">ZK/2026/0138 · Gips klasa IV</p>
           </div>
         </div>
       );
