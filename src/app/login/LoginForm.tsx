@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { runLoginFlow } from "@/lib/auth/login-flow";
 import { postLoginEnteringUrl } from "@/lib/auth/post-login-entering";
@@ -33,7 +41,7 @@ import { writeStoredPasswordResetSession } from "@/lib/auth/login-password-reset
 import { useStoredPasswordResetSession } from "@/lib/auth/use-stored-password-reset-session";
 import { LoginAccountPicker } from "@/components/auth/LoginAccountPicker";
 import { useLoginDirectorySearch } from "@/lib/auth/use-login-directory-search";
-import { LoginQuickAccountGreeting } from "@/components/auth/LoginQuickAccountGreeting";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { PasswordResetPanel } from "@/components/auth/PasswordResetPanel";
 import { useClientHydrated } from "@/lib/client/use-client-hydrated";
 import { Button } from "@/components/ui/Button";
@@ -41,7 +49,7 @@ import { Field, Input } from "@/components/ui/Field";
 import { Alert } from "@/components/ui/Alert";
 import { cn } from "@/lib/cn";
 
-const loginAltLinkClass = cn(
+export const loginAltLinkClass = cn(
   "inline-flex min-h-11 items-center text-xs font-semibold text-indigo-700 underline-offset-2 hover:text-indigo-900 hover:underline sm:min-h-0",
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
 );
@@ -82,10 +90,14 @@ function deriveAccountSelection(
 
 export function LoginForm({
   accounts: preloadedAccounts,
-  onSubtitleModeChange,
+  onHeaderChange,
+  otherAccountRef,
 }: {
   accounts: LoginDirectoryAccountPublic[];
-  onSubtitleModeChange?: (mode: LoginSubtitleMode) => void;
+  /** Tryb i imię dla nagłówka strony („Cześć, imię” przy zapamiętanym koncie). */
+  onHeaderChange?: (mode: LoginSubtitleMode, displayName: string | null) => void;
+  /** Link „To nie Ty?” stoi w nagłówku strony, poza formularzem — woła tę funkcję. */
+  otherAccountRef?: RefObject<(() => void) | null>;
 }) {
   const router = useRouter();
   const directory = useLoginDirectorySearch(preloadedAccounts);
@@ -193,14 +205,16 @@ export function LoginForm({
       : quickLoginActive
         ? "quick"
         : "picker";
-  const lastSubtitleModeRef = useRef<LoginSubtitleMode | null>(null);
+  const headerName = quickLoginActive ? (selectedAccount?.displayName ?? null) : null;
+  const lastHeaderKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!onSubtitleModeChange) return;
-    if (lastSubtitleModeRef.current === subtitleMode) return;
-    lastSubtitleModeRef.current = subtitleMode;
-    onSubtitleModeChange(subtitleMode);
-  }, [onSubtitleModeChange, subtitleMode]);
+    if (!onHeaderChange) return;
+    const key = `${subtitleMode}|${headerName ?? ""}`;
+    if (lastHeaderKeyRef.current === key) return;
+    lastHeaderKeyRef.current = key;
+    onHeaderChange(subtitleMode, headerName);
+  }, [onHeaderChange, subtitleMode, headerName]);
 
   const loginReady = useManualEmail ? Boolean(manualEmail.trim()) : Boolean(selectedAccountId);
   const passwordInputDisabled = loading || (!useManualEmail && !selectedAccountId);
@@ -305,6 +319,14 @@ export function LoginForm({
     setBannerError("");
     setPasswordError("");
   }, [derivedAccountSelection, syncLoginUrl]);
+
+  useEffect(() => {
+    if (!otherAccountRef) return;
+    otherAccountRef.current = loading ? null : showOtherAccountPicker;
+    return () => {
+      otherAccountRef.current = null;
+    };
+  }, [otherAccountRef, showOtherAccountPicker, loading]);
 
   const canResetPassword = !useManualEmail && Boolean(selectedAccountId);
 
@@ -479,14 +501,13 @@ export function LoginForm({
       error={passwordError || undefined}
       state={passwordError ? "error" : "default"}
     >
-      <Input
-        type="password"
+      <PasswordInput
         name="password"
         required
         autoComplete="current-password"
         value={password}
-        onChange={(e) => {
-          setPassword(e.target.value);
+        onChange={(value) => {
+          setPassword(value);
           if (passwordError) setPasswordError("");
         }}
         disabled={passwordInputDisabled}
@@ -554,20 +575,8 @@ export function LoginForm({
       ) : null}
 
       {quickLoginActive && selectedAccount ? (
+        // Powitanie i „To nie Ty?” są w nagłówku strony (LoginPageClient).
         <div className="space-y-4 sm:space-y-5">
-          <div className="space-y-2">
-            <LoginQuickAccountGreeting displayName={selectedAccount.displayName} />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className={loginAltLinkClass}
-                onClick={showOtherAccountPicker}
-                disabled={loading}
-              >
-                To nie Ty? Wybierz inne konto
-              </button>
-            </div>
-          </div>
           {passwordField}
           {submitBlock}
           {forgotPasswordLink}
