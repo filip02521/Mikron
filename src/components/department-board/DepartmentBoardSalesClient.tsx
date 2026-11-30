@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/Alert";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SalesBoardTabs } from "@/components/surveys/SalesBoardTabs";
 import { NoticeToast } from "@/components/ui/NoticeToast";
 import { QuestionThreadCard } from "@/components/department-board/QuestionThreadCard";
 import type { DepartmentBoardQuestionFilter } from "@/components/department-board/DepartmentBoardSalesChrome";
@@ -63,6 +64,7 @@ export function DepartmentBoardSalesClient({
   boardAttention = null,
   focusQuestionId = null,
   readOnly = false,
+  surveysCount = null,
   pageTitle,
   previewHint,
   currentSalesPersonId = null,
@@ -75,6 +77,7 @@ export function DepartmentBoardSalesClient({
   boardAttention?: DepartmentBoardAttentionBanners | null;
   focusQuestionId?: string | null;
   readOnly?: boolean;
+  surveysCount?: number | null;
   pageTitle?: string;
   previewHint?: string;
   currentSalesPersonId?: string | null;
@@ -284,6 +287,7 @@ export function DepartmentBoardSalesClient({
         hintAriaLabel="O pytaniach zespołu"
         actions={<DepartmentBoardGuide />}
       />
+      {surveysCount !== null && !readOnly ? <SalesBoardTabs active="questions" pendingSurveys={surveysCount} /> : null}
 
       <Card padding={false} className="overflow-hidden">
 
