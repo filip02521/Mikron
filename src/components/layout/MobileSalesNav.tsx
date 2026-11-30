@@ -41,6 +41,7 @@ export function MobileSalesNav({
     salesZkDue?: number;
     salesNotesDue?: number;
     salesTablica?: number;
+    salesSurveys?: number;
   };
   role?: UserRole;
   realRole?: UserRole | null;

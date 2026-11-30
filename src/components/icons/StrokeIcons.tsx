@@ -798,6 +798,24 @@ export function IconPlus(props: StrokeIconProps) {
   );
 }
 
+/** Strzałka w górę — przesuwanie pozycji na liście (inna niż chevron rozwijania). */
+export function IconArrowUp(props: StrokeIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </Svg>
+  );
+}
+
+/** Strzałka w dół — przesuwanie pozycji na liście. */
+export function IconArrowDown(props: StrokeIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </Svg>
+  );
+}
+
 /** Minus — krokomierz ilości */
 export function IconMinus(props: StrokeIconProps) {
   return (

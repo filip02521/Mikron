@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { canAccessOperations, isAdmin } from "@/lib/auth-roles";
 import { DepartmentBoardClient } from "@/components/department-board/DepartmentBoardClient";
 import { fetchDepartmentBoard } from "@/lib/data/department-board";
+import { countOpenSurveys } from "@/lib/data/sales-surveys";
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -31,6 +32,7 @@ export default async function ProcurementBoardPage({
     ReturnType<typeof fetchDepartmentBoard>
   >;
 
+  const surveysCountPromise = countOpenSurveys().catch(() => null);
   try {
     board = await fetchDepartmentBoard(user.id);
   } catch (e) {
@@ -67,6 +69,7 @@ export default async function ProcurementBoardPage({
         focusQuestionId={focusQuestionId}
         focusAnnouncementId={focusAnnouncementId}
         canDeleteClosed={isAdmin(user.role)}
+        surveysCount={await surveysCountPromise}
       />
     </Suspense>
   );

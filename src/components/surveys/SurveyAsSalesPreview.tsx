@@ -1,0 +1,39 @@
+"use client";
+
+import { useState } from "react";
+import { IconChevronDown, IconEye } from "@/components/icons/StrokeIcons";
+import { SurveyFillForm } from "@/components/surveys/SurveyFillForm";
+import type { SurveyQuestion } from "@/lib/surveys/types";
+
+/** Opublikowana ankieta oczami handlowca (zakupy): ten sam formularz co u handlowca, nic się nie zapisuje. */
+export function SurveyAsSalesPreview({
+  intro,
+  anonymous,
+  questions,
+}: {
+  intro: string;
+  anonymous: boolean;
+  questions: SurveyQuestion[];
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section aria-label="Ankieta oczami handlowca" className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-indigo-700 hover:text-indigo-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:min-h-9"
+      >
+        <IconEye size={16} />
+        {open ? "Ukryj ankietę" : "Zobacz ankietę tak, jak widzą ją handlowcy"}
+        <IconChevronDown size={14} open={open} />
+      </button>
+      {open ? (
+        <div className="space-y-3 rounded-[var(--radius-panel)] bg-slate-100/70 p-3 sm:p-4">
+          <p className="text-[0.8125rem] text-slate-600">Podgląd: możesz klikać odpowiedzi, nic się nie zapisze.</p>
+          <SurveyFillForm intro={intro} anonymous={anonymous} questions={questions} mode="preview" submitLabel="Wyślij odpowiedzi" />
+        </div>
+      ) : null}
+    </section>
+  );
+}

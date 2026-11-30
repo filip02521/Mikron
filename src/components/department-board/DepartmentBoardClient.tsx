@@ -20,6 +20,7 @@ export function DepartmentBoardClient({
   focusAnnouncementId = null,
   readOnly = false,
   canDeleteClosed = false,
+  surveysCount = null,
   pageTitle,
   previewHint,
   currentSalesPersonId = null,
@@ -37,6 +38,8 @@ export function DepartmentBoardClient({
   readOnly?: boolean;
   /** Administrator — trwałe usuwanie zakończonych wątków. */
   canDeleteClosed?: boolean;
+  /** Zakładka „Ankiety”: zakupy = trwające, handlowiec = do wypełnienia; null = bez zakładki (np. podgląd). */
+  surveysCount?: number | null;
   pageTitle?: string;
   previewHint?: string;
   currentSalesPersonId?: string | null;
@@ -57,6 +60,7 @@ export function DepartmentBoardClient({
         boardAttention={boardAttention}
         focusQuestionId={focusQuestionId}
         readOnly={readOnly}
+        surveysCount={surveysCount}
         pageTitle={pageTitle}
         previewHint={previewHint}
         currentSalesPersonId={currentSalesPersonId}
@@ -72,6 +76,7 @@ export function DepartmentBoardClient({
       focusQuestionId={focusQuestionId}
       focusAnnouncementId={focusAnnouncementId}
       canDeleteClosed={canDeleteClosed}
+      surveysCount={surveysCount}
     />
   );
 }
