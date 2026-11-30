@@ -24,7 +24,6 @@ import { brandLinkSubtleClass, notatnikPrimaryAddButtonClass, salesChromeInsetCl
 import { compareZkWatches } from "@/lib/sales/zk-watch-sort";
 import { buildZkWatchLineViews } from "@/lib/sales/zk-watch-lines";
 import { getZkWatchProsbaScopeLineKeys } from "@/lib/sales/zk-watch-prosba-scope";
-import { watchNeedsNotepadAttention } from "@/lib/sales/notepad-follow-up";
 import {
   filterZkWatchesByClientQuery,
   computeZkWatchOrderHints,
@@ -60,6 +59,7 @@ import type { ProductLineDraft } from "@/components/orders/request-product-lines
 import type { ZkProsbaScopeSavedMeta } from "./ZkWatchProsbaScopeModal";
 import { ZK_KEYBOARD_HINTS, ZK_PAGE_SECTION_COPY } from "@/lib/sales/zk-page-copy";
 import { summarizeZkWatchList } from "@/lib/sales/zk-list-stats";
+import { zkWatchNeedsAction } from "@/lib/sales/zk-watch-todo-group";
 import { SalesKeyboardShortcutsStrip } from "@/components/sales/SalesKeyboardShortcutsStrip";
 import type { SalesZkWatch } from "@/types/database";
 import { ZkWatchGroupedList } from "./ZkWatchGroupedList";
@@ -574,14 +574,11 @@ export function ZkWatchSection({
     [watches, zkHintsByWatchId]
   );
 
-  const followUpCount = useMemo(
-    () => watches.filter((watch) => watchNeedsNotepadAttention(watch)).length,
-    [watches]
+  // Ta sama reguła co grupa „Do zrobienia” na liście (groupZkWatchesForList) — liczba nad listą = liczba w grupie.
+  const todoCount = useMemo(
+    () => watches.filter((watch) => zkWatchNeedsAction(watch, zkHintsByWatchId?.get(watch.id))).length,
+    [watches, zkHintsByWatchId]
   );
-  const unseenRegalWatchCount = unseenWatchIds?.size ?? 0;
-  const newLinesWatchCount = newLineKeysByWatchId
-    ? Object.keys(newLineKeysByWatchId).length
-    : 0;
 
   const prosbaScopeWatch = useMemo(
     () =>
@@ -866,14 +863,9 @@ export function ZkWatchSection({
                 <ZkListMetaStrip
                   bare
                   watchCount={listStats.watchCount}
-                  lineCount={listStats.lineCount}
                   filteredWatchCount={filteredWatches.length}
                   searchActive={searchActive}
-                  regalLineCount={listStats.regalLineCount}
-                  informacjaReadyLineCount={listStats.informacjaReadyLineCount}
-                  newLinesWatchCount={newLinesWatchCount}
-                  unseenRegalWatchCount={unseenRegalWatchCount}
-                  followUpCount={followUpCount}
+                  todoCount={todoCount}
                   onOpenStatusGuide={() => setStatusGuideOpen(true)}
                   trailing={
                     <SalesKeyboardShortcutsStrip

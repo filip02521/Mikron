@@ -88,6 +88,16 @@ export function isSalesAccount(role: UserRole): boolean {
   return role === "sales" || role === "sales_manager";
 }
 
+/**
+ * Jak ta osoba łączy Gmaila: zakupy z wysyłką (ZD, odprawy), handlowiec tylko do odczytu (ZK z maila).
+ * null = rola bez połączenia z Gmailem.
+ */
+export function gmailConnectPurposeFor(role: UserRole, workspaces?: Workspace[]): "send" | "read" | null {
+  if (canAccessZdEstimate(role, workspaces)) return "send";
+  if (isSalesAccount(role)) return "read";
+  return null;
+}
+
 export function canManageSalesTeam(role: UserRole): boolean {
   return role === "admin" || role === "sales_manager";
 }

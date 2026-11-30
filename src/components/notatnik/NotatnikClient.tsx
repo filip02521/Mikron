@@ -1324,7 +1324,9 @@ export function NotatnikClient({
           </Alert>
         ) : null}
 
-        {((isZkSurface && activeTab === "zk") || (!isZkSurface && activeTab === "notes")) ? (
+        {/* Na /zk przypomnienia i nowy towar na regale są stanami wierszy w grupie „Do zrobienia” — osobna sekcja
+            pokazywała te same ZK drugi raz, z innym licznikiem. Zostaje w Notatniku (przypomnienia notatek). */}
+        {!isZkSurface && activeTab === "notes" ? (
           <TodayTasksSection
             watches={zkWatches}
             notes={notes}
