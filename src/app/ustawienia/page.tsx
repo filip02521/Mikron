@@ -6,9 +6,10 @@ import { AppearanceSettingsSection } from "@/components/settings/AppearanceSetti
 import { SettingsWorkspace } from "@/components/settings/SettingsWorkspace";
 import { GmailSettingsSection } from "@/components/settings/GmailSettingsSection";
 import { SalesOnboardingSettingsSection } from "@/components/settings/SalesOnboardingSettingsSection";
-import { canAccessZdEstimate, isSalesAccount } from "@/lib/auth-roles";
+import { gmailConnectPurposeFor, isSalesAccount } from "@/lib/auth-roles";
 import { getGmailOAuthConfig } from "@/lib/google/gmail";
 import { getEmailSignature, getGmailConnection } from "@/lib/google/gmail-connections";
+import { shadowGmails } from "@/lib/sales/zk-from-mail/shadow";
 import { salesWorkspaceShellClass } from "@/lib/ui/ontime-theme";
 import { pageMetadata } from "@/lib/ui/page-metadata";
 
@@ -19,8 +20,9 @@ export const dynamic = "force-dynamic";
 export default async function UstawieniaPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  const showGmail =
-    canAccessZdEstimate(user.role, user.assignedWorkspaces) && getGmailOAuthConfig() != null;
+  // Zakupy: wysyłka i odczyt; handlowiec: tylko odczyt (ZK z maila).
+  const gmailPurpose = gmailConnectPurposeFor(user.role, user.assignedWorkspaces);
+  const showGmail = gmailPurpose != null && getGmailOAuthConfig() != null;
   // Błąd bazy (np. niepełna migracja 172) wyłącza kartę Gmaila, nie całe ustawienia.
   const gmailData = showGmail
     ? await Promise.all([getGmailConnection(user.id), getEmailSignature(user.id)]).catch((e: unknown) => {
@@ -46,6 +48,8 @@ export default async function UstawieniaPage() {
             canReadReplies={gmail?.canReadReplies ?? false}
             signature={signature}
             unavailable={gmailUnavailable}
+            purpose={gmailPurpose ?? "send"}
+            shadowLearning={Boolean(gmail?.email && shadowGmails().includes(gmail.email.toLowerCase()))}
           /> : null}
 
         <AppearanceSettingsSection uniformBackground={user.uniformBackground} fontScale={user.fontScale} theme={user.theme} />

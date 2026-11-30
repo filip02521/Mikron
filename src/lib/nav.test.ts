@@ -164,6 +164,7 @@ describe("navForRole admin dostawcy", () => {
       "/admin/produkty",
       "/admin/produkty/zeby",
       "/admin/wysylki",
+      "/admin/zk-z-maila",
       "/admin/mail",
     ]);
     expect(catalog?.defaultCollapsed).toBe(true);

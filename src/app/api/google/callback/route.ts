@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth";
+import { gmailConnectPurposeFor } from "@/lib/auth-roles";
 import { getAppUrl } from "@/lib/env/app-config";
 import { exchangeGmailCode, getGmailOAuthConfig, revokeGmailToken } from "@/lib/google/gmail";
 import { isGoogleAccountConnected, saveGmailConnection } from "@/lib/google/gmail-connections";
@@ -40,9 +41,12 @@ export async function GET(request: NextRequest) {
   if (params.get("error")) return problem("Nie udzielono zgody w Google.");
   const code = params.get("code");
   if (!code) return problem("Google nie zwrócił kodu autoryzacji.");
+  // Ten sam cel co przy starcie łączenia (wynika z roli): handlowiec — tylko odczyt.
+  const purpose = gmailConnectPurposeFor(user.role, user.assignedWorkspaces);
+  if (!purpose) return problem("To konto nie łączy Gmaila z OnTime.", 403);
 
   try {
-    const granted = await exchangeGmailCode(cfg, code);
+    const granted = await exchangeGmailCode(cfg, code, purpose);
     if (granted.email !== user.email.trim().toLowerCase()) {
       await revokeUnused(granted);
       return problem(
