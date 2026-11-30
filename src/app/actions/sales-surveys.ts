@@ -38,7 +38,7 @@ function revalidateSurveys(id?: string) {
   revalidatePath("/moje");
 }
 
-async function assertProcurement(): Promise<string> {
+async function assertProcurementAccess(): Promise<string> {
   const user = await getSessionUser();
   if (!user?.id) throw new Error("Zaloguj się ponownie.");
   if (!canAccessOperations(user.role, user.assignedWorkspaces)) {
@@ -94,7 +94,7 @@ async function writeDraft(id: string | null, value: SurveyDraftInput, userId: st
 /** Zapis szkicu (nowego albo istniejącego). Wymaga tylko tytułu. */
 export async function actionSaveSurveyDraft(id: string | null, input: SurveyDraftInput): Promise<SurveyActionResult> {
   try {
-    const userId = await assertProcurement();
+    const userId = await assertProcurementAccess();
     const { value, issues } = validateSurveyDraft(input, { forPublish: false });
     if (issues.length) return { ok: false, error: issues[0]!.message, issues };
     const savedId = await writeDraft(id, value, userId, false);
@@ -108,7 +108,7 @@ export async function actionSaveSurveyDraft(id: string | null, input: SurveyDraf
 /** Publikacja: pełna walidacja, potem ankieta trafia do handlowców i pytania są zamrożone. */
 export async function actionPublishSurvey(id: string | null, input: SurveyDraftInput): Promise<SurveyActionResult> {
   try {
-    const userId = await assertProcurement();
+    const userId = await assertProcurementAccess();
     const { value, issues } = validateSurveyDraft(input, { forPublish: true });
     if (issues.length) {
       return {
@@ -128,7 +128,7 @@ export async function actionPublishSurvey(id: string | null, input: SurveyDraftI
 /** Zakończenie przed terminem — od tej chwili wyniki widzą handlowcy. */
 export async function actionCloseSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    await assertProcurement();
+    await assertProcurementAccess();
     const survey = await loadSurveyOrThrow(id);
     if (effectiveSurveyStatus(survey) !== "open") throw new Error("Ta ankieta jest już zakończona.");
     const now = new Date().toISOString();
@@ -151,7 +151,7 @@ export async function actionCloseSurvey(id: string): Promise<SurveyActionResult>
  */
 export async function actionChangeSurveyDeadline(id: string, deadlineKey: string): Promise<SurveyActionResult> {
   try {
-    await assertProcurement();
+    await assertProcurementAccess();
     const survey = await loadSurveyOrThrow(id);
     if (survey.status !== "open") throw new Error("Termin można zmienić tylko w trwającej ankiecie.");
     const key = String(deadlineKey ?? "").trim();
@@ -176,7 +176,7 @@ export async function actionChangeSurveyDeadline(id: string, deadlineKey: string
  */
 export async function actionUnpublishSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    await assertProcurement();
+    await assertProcurementAccess();
     const survey = await loadSurveyOrThrow(id);
     if (survey.status !== "open") throw new Error("Do szkicu można cofnąć tylko trwającą ankietę.");
     const supabase = createAdminClient();
@@ -203,7 +203,7 @@ export async function actionUnpublishSurvey(id: string): Promise<SurveyActionRes
 /** Kopia jako nowy szkic — ankieta cykliczna to kopia poprzedniej z nowym terminem. */
 export async function actionDuplicateSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    const userId = await assertProcurement();
+    const userId = await assertProcurementAccess();
     const survey = await loadSurveyOrThrow(id);
     const { data, error } = await createAdminClient()
       .from("sales_surveys")
@@ -228,7 +228,7 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
 /** Usunięcie ankiety razem z odpowiedziami (po potwierdzeniu w oknie). */
 export async function actionDeleteSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    await assertProcurement();
+    await assertProcurementAccess();
     await loadSurveyOrThrow(id);
     const { error } = await createAdminClient().from("sales_surveys").delete().eq("id", id);
     if (error) throw new Error(error.message);
