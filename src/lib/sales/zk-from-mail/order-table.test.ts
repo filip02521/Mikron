@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlTableRows, htmlToBlockText, tableRowToLine, textTableCells } from "./order-table";
+import { htmlTableRows, htmlToBlockText, stripTags, tableRowToLine, textTableCells } from "./order-table";
 import { latinLookalikes, parseCustomerMail } from "./parse";
 
 const row = (cells: string[]) => tableRowToLine(cells)!;
@@ -133,6 +133,15 @@ const SHOP_LINKS_TEXT = [
   " x5  Vertex",
   "Orthoplast płyny koloryzujace 250ml",
 ].join("\n");
+
+describe("stripTags", () => {
+  it("zdejmuje znaczniki, także sklejone i niedomknięte; tekst między nimi zostaje", () => {
+    expect(stripTags("Gips <b>2</b> worki", "")).toBe("Gips 2 worki");
+    expect(stripTags("a<b>c", " ")).toBe("a c");
+    expect(stripTags("Wosk <<script>x3", "")).toBe("Wosk x3");
+    expect(stripTags("Wosk x3 <script", "")).toBe("Wosk x3 ");
+  });
+});
 
 describe("htmlToBlockText — pozycje z bloków HTML zamiast łamanego tekstu", () => {
   it("script/style/head wycięte z treścią, także zagnieżdżone i niedomknięte; <header> zostaje", () => {

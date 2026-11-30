@@ -31,8 +31,27 @@ export function dropHiddenElements(html: string): string {
   }
 }
 
+/**
+ * Zdejmuje znaczniki przejściem po tekście (od „<” do „>” → rep), bez regexu, który da się obejść zagnieżdżeniem.
+ * Niedomknięty znacznik na końcu („<script” bez „>”) znika razem z resztą tekstu.
+ */
+export function stripTags(html: string, rep: string): string {
+  let out = "";
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) return out + html.slice(i);
+    out += html.slice(i, lt);
+    const gt = html.indexOf(">", lt + 1);
+    if (gt < 0) return out;
+    out += rep;
+    i = gt + 1;
+  }
+  return out;
+}
+
 function cellText(html: string): string {
-  return decode(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return decode(stripTags(html.replace(/<br\s*\/?>/gi, " "), " ")).replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -44,12 +63,13 @@ export function htmlToBlockText(html: string): string {
   // Link do produktu w sklepie (mikran.pl/pl/id13592/…) niesie kod Mikran — znacznik zamieniany niżej na „kod N”.
   const withCodes = String(html ?? "").replace(/<a\b[^>]*href="https?:\/\/(?:www\.)?mikran\.pl\/pl\/id(\d{2,7})[^"]*"[^>]*>([\s\S]*?)<\/a>/gi, "$2 \u27e6$1\u27e7");
   return decode(
-    dropHiddenElements(withCodes)
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/?(p|div|h[1-6]|li|ul|ol|tr|table|tbody|thead|blockquote|section|article|header|footer)\b[^>]*>/gi, "\n")
-      .replace(/<\/t[dh]>/gi, "\t")
-      .replace(/<[^>]+>/g, "")
-      .replace(/[<>]/g, "") // niedomknięty znacznik („<script” bez „>”) nie przechodzi do tekstu
+    stripTags(
+      dropHiddenElements(withCodes)
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/?(p|div|h[1-6]|li|ul|ol|tr|table|tbody|thead|blockquote|section|article|header|footer)\b[^>]*>/gi, "\n")
+        .replace(/<\/t[dh]>/gi, "\t"),
+      ""
+    )
   )
     .split("\n")
     .map((l) =>
@@ -76,7 +96,7 @@ export function htmlToBlockText(html: string): string {
 function quoteHeaderPositions(html: string): number[] {
   const out: number[] = [];
   for (const m of html.matchAll(/(?:^|[>\s*])(?:Od|From)\s*:/gi)) {
-    const after = decode(html.slice(m.index!, m.index! + 1500).replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ")).replace(/[ \t]+/g, " ");
+    const after = decode(stripTags(html.slice(m.index!, m.index! + 1500).replace(/<br\s*\/?>/gi, "\n"), " ")).replace(/[ \t]+/g, " ");
     if (/^\W*(?:Od|From)\s*:[^\n]{0,250}\n?(?:[^\n]{0,120}\n)?\s*\**\s*(?:Wysłano|Sent|Data|Date)\s*\**\s*:/i.test(after)) out.push(m.index!);
   }
   return out;
