@@ -44,6 +44,16 @@ export function BoardQuestionZdHint({ product }: { product: BoardQuestionProduct
 
   if (result.status === "found" && result.matches[0]) {
     const match = result.matches[0];
+    // Tylko ZD braki: termin z ZD nie jest odpowiedzią — pytanie do zakupów ma sens.
+    if (match.backorderOf) {
+      return (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200/80">
+          Towar jest w brakach u dostawcy ({match.dokNr}
+          {match.backorderOf !== "ZD" ? `, braki z ${match.backorderOf}` : ""}) - termin {formatPlDate(match.deadline)} nie jest
+          pewny. Warto zapytać zakupy.
+        </p>
+      );
+    }
     return (
       <p className={cn("rounded-md bg-sky-50/80 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200/80")}>
         Termin z ZD: <strong className="font-semibold">{formatPlDate(match.deadline)}</strong> ({match.dokNr}

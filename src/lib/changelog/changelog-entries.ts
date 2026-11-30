@@ -20,6 +20,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  // ═══ 2026-11-30 — ZK: TOWAR W BRAKACH U DOSTAWCY ═══
+  {
+    id: "2026-11-30-zk-backorder-not-in-transit",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "fix",
+    audience: "sales",
+    title: "Towar w brakach u dostawcy nie udaje już „w drodze”",
+    description:
+      "Gdy dostawca przysłał tylko część zamówienia, Subiekt zapisuje resztę jako osobne ZD „braki”, z terminem przepisanym z pierwszego zamówienia. OnTime pokazywał to jako „W drodze · do …”. Teraz przy pozycji ZK, w formularzu prośby, w „Kiedy będzie?” i przy prośbie w Moje zobaczysz „W brakach u dostawcy” i informację, że termin nie jest pewny. Takiej pozycji nie podepniemy też pod dostawę bez prośby. Dostawa po terminie ma osobny stan „Spóźnione”.",
+    link: { href: "/zk", label: "Otwórz ZK czekające" },
+  },
   // ═══ 2026-11-12 — ZK CZEKAJĄCE: DO ZROBIENIA NA GÓRZE ═══
   {
     id: "2026-11-12-zk-todo-group",

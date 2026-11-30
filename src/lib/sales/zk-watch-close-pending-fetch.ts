@@ -3,9 +3,9 @@ import { orderExplicitlyLinkedToZkWatch } from "@/lib/orders/zk-prosba-source";
 import { clientsMatchForZk } from "@/lib/sales/zk-watch-order-link";
 import type { ZkLinkableOrder, ZkTeethOrder } from "@/lib/sales/zk-watch-order-link";
 import {
-  ZK_LINKABLE_ORDER_SELECT,
   ZK_PENDING_ACK_OR_FILTER,
   ZK_TEETH_ORDER_SELECT,
+  zkLinkableOrderSelect,
 } from "@/lib/sales/zk-linkable-order-select";
 import { normalizeSalesClientKhId } from "@/lib/orders/sales-client-match";
 import { extractZkSerial } from "@/lib/subiekt/zk-document";
@@ -57,10 +57,11 @@ export async function fetchAllZkLinkableOrdersForSalesPerson(
   supabase: SupabaseClient,
   salesPersonId: string
 ): Promise<ZkLinkableOrder[]> {
+  const linkableSelect = await zkLinkableOrderSelect(supabase);
   return fetchPaginatedOrders(supabase, (from, to) =>
     supabase
       .from("individual_orders")
-      .select(ZK_LINKABLE_ORDER_SELECT)
+      .select(linkableSelect)
       .eq("sales_person_id", salesPersonId)
       .or(ZK_PENDING_ACK_OR_FILTER)
       .order("action_at", { ascending: false })
@@ -77,11 +78,12 @@ async function fetchExplicitZkLinkedOrders(
   salesPersonId: string,
   watch: SalesZkWatch
 ): Promise<ZkLinkableOrder[]> {
+  const linkableSelect = await zkLinkableOrderSelect(supabase);
   const batches: ZkLinkableOrder[] = [];
 
   const { data: byWatchId, error: watchIdError } = await supabase
     .from("individual_orders")
-    .select(ZK_LINKABLE_ORDER_SELECT)
+    .select(linkableSelect)
     .eq("sales_person_id", salesPersonId)
     .eq("source_zk_watch_id", watch.id);
 
@@ -93,7 +95,7 @@ async function fetchExplicitZkLinkedOrders(
 
   const { data: exactZk, error: exactError } = await supabase
     .from("individual_orders")
-    .select(ZK_LINKABLE_ORDER_SELECT)
+    .select(linkableSelect)
     .eq("sales_person_id", salesPersonId)
     .eq("source_zk_number", zkNumber);
 
@@ -105,7 +107,7 @@ async function fetchExplicitZkLinkedOrders(
     const pattern = `%${escapeIlikePattern(serial)}%`;
     const { data: bySerial, error: serialError } = await supabase
       .from("individual_orders")
-      .select(ZK_LINKABLE_ORDER_SELECT)
+      .select(linkableSelect)
       .eq("sales_person_id", salesPersonId)
       .not("source_zk_number", "is", null)
       .ilike("source_zk_number", pattern);
@@ -127,13 +129,14 @@ async function fetchLabelCompanionOrdersForZkKh(
   salesPersonId: string,
   watch: SalesZkWatch
 ): Promise<ZkLinkableOrder[]> {
+  const linkableSelect = await zkLinkableOrderSelect(supabase);
   const label = watch.client_label?.trim();
   if (!label) return [];
 
   const orders = await fetchPaginatedOrders(supabase, (from, to) =>
     supabase
       .from("individual_orders")
-      .select(ZK_LINKABLE_ORDER_SELECT)
+      .select(linkableSelect)
       .eq("sales_person_id", salesPersonId)
       .is("sales_client_kh_id", null)
       .ilike("sales_client_name", escapeIlikePattern(label))
@@ -157,6 +160,7 @@ export async function fetchZkWatchPendingAckOrderCandidates(
   watch: SalesZkWatch,
   supabase: SupabaseClient
 ): Promise<ZkLinkableOrder[]> {
+  const linkableSelect = await zkLinkableOrderSelect(supabase);
   const salesPersonId = watch.sales_person_id;
   const batches: ZkLinkableOrder[][] = [];
 
@@ -167,7 +171,7 @@ export async function fetchZkWatchPendingAckOrderCandidates(
     const clientOrders = await fetchPaginatedOrders(supabase, (from, to) =>
       supabase
         .from("individual_orders")
-        .select(ZK_LINKABLE_ORDER_SELECT)
+        .select(linkableSelect)
         .eq("sales_person_id", salesPersonId)
         .eq("sales_client_kh_id", clientKhId)
         .or(ZK_PENDING_ACK_OR_FILTER)
@@ -184,7 +188,7 @@ export async function fetchZkWatchPendingAckOrderCandidates(
     const pendingForSalesPerson = await fetchPaginatedOrders(supabase, (from, to) =>
       supabase
         .from("individual_orders")
-        .select(ZK_LINKABLE_ORDER_SELECT)
+        .select(linkableSelect)
         .eq("sales_person_id", salesPersonId)
         .or(ZK_PENDING_ACK_OR_FILTER)
         .order("action_at", { ascending: false })

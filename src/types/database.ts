@@ -216,6 +216,8 @@ export interface IndividualOrder {
   zd_fulfillment_dok_nr?: string | null;
   /** Identyfikator dopasowanego dokumentu ZD (dok_Id). */
   zd_fulfillment_dok_id?: number | null;
+  /** Numer poprzedniego ZD, gdy dopasowane ZD to „braki” — termin niepewny (migracja 219). */
+  zd_fulfillment_backorder_of?: string | null;
   /** Ostatnia synchronizacja terminu z ZD. */
   zd_fulfillment_synced_at?: string | null;
   /** Poprzedni termin przed zmianą w ZD. */

@@ -157,6 +157,7 @@ export function resolveZkProsbaPreviewDelivery(
     | "zd_fulfillment_deadline"
     | "history_timing_label"
     | "zd_fulfillment_deadline_changed_at"
+    | "zd_fulfillment_backorder_of"
     | "ordered_at"
     | "action_at"
     | "status"
@@ -185,8 +186,9 @@ export function resolveZkProsbaPreviewDelivery(
         placementAt,
         deadlineChangedAt: order.zd_fulfillment_deadline_changed_at,
       });
-      const display = placeholder
-        ? buildPlaceholderZdDeliveryDateMetaDisplay()
+      const backorderOf = order.zd_fulfillment_backorder_of?.trim() || null;
+      const display = placeholder || backorderOf
+        ? buildPlaceholderZdDeliveryDateMetaDisplay(backorderOf)
         : buildZdDeliveryDateMetaDisplay(parsed, {
             placementAt,
             deadlineChangedAt: order.zd_fulfillment_deadline_changed_at,

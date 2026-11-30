@@ -35,6 +35,17 @@ describe("selectZkLinesToAttachIncoming", () => {
     ]);
   });
 
+  it("nie podpina pod ZD braki — termin nie jest potwierdzony przez dostawcę", () => {
+    const braki = { dokNr: "ZD 18/M/10/2026", issued: "2026-10-02", deadline: "2026-11-14", qty: 20, dokId: 18, supplierId: "sup-1", backorderOf: "ZD 34/M/08/2026" };
+    const out = selectZkLinesToAttachIncoming({
+      lines: [{ key: "1", subiektTwId: 10, quantity: 8 }],
+      stockByTwId: { 10: noStock },
+      incomingByTwId: { 10: info(incoming({ docs: [braki] })) },
+      todayKey: TODAY,
+    });
+    expect(out).toEqual([]);
+  });
+
   it("skips lines on stock, excluded, exempt, with own open request or without dated ZD", () => {
     const out = selectZkLinesToAttachIncoming({
       lines: [

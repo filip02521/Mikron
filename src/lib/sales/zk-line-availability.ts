@@ -142,6 +142,34 @@ export function assessZkLineAvailability(input: {
   }
 
   const needBar = { ...EMPTY_BAR, stock: shelfPart, need: 1 - shelfPart };
+  // Pokrycie bez pewnego terminu, a w drodze jest ZD braki: dostawca tego towaru nie przysłał —
+  // handlowiec ma wiedzieć, że to braki, a termin z ZD jest tylko przepisany z formularza.
+  const backorder = cover?.covered ? docs.find((d) => d.backorderOf) : undefined;
+  if (backorder) {
+    const from = backorder.backorderOf && backorder.backorderOf !== "ZD" ? ` z ${backorder.backorderOf}` : "";
+    return {
+      ...facts,
+      kind: "need",
+      badge: "W brakach u dostawcy",
+      chip: "W brakach",
+      tone: "warning",
+      bar: needBar,
+      note: `Towar jest w brakach${from} - dostawca go nie przysłał i termin nie jest pewny. Zapytaj zakupy, kiedy będzie, albo zamów.`,
+    };
+  }
+  const lateDoc = cover?.covered && input.todayKey ? docs.find((d) => d.deadline != null && d.deadline < input.todayKey!) : undefined;
+  if (lateDoc?.deadline) {
+    // ZD ma termin, ale minął — „bez terminu” byłoby nieprawdą; to spóźniona dostawa.
+    return {
+      ...facts,
+      kind: "need",
+      badge: `Spóźnione · termin ${shortDayLabel(lateDoc.deadline)}`,
+      chip: "Spóźnione",
+      tone: "warning",
+      bar: needBar,
+      note: `Termin ZD minął ${shortDayLabel(lateDoc.deadline)} - dostawa się spóźnia. Zapytaj zakupy albo zamów.`,
+    };
+  }
   if (cover?.covered) {
     return {
       ...facts,

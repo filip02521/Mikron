@@ -42,7 +42,9 @@ import { zdDocumentContainsTowId } from "@/lib/subiekt/zd-document-tow-id";
 import {
   isActiveZdFulfillmentDeadline,
   parseZdFulfillmentDeadline,
+  zdBackorderSourceNr,
 } from "@/lib/subiekt/zd-fulfillment-date";
+import { zdFulfillmentBackorderColumnReady } from "@/lib/supabase/schema-check";
 import { buildZdFulfillmentDeadlineChangePersistFields } from "@/lib/orders/zd-fulfillment-deadline-change";
 import { browseZdDocumentsForKhIds } from "@/lib/subiekt/zd-eta-browse";
 import {
@@ -924,6 +926,8 @@ async function persistZdFulfillment(
     dokNr: string | null;
     dokId: number | null;
     source: "zd" | null;
+    /** ZD „braki” — numer poprzedniego ZD; null = zwykłe ZD albo czyszczenie. */
+    backorderOf?: string | null;
   }
 ): Promise<void> {
   const supabase = createAdminClient();
@@ -942,6 +946,8 @@ async function persistZdFulfillment(
       zd_fulfillment_dok_id: input.dokId,
       zd_fulfillment_synced_at: now,
       ...changeFields,
+      // Kolumna z migracji 219 — przed migracją sync zapisuje termin jak dotąd, bez informacji o brakach.
+      ...((await zdFulfillmentBackorderColumnReady(supabase)) ? { zd_fulfillment_backorder_of: input.backorderOf ?? null } : {}),
     })
     .eq("id", order.id);
 
@@ -1237,6 +1243,7 @@ export async function runZdEtaSync(options: ZdEtaSyncOptions = {}): Promise<ZdEt
         dokNr,
         dokId: Number.isFinite(dokId) && dokId > 0 ? dokId : null,
         source: "zd",
+        backorderOf: zdBackorderSourceNr(matched),
       });
       updated++;
     };

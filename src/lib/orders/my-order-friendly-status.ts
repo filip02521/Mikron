@@ -7,7 +7,8 @@ const FRIENDLY_STATUS: Record<string, string> = {
   "Uzupełnianie danych": "Uzupełniamy brakujące dane",
   "Przed zamówieniem": "Czeka, aż zamówimy u dostawcy",
   Zamówione: "Zamówione - czekamy na dostawę",
-  "Częściowo na magazynie": "Część dotarła - reszta w drodze",
+  // Resztę Subiekt przenosi do ZD „braki” — dostawca jej nie przysłał, termin nie jest pewny.
+  "Częściowo na magazynie": "Część dotarła - na resztę czekamy u dostawcy",
   "Do odbioru": "Gotowe do odbioru z magazynu",
   "Informacja o dostępności": "Magazyn sprawdza dostępność",
   "Oczekuje na magazyn": "Magazyn sprawdza dostępność",
