@@ -1,9 +1,11 @@
 import type { PoolClient } from "pg";
 import { query } from "@/lib/db/pool";
-import type {
-  StockWatchRule,
-  StockWatchStatus,
+import {
+  zdPriceToCardUnit,
+  type StockWatchRule,
+  type StockWatchStatus,
 } from "@/lib/stock-watch/analysis";
+import type { ZdPackagingDocumentUnitMode } from "@/lib/orders/zd-estimate-units";
 import type { ZdDeliveryRisk } from "@/lib/orders/zd-order-horizon";
 import { isZdNameAutoExcluded } from "@/lib/orders/zd-estimate-name-exclude";
 import { buildStockWatchDashboard } from "@/lib/stock-watch/dashboard";
@@ -795,15 +797,36 @@ export type ProductPurchasePrice = {
   dokDate: string | null;
 };
 
+/** Ceny z ostatniego ZD za jednostkę karty Subiekta (ręcznie wpisana cena paczki przeliczona — `zdPriceToCardUnit`). */
 export async function loadProductPurchasePrices(): Promise<Map<number, ProductPurchasePrice>> {
   const res = await query<ItemRow>(
-    `SELECT subiekt_tw_id, price_net, dok_id, dok_nr, dok_date FROM product_purchase_prices`
+    `SELECT p.subiekt_tw_id, p.price_net, p.dok_id, p.dok_nr, p.dok_date,
+            pk.units_per_package, pk.document_unit_mode, ref.median AS pre_rule_median
+       FROM product_purchase_prices p
+       LEFT JOIN zd_estimate_packaging pk ON pk.subiekt_tw_id = p.subiekt_tw_id
+       LEFT JOIN LATERAL (
+         SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY l.price_net) AS median
+           FROM zd_purchase_lines l
+          WHERE pk.document_unit_mode = 'packages'
+            AND l.subiekt_tw_id = p.subiekt_tw_id
+            AND l.price_net > 0
+            AND l.dok_date <= pk.created_at::date
+       ) ref ON true`
   );
   const map = new Map<number, ProductPurchasePrice>();
   for (const row of res.rows) {
     map.set(num(row.subiekt_tw_id), {
       subiektTwId: num(row.subiekt_tw_id),
-      priceNet: num(row.price_net),
+      priceNet: zdPriceToCardUnit(
+        num(row.price_net),
+        row.units_per_package == null
+          ? null
+          : {
+              unitsPerPackage: num(row.units_per_package),
+              documentUnitMode: row.document_unit_mode as ZdPackagingDocumentUnitMode,
+              preRuleMedianPrice: numOrNull(row.pre_rule_median),
+            }
+      ),
       dokId: num(row.dok_id),
       dokNr: (row.dok_nr as string | null) ?? null,
       dokDate: dateKey(row.dok_date),
@@ -860,6 +883,11 @@ export type ZdPurchaseLineRow = {
   /** Jednostki dokumentu ZD (przy opakowaniach: paczki). */
   qty: number;
   priceNet: number | null;
+  /**
+   * ZD sprzed założenia reguły „paczki” — ilość w sztukach karty, nie w paczkach (np. ProBase Hot:
+   * ZD 20 i 40 worków sprzed reguły 20 szt./karton). Tylko w listZdPurchaseLinesForTw.
+   */
+  qtyInPieces?: boolean;
   /**
    * Pierwsza faktura FZ do tego ZD (także do ZD „resztowego” z niego) — data jak w czasach dostaw:
    * przyjęcie na magazyn, bez niej wystawienie. null = bez faktury (w drodze albo zamknięte bez FZ).
@@ -923,8 +951,10 @@ export async function listZdPurchaseLinesForTw(
   // Data faktury: przyjęcie na magazyn, bez niej wystawienie — „kiedy faktura była wpisana”.
   const res = await query<ItemRow>(
     `SELECT l.subiekt_tw_id, l.dok_id, l.dok_nr, l.dok_date, l.kh_id, l.qty, l.price_net,
-            f.fz_date, f.fz_nr, f.fz_count, zd.status AS zd_status
+            f.fz_date, f.fz_nr, f.fz_count, zd.status AS zd_status,
+            (pk.document_unit_mode = 'packages' AND l.dok_date <= pk.created_at::date) AS qty_in_pieces
        FROM zd_purchase_lines l
+       LEFT JOIN zd_estimate_packaging pk ON pk.subiekt_tw_id = l.subiekt_tw_id
        LEFT JOIN subiekt_purchase_docs zd ON zd.dok_id = l.dok_id AND zd.typ = $5
        LEFT JOIN LATERAL (
          SELECT min(coalesce(fz.data_mag, fz.data_wyst)) AS fz_date,
@@ -949,6 +979,7 @@ export async function listZdPurchaseLinesForTw(
     khId: r.kh_id == null ? null : num(r.kh_id),
     qty: num(r.qty),
     priceNet: r.price_net == null ? null : num(r.price_net),
+    qtyInPieces: r.qty_in_pieces === true,
     fzDate: dateKey(r.fz_date),
     fzNr: (r.fz_nr as string | null) ?? null,
     fzCount: r.fz_count == null ? 0 : num(r.fz_count),

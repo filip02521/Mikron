@@ -50,11 +50,14 @@ export function ZdEstimateSupplierPicker({
   suppliers,
   signals,
   disabled = false,
+  salesWindow = null,
 }: {
   /** Tylko dostawcy z przypisanym zakresem (bez niego nie ma czego liczyć). */
   suppliers: readonly Option[];
   signals: Record<string, StockWatchSupplierSignal>;
   disabled?: boolean;
+  /** Okno sprzedaży do zachowania po zmianie dostawcy (null = okno z karty). */
+  salesWindow?: { dataOd: string; dataDo: string; manual: boolean } | null;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -81,7 +84,10 @@ export function ZdEstimateSupplierPicker({
     // Pełne przejście: Kreator startuje od nowa dla dostawcy (jak „Przygotuj ZD” z panelu).
     const sig = signals[o.id];
     window.location.assign(
-      buildZdEstimateLaunchHref(o.id, sig && stockWatchPrepareZdUsesHorizon(sig) ? { leadTimeHorizon: true } : undefined)
+      buildZdEstimateLaunchHref(o.id, {
+        leadTimeHorizon: Boolean(sig && stockWatchPrepareZdUsesHorizon(sig)),
+        salesWindow,
+      })
     );
   };
 

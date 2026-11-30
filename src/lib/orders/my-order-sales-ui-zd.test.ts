@@ -7,6 +7,8 @@ import {
   aggregateGroupZdEtaState,
 } from "./my-order-sales-ui";
 import type { DeliveryStats, IndividualOrder } from "@/types/database";
+import { salesZdPrimarySlotTimingLabel } from "./my-order-zd-fulfillment-display";
+import { buildPlaceholderZdDeliveryDateMetaDisplay } from "./zd-fulfillment-placeholder-deadline";
 
 const stats = {
   supplier_id: "s1",
@@ -117,6 +119,28 @@ describe("resolveZdEtaPendingFromOrder", () => {
 });
 
 describe("resolveZdFulfillmentFromOrder", () => {
+  it("ZD braki: termin niepewny — bez daty jako obietnicy, z podpisem „W brakach u dostawcy”", () => {
+    const zd = resolveZdFulfillmentFromOrder({
+      status: "Czesciowo_zrealizowane",
+      action_at: "2026-08-07T08:00:00Z",
+      ordered_at: "2026-08-07T08:00:00Z",
+      zd_fulfillment_source: "zd",
+      zd_fulfillment_deadline: "2026-10-30",
+      zd_fulfillment_dok_nr: "ZD 18/M/10/2026",
+      zd_fulfillment_synced_at: "2026-10-02T08:00:00Z",
+      zd_fulfillment_backorder_of: "ZD 34/M/08/2026",
+    })!;
+    expect(zd).toMatchObject({ pendingConfirmation: true, backorderOf: "ZD 34/M/08/2026" });
+    expect(salesZdPrimarySlotTimingLabel(zd, true)).toBe("W brakach u dostawcy · termin niepewny");
+    expect(buildPlaceholderZdDeliveryDateMetaDisplay(zd.backorderOf)).toMatchObject({
+      primaryLabel: "W brakach u dostawcy",
+      detailLabel: "Termin niepewny",
+      overdue: false,
+    });
+    // Bez braków — dotychczasowy tryb terminu do potwierdzenia.
+    expect(buildPlaceholderZdDeliveryDateMetaDisplay(null).primaryLabel).toBe("Ustalamy termin dostawy");
+  });
+
   it("akceptuje termin ZD bez numeru dokumentu", () => {
     const zd = resolveZdFulfillmentFromOrder({
       status: "Zamowione",

@@ -1354,7 +1354,7 @@ export function SubiektProductLineFields({
       {isRegistryTeethTw && !resolvedTeethProductLine && requestKind === "zamowienie" ? (
         <div role="status" aria-live="polite">
           <Badge variant="warning" className="text-[0.625rem]">
-            Producent nieustalony - uzupełnij w adminie
+            Brak katalogu zębów dla tego towaru - zgłoś działowi zakupów
           </Badge>
         </div>
       ) : null}

@@ -9,6 +9,8 @@ export type AppShellNavBadges = {
   salesZkDue?: number;
   salesNotesDue?: number;
   salesTablica?: number;
+  /** Ankiety od zakupów bez odpowiedzi handlowca — dodawane do licznika „Tablica”. */
+  salesSurveys?: number;
   operationsNotatki?: number;
   departmentBoardQuestions?: number;
   supplierMail?: number;

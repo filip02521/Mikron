@@ -70,7 +70,24 @@ export function resolvePlaceholderZdFulfillmentDeadlineFromOrder(
   });
 }
 
-export function buildPlaceholderZdDeliveryDateMetaDisplay(): DeliveryDateMetaDisplay {
+/** ZD „braki”: dostawca nie przysłał towaru — termin z ZD przepisany z formularza, nie obietnica. */
+export const ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL = "W brakach u dostawcy";
+export const ZD_FULFILLMENT_BACKORDER_DETAIL = "Termin niepewny";
+
+export function zdFulfillmentBackorderTitle(backorderOf: string): string {
+  const from = backorderOf !== "ZD" ? ` z ${backorderOf}` : "";
+  return `Dostawca nie przysłał tego towaru${from} - reszta czeka w brakach. Termin w ZD nie jest pewny; zapytaj zakupy, kiedy będzie.`;
+}
+
+export function buildPlaceholderZdDeliveryDateMetaDisplay(backorderOf?: string | null): DeliveryDateMetaDisplay {
+  if (backorderOf) {
+    return {
+      primaryLabel: ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL,
+      detailLabel: ZD_FULFILLMENT_BACKORDER_DETAIL,
+      overdue: false,
+      title: zdFulfillmentBackorderTitle(backorderOf),
+    };
+  }
   return {
     primaryLabel: ZD_FULFILLMENT_PLACEHOLDER_PRIMARY_LABEL,
     detailLabel: ZD_FULFILLMENT_PLACEHOLDER_DETAIL,

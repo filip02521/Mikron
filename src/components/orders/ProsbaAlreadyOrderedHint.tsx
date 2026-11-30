@@ -349,7 +349,9 @@ export function ProsbaAvailabilityCard({
       inc.freeIncoming + shelfFree >= requested
   );
   const emphasizeStock = sufficient;
-  const emphasizeFree = !sufficient && freeCoversRequest;
+  // Wszystkie znalezione ZD to braki — ilość czeka u dostawcy, nie jedzie; „wolne” nie jest obietnicą.
+  const backorderOnly = Boolean(inc && inc.docs.length > 0 && inc.docs.every((d) => d.backorderOf));
+  const emphasizeFree = !sufficient && freeCoversRequest && !backorderOnly;
   const nameInTitle = Boolean(!showAvailability && timing?.supplierName);
 
   const hasFollowUp =
@@ -428,7 +430,7 @@ export function ProsbaAvailabilityCard({
             }
           />
           <AvailabilityStat
-            label="W drodze"
+            label={backorderOnly ? "W brakach" : "W drodze"}
             value={
               checking && !inc
                 ? "…"

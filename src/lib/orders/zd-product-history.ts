@@ -22,6 +22,8 @@ export type ZdProductPurchaseRow = {
   /** Jednostki dokumentu ZD. */
   qty: number;
   priceNet: number | null;
+  /** ZD sprzed reguły „paczki” — `qty` w sztukach karty, bez przeliczania przez opakowanie. */
+  qtyInPieces?: boolean;
   /** Pierwsza faktura FZ do tego ZD: data wpisu (przyjęcie, bez niej wystawienie) i numer; null = bez FZ. */
   fzDate?: string | null;
   fzNr?: string | null;

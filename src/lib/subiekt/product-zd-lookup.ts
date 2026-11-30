@@ -34,6 +34,7 @@ import { lineTowId } from "@/lib/subiekt/zd-catalog-import";
 import {
   isActiveZdFulfillmentDocument,
   parseZdFulfillmentDeadline,
+  zdBackorderSourceNr,
   partitionZdListItemsForEtaLoad,
   ZD_ETA_OPEN_DOCUMENT_STATUSES,
 } from "@/lib/subiekt/zd-fulfillment-date";
@@ -94,6 +95,8 @@ export type ProductZdLookupMatch = {
   supplierId: string | null;
   supplierName: string | null;
   quantity: number | null;
+  /** ZD „braki” — numer poprzedniego ZD; termin nie jest potwierdzony przez dostawcę. */
+  backorderOf?: string | null;
 };
 
 export type ProductZdLookupAppOrderHint = {
@@ -460,6 +463,7 @@ function toLookupMatch(
     supplierName:
       supplier.supplierName ?? supplierNameForDoc(doc, appSuppliers, supplier.supplierId),
     quantity: matchedLineQuantity(product, doc, pairs),
+    backorderOf: zdBackorderSourceNr(doc),
   };
 }
 
@@ -467,6 +471,9 @@ export function rankProductZdLookupMatches(
   matches: ProductZdLookupMatch[]
 ): ProductZdLookupMatch[] {
   return [...matches].sort((a, b) => {
+    // Termin zwykłego ZD przed terminem ZD braki — ten drugi nie jest potwierdzony.
+    const backorderCmp = Number(Boolean(a.backorderOf)) - Number(Boolean(b.backorderOf));
+    if (backorderCmp !== 0) return backorderCmp;
     const deadlineCmp = a.deadline.localeCompare(b.deadline);
     if (deadlineCmp !== 0) return deadlineCmp;
     return a.dokNr.localeCompare(b.dokNr, "pl");

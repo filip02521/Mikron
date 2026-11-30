@@ -92,7 +92,45 @@ export type PackagingLookup = {
   documentUnitMode?: ZdPackagingDocumentUnitMode | null;
   /** Wielokrotność liczby paczek (packages); null/1 = off. */
   orderMultiple?: number | null;
+  /** Para paczka↔sztuka: cena z ZD karty paczki jest za paczkę (`unitPricePerPiece` dzieli). */
+  pricePerPackage?: boolean;
 };
+
+/**
+ * Opakowania + pary w jednym lookupie (silnik i przeglądarka). Para nadpisuje regułę na karcie paczki
+ * i jako jedyna niesie cenę za paczkę (`pricePerPackage`).
+ */
+export function buildZdPackagingLookup(
+  packaging: ReadonlyArray<{
+    subiektTwId: number;
+    unitsPerPackage: number;
+    packageLabel: string;
+    documentUnitMode: ZdPackagingDocumentUnitMode;
+    orderMultiple?: number | null;
+  }>,
+  pairs: ReadonlyArray<{ packTwId: number; unitsPerPack: number }>
+): Map<number, PackagingLookup> {
+  const map = new Map<number, PackagingLookup>();
+  for (const row of packaging) {
+    map.set(row.subiektTwId, {
+      unitsPerPackage: row.unitsPerPackage,
+      packageLabel: row.packageLabel,
+      documentUnitMode: row.documentUnitMode,
+      orderMultiple: row.orderMultiple,
+    });
+  }
+  for (const pair of pairs) {
+    const existing = map.get(pair.packTwId);
+    map.set(pair.packTwId, {
+      unitsPerPackage: pair.unitsPerPack,
+      packageLabel: existing?.packageLabel ?? "op.",
+      documentUnitMode: "packages",
+      orderMultiple: existing?.orderMultiple ?? null,
+      pricePerPackage: true,
+    });
+  }
+  return map;
+}
 
 export function packagingDocumentMode(
   packaging?: Pick<PackagingLookup, "documentUnitMode"> | null

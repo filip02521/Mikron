@@ -1378,7 +1378,7 @@ export async function actionScanZdOnRequestHints(input: { twIds: number[] }): Pr
         const p = detectOnRequestPattern(
           (byTw.get(tw) ?? [])
             .filter(isOnRequestDeliveryArrived)
-            .map((l) => ({ date: onRequestDeliveryDate({ fzDate: l.fzDate, zdDate: l.dokDate }) ?? "", pieces: l.qty * f })),
+            .map((l) => ({ date: onRequestDeliveryDate({ fzDate: l.fzDate, zdDate: l.dokDate }) ?? "", pieces: l.qtyInPieces ? l.qty : l.qty * f })),
           sales.rows.map((s, i) => ({
             date: s.date,
             khKey: onRequestCustomerKey(s, s.dokId || i),
@@ -1592,6 +1592,7 @@ async function loadZdProductPurchases(
         date: r.dokDate,
         qty: r.qty,
         priceNet: r.priceNet,
+        qtyInPieces: r.qtyInPieces === true,
         fzDate: r.fzDate ?? null,
         fzNr: r.fzNr ?? null,
         fzCount: r.fzCount ?? 0,

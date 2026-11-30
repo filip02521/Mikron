@@ -49,7 +49,8 @@ export function PageHeader({
         ) : null}
         {badge}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <h1 className={pageTitleClass}>{title}</h1>
+          {/* break-words: tytuł z danych (np. nazwa ankiety) bez spacji nie rozpycha strony na telefonie. */}
+          <h1 className={`${pageTitleClass} min-w-0 break-words`}>{title}</h1>
           {help}
           {hint ? <HelpHintBubble message={hint} tone="slate" size="md" ariaLabel={hintAriaLabel} /> : null}
         </div>

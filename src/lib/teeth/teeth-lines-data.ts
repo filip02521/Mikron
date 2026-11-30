@@ -23,6 +23,7 @@ import {
 import {
   ORTHOTYP_DCL_POSTERIOR,
 } from "./ivoclar-orthotyp-dcl-mould-shapes";
+import { ORTHOTYP_SPE_POSTERIOR, VIVODENT_SPE_ANTERIOR } from "./ivoclar-spe-mould-shapes";
 import {
   WIEDENT_ALMAMISS_LOWER_ANTERIOR,
   WIEDENT_ALMAMISS_POSTERIOR,
@@ -37,6 +38,7 @@ import {
   VITA_AD,
   VITA_AD_BL,
   IVOSTAR_COLORS,
+  IVOSTAR_CHROMASCOP,
   WIEDENT_ALMAMISS_COLORS,
   WIEDENT_CLASSIC_COLORS,
   WIEDENT_ESTETIC_COLORS,
@@ -182,6 +184,27 @@ export const TEETH_LINE_DEFINITIONS: readonly TeethLineDefinition[] = [
     moulds: {
       anterior: null,
       posterior: ORTHOTYP_DCL_POSTERIOR,
+    },
+  },
+  {
+    id: "ivoclar_vivodent_pe",
+    manufacturer: "ivoclar",
+    label: "Ivoclar SR Vivodent S PE",
+    // 20 odcieni PE (Chromascop) — S PE nie ma skali A–D ani BL.
+    colors: IVOSTAR_CHROMASCOP,
+    moulds: {
+      anterior: VIVODENT_SPE_ANTERIOR,
+      posterior: null,
+    },
+  },
+  {
+    id: "ivoclar_orthotyp_pe",
+    manufacturer: "ivoclar",
+    label: "Ivoclar SR Orthotyp S PE",
+    colors: IVOSTAR_CHROMASCOP,
+    moulds: {
+      anterior: null,
+      posterior: ORTHOTYP_SPE_POSTERIOR,
     },
   },
   {

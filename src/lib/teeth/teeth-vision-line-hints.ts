@@ -189,9 +189,8 @@ Rozróżnij po kontekście:
   ivoclar_vivodent_dcl: `
 ### Ivoclar SR Vivodent S DCL - wskazówki specyficzne:
 - Kolory: VITA (A1-D4) + BL1-BL4.
-- Przody górne trójkątne: A11, A12, A13, A14, A15, A17.
-- Przody górne owalne: A22, A24, A24B, A25, A26, A27, A32, A36.
-- Przody górne kwadratowe: A41, A42, A44, A54, A56, A66, A68.
+- Przody górne (karta Ivoclar): A11, A12, A13, A14, A15, A17, A22, A24B, A25, A26, A27, A42, A44, A54, A66, A68.
+- Starsze kody spotykane na kartkach: A24, A32, A36, A41, A56 - też prawidłowe fasony.
 - Przody dolne: A3, A4, A5, A6, A7, A8, A9, A10.
 - NIE MA boków - boki to Orthotyp DCL.
 
@@ -229,6 +228,23 @@ Fasony Lingual (LU3, LU5, LU6, LL3, LL5, LL6) występują w DWÓCH liniach: Phon
 Rozróżnij po kontekście:
 - Jeśli w tej samej sekcji są fasony "N*U", "N*L" (boki Typ Orthotyp) → to Orthotyp DCL.
 - Jeśli w tej samej sekcji są fasony "S*", "B*", "L5*" (przody Phonares) → to Phonares II.
+`,
+
+  ivoclar_vivodent_pe: `
+### Ivoclar SR Vivodent S PE - wskazówki specyficzne:
+- Kolory: TYLKO 20 odcieni PE / Chromascop (XXX/YY). Klienci piszą sufiks-only ("2a" → "130/2A", "01" → "110/01"). Brak VITA i BL.
+- Przody górne: A11, A12, A13, A14, A15, A17, A22, A24B, A25, A26, A27, A42, A44, A54, A66, A68.
+- Przody dolne: A3, A4, A5, A6, A7, A8, A9, A10.
+- Fasony "A*" to jeden token - "A22" to fason, nie kolor A2 × 2.
+- NIE MA boków - boki to Orthotyp S PE.
+`,
+
+  ivoclar_orthotyp_pe: `
+### Ivoclar SR Orthotyp S PE - wskazówki specyficzne:
+- Kolory: TYLKO 20 odcieni PE / Chromascop (XXX/YY), jak Vivodent S PE.
+- Boki: N3U, N4U, N5U, N6U (upper), N3L, N4L, N5L, N6L (lower). Kody legacy N3-N6 → upper.
+- Szczęka wynika ZAWSZE z fasonu (U=upper, L=lower).
+- NIE MA Lingual (LU/LL) - to tylko Orthotyp S DCL. NIE MA przodów - przody to Vivodent S PE.
 `,
 
   major_super_lux: `

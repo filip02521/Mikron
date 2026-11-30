@@ -21,9 +21,9 @@ import { bomRowsToRefs } from "@/lib/orders/zd-estimate-bom";
 import { ZD_BOM_UI } from "@/lib/orders/zd-estimate-bom-copy";
 import { ZD_ESTIMATE_UI } from "@/lib/orders/zd-estimate-ui-copy";
 import {
+  buildZdPackagingLookup,
   packagingByTwId,
   packagingRowsToRefreshLookup,
-  type PackagingLookup,
   type ZdEstimatePackagingRefreshEntry,
 } from "@/lib/orders/zd-estimate-packaging";
 import {
@@ -179,27 +179,10 @@ export function useZdEstimateRulesData(
     [productPairs]
   );
 
-  const packagingLookup = useMemo(() => {
-    const map = new Map<number, PackagingLookup>();
-    for (const row of packaging) {
-      map.set(row.subiektTwId, {
-        unitsPerPackage: row.unitsPerPackage,
-        packageLabel: row.packageLabel,
-        documentUnitMode: row.documentUnitMode,
-        orderMultiple: row.orderMultiple,
-      });
-    }
-    for (const pair of productPairs) {
-      const existing = map.get(pair.packTwId);
-      map.set(pair.packTwId, {
-        unitsPerPackage: pair.unitsPerPack,
-        packageLabel: existing?.packageLabel ?? "op.",
-        documentUnitMode: "packages",
-        orderMultiple: existing?.orderMultiple ?? null,
-      });
-    }
-    return map;
-  }, [packaging, productPairs]);
+  const packagingLookup = useMemo(
+    () => buildZdPackagingLookup(packaging, productPairs),
+    [packaging, productPairs]
+  );
 
   return {
     exclusions,

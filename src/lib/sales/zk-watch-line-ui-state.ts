@@ -550,7 +550,7 @@ export const ZK_WATCH_STATUS_GUIDE_ITEMS: {
   },
   {
     state: "partial",
-    hint: "Część ilości z prośby już dotarła - reszta w drodze.",
+    hint: "Część ilości z prośby już dotarła - na resztę czekamy u dostawcy, termin niepewny.",
   },
   {
     state: "informacja_ready",

@@ -13,7 +13,9 @@
  *   (`applyZdEstimateHistoryCuts`), minimum stanów i `computeManualOrderQty`, opakowania (`computeZdPackOrderQty`),
  * - czas dostawy w dniu decyzji z próbek znanych tego dnia (dostarczonych wcześniej), wybranych i liczonych
  *   jak horyzont (`selectSamplesForStats` → `quantilesFromSampleRows` → `resolveZdOrderHorizon.automatLeadDays`),
- * - decyzje w dni robocze (weekend / święto → najbliższy dzień roboczy).
+ * - decyzje w dni robocze (weekend / święto → najbliższy dzień roboczy); automat próbuje jak worker
+ *   (`isZdAutoProposalDue`): po utworzonej albo odłożonej propozycji po cyklu, po pustej albo wstrzymanej mini-ZD
+ *   kolejnej nocy (`zdBacktestGate`: mini-ZD → minimum i próg).
  *
  * Zamówienia klientów (FS z ZK wystawionym wcześniej): rezerwacja widoczna od dnia ZK (dostępne = stan − rezerwacje,
  * jak silnik), stan trzymany dla zamówienia, a gdy go brakuje — klient czeka na dostawę (opóźnienie, nie utracona marża).
@@ -40,6 +42,8 @@ import {
 import { resolveZdOrderHorizon, businessToCalendarDays } from "@/lib/orders/zd-order-horizon";
 import { computeStockoutSalesFactor, stockoutMetaExcludingProsba } from "@/lib/stock-watch/stock-history";
 import { zdBacktestCycleText } from "@/lib/orders/zd-automat-status";
+import { isZdAutomatWorkday } from "@/lib/orders/zd-automat-daily";
+import { zdProposalMiniHoldReason } from "@/lib/orders/zd-proposal-hold";
 import type { StatsMode } from "@/types/database";
 
 const DAY_MS = 86_400_000;
@@ -144,14 +148,55 @@ export type ZdBacktestMetrics = {
   quarters: Array<{ zeroShare: number | null; avgStock: number }>;
   /** Zamówienia klientów (ZK): sztuki, ile wydanych po terminie i średnie opóźnienie (dni) tych spóźnionych. */
   zk: { qty: number; lateQty: number; avgDelayDays: number | null };
+  /**
+   * Epizody braku aktywnych towarów (pierwszy dzień bez stanu po dniu ze stanem): ile, średnio ile dni bez stanu
+   * i co ile dni (towaro-dni ÷ epizody) towar wpada w brak. Wyniki sprzed v4 — brak pola.
+   */
+  stockouts?: { episodes: number; avgDays: number | null; everyDays: number | null };
+  /** Wielkość ZD w próbach automatu (v4). */
+  sizes?: ZdBacktestSizes;
   /** Szczegół per towar (opcja `detail`). */
   byProduct?: ZdBacktestProductDetail[];
+  /** Dziennik prób (opcja `log`). */
+  attempts?: ZdBacktestAttempt[];
+};
+
+/**
+ * Próba zamówienia w dniu decyzji: `order` — ZD poszło; `deferred` — odłożone przez minimum / próg (propozycja
+ * zapisana, termin przesunięty o cykl); `held` — mini-ZD bez pilnych, bez zapisu; `nothing` — nic do zamówienia.
+ * `lines`/`pieces`/`value` = to, co poszło (`order`) albo co by poszło.
+ */
+export type ZdBacktestAttempt = {
+  t: number;
+  kind: "order" | "deferred" | "held" | "nothing";
+  lines: number;
+  pieces: number;
+  value: number;
+  urgent: boolean;
+};
+
+/** Rozkład wielkości ZD: próby, ile pustych / wstrzymanych / odłożonych, a z wysłanych — 1 pozycja, 1 × 1 szt., poniżej minimum. */
+export type ZdBacktestSizes = {
+  attempts: number;
+  nothing: number;
+  held: number;
+  /** Wstrzymane mini-ZD liczone jako przypadki: kolejne noce z tą samą wstrzymaną propozycją = jeden. */
+  heldCases?: number;
+  deferred: number;
+  orders: number;
+  single: number;
+  singleOne: number;
+  /** null = dostawca bez minimum w zł. */
+  belowMin: number | null;
+  medianLines: number;
 };
 
 export type ZdBacktestProductDetail = {
   id: number;
   /** Dni bez stanu (koniec dnia). */
   zeroDays: number;
+  /** Epizody braku. */
+  episodes?: number;
   lostMargin: number;
   /** Niesprzedane sztuki. */
   lostQty: number;
@@ -490,20 +535,31 @@ export function zdBacktestDecideOrder(a: {
   return { rate, cel, celTracked, pieces };
 }
 
-export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPolicy, options: { detail?: boolean } = {}): ZdBacktestMetrics {
+export function simulateZdBacktest(
+  input: ZdBacktestInput,
+  policy: ZdBacktestPolicy,
+  options: {
+    detail?: boolean;
+    /** Automat: wstrzymaj mini-ZD (pusta / 1 towar × 1 szt. bez pilnych) jak nocny przebieg — domyślnie tak. */
+    holdMini?: boolean;
+    /** Dziennik prób automatu (test zgodności harmonogramu). */
+    log?: boolean;
+  } = {}
+): ZdBacktestMetrics {
   const prep = prepare(input);
   const { H, D, weekday } = prep;
   const W = Math.max(1, Math.round(input.windowDays));
   const R = Math.max(1, Math.round(policy.cycleDays));
   const statsMode = input.statsMode ?? "LACZNIE";
   const automat = policy.kind === "automat";
+  const holdMini = automat && options.holdMini !== false;
 
-  // Decyzje: co R dni od startu, przesunięte na najbliższy dzień roboczy.
-  const decisions = new Map<number, { dni: number; lead: number; arrive: number; key: string }>();
-  for (let t0 = 0; t0 < D; t0 += R) {
-    const key = businessOnOrAfter(addDaysKey(input.simStart, t0));
-    const t = dayIndex(input.simStart, key);
-    if (t >= D || decisions.has(t)) continue;
+  // Dzień decyzji: ilość, czas dostawy w dniu decyzji i dzień przyjęcia (cache per dzień).
+  const decisionCache = new Map<number, { dni: number; lead: number; arrive: number; key: string }>();
+  const decisionAt = (t: number) => {
+    const hit = decisionCache.get(t);
+    if (hit) return hit;
+    const key = addDaysKey(input.simStart, t);
     const which = automat ? policy.arrival : "first";
     const rk = `${key}|${which}`;
     let realized = prep.realizedCache.get(rk);
@@ -519,8 +575,22 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
     const dni = automat
       ? effectiveDniZapasu({ strategy: "max30_90", targetDays: policy.targetDays, cycleDays: R }, W, { leadDays: lead, nextOrderDays: 0 })
       : Math.max(1, Math.round(policy.days));
-    decisions.set(t, { dni, lead, arrive: t + realized, key });
+    const d = { dni, lead, arrive: t + realized, key };
+    decisionCache.set(t, d);
+    return d;
+  };
+  // Kreator: człowiek zamawia co R dni od startu (najbliższy dzień roboczy). Automat jak nocny przebieg
+  // (`isZdAutoProposalDue`): w dzień roboczy, gdy od ostatniej propozycji (utworzonej albo odłożonej) minęło R dni;
+  // „nic do zamówienia” i wstrzymane mini-ZD nie zapisują propozycji — automat liczy znów kolejnej nocy.
+  const kreatorDays = new Set<number>();
+  if (!automat) {
+    for (let t0 = 0; t0 < D; t0 += R) kreatorDays.add(dayIndex(input.simStart, businessOnOrAfter(addDaysKey(input.simStart, t0))));
   }
+  let lastRowT: number | null = null;
+  const isDecisionDay = (t: number) =>
+    automat ? (lastRowT == null || t - lastRowT >= R) && isZdAutomatWorkday(addDaysKey(input.simStart, t)) : kreatorDays.has(t);
+  const attempts: ZdBacktestAttempt[] = [];
+  const minValue = input.orderTerms?.minOrderValue != null && input.orderTerms.minOrderValue > 0 ? input.orderTerms.minOrderValue : null;
 
   const q = () => ({ dV: 0, sV: 0, zero: 0, n: 0, stockV: 0, lost: 0 });
   const tot = q();
@@ -561,9 +631,11 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
       open: [] as Array<{ qty: number; alloc: number; fsT: number }>,
       zkNext: 0,
       allocated: 0,
-      det: { id: pp.p.id, zeroDays: 0, lostMargin: 0, lostQty: 0, demandQty: 0, avgStock: 0, orders: 0 } as ZdBacktestProductDetail,
+      wasZero: false,
+      det: { id: pp.p.id, zeroDays: 0, episodes: 0, lostMargin: 0, lostQty: 0, demandQty: 0, avgStock: 0, orders: 0 } as ZdBacktestProductDetail,
     };
   });
+  let episodes = 0;
   type State = (typeof states)[number];
   const terms = automat ? input.orderTerms ?? null : null;
   const hasAbc = prep.products.some((pp) => pp.p.abc != null);
@@ -588,8 +660,8 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
       }
     }
 
-    const dec = decisions.get(t);
-    if (dec) {
+    if (isDecisionDay(t)) {
+      const dec = decisionAt(t);
       const cand: Array<{ s: State; qty: number; rate: number; celTracked: number; position: number }> = [];
       for (const s of states) {
         const onOrder = [...s.pipe.values()].reduce((a, b) => a + b, 0);
@@ -626,9 +698,9 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
         });
         cand.push({ s, qty: zdBacktestPackPieces(d.pieces, s.p.pack), rate: d.rate, celTracked: d.celTracked, position: dostepne + onOrder });
       }
-      const qtyByState = zdBacktestApplyOrderTerms(cand, { terms, cycleDays: R, leadDays: dec.lead, hasAbc });
-      for (const c of cand) {
-        const qty = qtyByState.get(c) ?? 0;
+      const gate = zdBacktestGate(cand, { terms, cycleDays: R, leadDays: dec.lead, hasAbc, holdMini });
+      if (gate.kind === "order" || gate.kind === "deferred") lastRowT = t;
+      for (const [c, qty] of gate.qty) {
         if (!(qty > 0)) continue;
         const s = c.s;
         s.pipe.set(dec.arrive, (s.pipe.get(dec.arrive) ?? 0) + qty);
@@ -636,6 +708,7 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
         s.lastOrder = { qty, key: dec.key };
         s.det.orders++;
       }
+      attempts.push({ t, ...gate.attempt });
     }
 
     for (const s of states) {
@@ -666,7 +739,14 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
       det.lostQty += d - served;
       det.lostMargin += (d - served) * s.margin;
       det.avgStock += (s.stock * p.cost) / D;
-      if (s.stock <= 1e-9) det.zeroDays++;
+      const zero = s.stock <= 1e-9;
+      if (zero) det.zeroDays++;
+      // Epizod braku = pierwszy dzień bez stanu po dniu ze stanem (brak od startu też się liczy).
+      if (zero && !s.wasZero) {
+        det.episodes = (det.episodes ?? 0) + 1;
+        if (p.active) episodes++;
+      }
+      s.wasZero = zero;
       const qq = quarters[Math.min(3, Math.floor((t / D) * 4))]!;
       for (const o of [tot, qq]) {
         o.dV += (d + zkDue) * p.cost;
@@ -692,8 +772,64 @@ export function simulateZdBacktest(input: ZdBacktestInput, policy: ZdBacktestPol
     cost: tot.lost + avgStock * ZD_BACKTEST_HOLDING_RATE * (D / 365) + orders.size * ZD_BACKTEST_ORDER_COST,
     zk: { qty: zkTot.qty, lateQty: zkTot.lateQty, avgDelayDays: zkTot.lateQty > 0 ? zkTot.delayQtyDays / zkTot.lateQty : null },
     quarters: quarters.map((o) => ({ zeroShare: pct(o.zero, o.n), avgStock: o.stockV / (D / 4) })),
+    stockouts: {
+      episodes,
+      avgDays: episodes > 0 ? tot.zero / episodes : null,
+      everyDays: episodes > 0 ? tot.n / episodes : null,
+    },
+    sizes: zdBacktestAttemptSizes(attempts, minValue),
     ...(options.detail ? { byProduct: states.map((s) => s.det) } : {}),
+    ...(options.log ? { attempts } : {}),
   };
+}
+
+/** Próby zamówienia → rozkład wielkości ZD (`ZdBacktestMetrics.sizes`). */
+export function zdBacktestAttemptSizes(attempts: readonly ZdBacktestAttempt[], minOrderValue: number | null): ZdBacktestSizes {
+  const orders = attempts.filter((a) => a.kind === "order");
+  return {
+    attempts: attempts.length,
+    nothing: attempts.filter((a) => a.kind === "nothing").length,
+    held: attempts.filter((a) => a.kind === "held").length,
+    heldCases: attempts.filter((a, i) => a.kind === "held" && attempts[i - 1]?.kind !== "held").length,
+    deferred: attempts.filter((a) => a.kind === "deferred").length,
+    orders: orders.length,
+    single: orders.filter((a) => a.lines === 1).length,
+    singleOne: orders.filter((a) => a.lines === 1 && a.pieces <= 1 + 1e-9).length,
+    belowMin: minOrderValue != null ? orders.filter((a) => a.value < minOrderValue - 1e-9).length : null,
+    medianLines: nearestRank(orders.map((a) => a.lines).sort((a, b) => a - b), 0.5) ?? 0,
+  };
+}
+
+/** Dni pokrycia jak `coverDays` minimum: pozycja / tempo; bez tempa nieskończone, chyba że stanu już nie ma (0). */
+export const zdBacktestCoverDays = (c: { position: number; rate: number }) =>
+  c.rate > 0 ? c.position / c.rate : c.position <= 0 ? 0 : Number.POSITIVE_INFINITY;
+
+/**
+ * Co nocny przebieg robi z propozycją (`maybeCreateAutoProposal`), w jego kolejności: nic do zamówienia → mini-ZD
+ * bez pilnych wstrzymane (`zdProposalMiniHoldReason`, przed cenami i progami) → minimum i próg
+ * (`zdBacktestApplyOrderTerms`). `qty` = sztuki, które idą (puste poza „order”); `attempt` = wielkość ZD, które
+ * poszło albo by poszło. Pilna linia jak w minimum: (dostępne + w drodze) / tempo < cykl + czas dostawy.
+ */
+export function zdBacktestGate<C extends { qty: number; rate: number; celTracked: number; position: number; s: { p: ZdBacktestProduct & { cost: number } } }>(
+  cand: readonly C[],
+  ctx: { terms: ZdBacktestOrderTerms | null; cycleDays: number; leadDays: number; hasAbc: boolean; holdMini: boolean }
+): { kind: ZdBacktestAttempt["kind"]; qty: Map<C, number>; attempt: Omit<ZdBacktestAttempt, "t"> } {
+  const proposed = cand.filter((c) => c.qty > 0);
+  const urgent = proposed.some((c) => zdBacktestCoverDays(c) < ctx.cycleDays + ctx.leadDays);
+  const size = (kind: ZdBacktestAttempt["kind"], lines: ReadonlyArray<{ qty: number; cost: number }>) => ({
+    kind,
+    lines: lines.length,
+    pieces: lines.reduce((a, l) => a + l.qty, 0),
+    value: lines.reduce((a, l) => a + l.qty * l.cost, 0),
+    urgent,
+  });
+  const asked = proposed.map((c) => ({ qty: c.qty, cost: c.s.p.cost }));
+  const empty = new Map<C, number>();
+  if (!proposed.length) return { kind: "nothing", qty: empty, attempt: size("nothing", []) };
+  if (ctx.holdMini && zdProposalMiniHoldReason(asked.map((l) => l.qty), urgent)) return { kind: "held", qty: empty, attempt: size("held", asked) };
+  const qty = zdBacktestApplyOrderTerms(cand, ctx);
+  const sent = cand.filter((c) => (qty.get(c) ?? 0) > 0).map((c) => ({ qty: qty.get(c)!, cost: c.s.p.cost }));
+  return sent.length ? { kind: "order", qty, attempt: size("order", sent) } : { kind: "deferred", qty: empty, attempt: size("deferred", asked) };
 }
 
 /**
@@ -714,7 +850,7 @@ export function zdBacktestApplyOrderTerms<C extends { qty: number; rate: number;
   const value = () => cand.reduce((a, c) => a + (qty.get(c) ?? 0) * c.s.p.cost, 0);
   const v0 = value();
   if (!(v0 > 0) || (min == null && thr == null)) return qty;
-  const cover = (c: C) => (c.rate > 0 ? c.position / c.rate : Number.POSITIVE_INFINITY);
+  const cover = zdBacktestCoverDays;
   const urgent = cand.some((c) => c.qty > 0 && cover(c) < ctx.cycleDays + ctx.leadDays);
   const none = () => new Map(cand.map((c) => [c, 0]));
   if (min != null && v0 < min && !urgent) return none();
@@ -755,6 +891,8 @@ export type ZdBacktestReality = {
   lostMargin: number;
   cost: number;
   quarters: Array<{ zeroShare: number | null }>;
+  /** Epizody braku jak w symulacji — tylko przy dziennych zdjęciach stanu (tygodniowe gubią krótkie braki). */
+  stockouts?: { episodes: number; avgDays: number | null; everyDays: number | null };
 };
 
 /** Co było naprawdę: tygodniowe zdjęcia stanu z tego samego okresu. */
@@ -766,11 +904,15 @@ export function zdBacktestReality(input: ZdBacktestInput): ZdBacktestReality {
   const qz = [0, 0, 0, 0];
   const qn = [0, 0, 0, 0];
   const snaps = input.snapshots;
+  let episodes = 0;
   for (const pp of prep.products) {
     const p = pp.p;
+    let wasZero = false;
     for (const s of snaps) {
       const v = s.qty.get(p.id) ?? 0;
       value += (v * p.cost) / Math.max(1, snaps.length);
+      if (p.active && v <= 0 && !wasZero) episodes++;
+      wasZero = v <= 0;
       if (p.active) {
         const k = Math.min(3, Math.max(0, Math.floor((dayIndex(input.simStart, s.day) / input.days) * 4)));
         n++;
@@ -789,8 +931,14 @@ export function zdBacktestReality(input: ZdBacktestInput): ZdBacktestReality {
     lostMargin,
     cost: lostMargin + value * ZD_BACKTEST_HOLDING_RATE * (input.days / 365),
     quarters: qz.map((z, k) => ({ zeroShare: pct(z, qn[k]!) })),
+    ...(zdBacktestDailySnapshots(input)
+      ? { stockouts: { episodes, avgDays: episodes > 0 ? zero / episodes : null, everyDays: episodes > 0 ? n / episodes : null } }
+      : {}),
   };
 }
+
+/** Zdjęcia stanu dzienne (co najmniej 300 w roku) — wtedy epizody braku „naprawdę” da się porównać z symulacją. */
+export const zdBacktestDailySnapshots = (input: Pick<ZdBacktestInput, "snapshots">) => input.snapshots.length > 300;
 
 /** Rozchód ze stanu bez dokumentu sprzedaży (kompletacja, przeliczenia paczek, RW) — % wartości sprzedaży. */
 export function zdBacktestHiddenOutflowShare(input: ZdBacktestInput): number | null {

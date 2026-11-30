@@ -35,6 +35,7 @@ import {
   simulateZdBacktest,
   zdBacktestHiddenOutflowShare,
   zdBacktestImputedShare,
+  zdBacktestDailySnapshots,
   zdBacktestReality,
   zdBacktestSearch,
   zdBacktestSplitProsbaSales,
@@ -77,8 +78,10 @@ export type ZdBacktestResult = {
   /**
    * 2: silnik 1:1 z nocnym przebiegiem, koszt w rekomendacji; ustawienia wybierał człowiek.
    * 3: ustawienia dobiera backtest (`zdBacktestSearch`) — `params` = znalezione najlepsze, null = nic (za mało danych).
+   * 4: automat próbuje jak nocny przebieg (po pustej / wstrzymanej mini-propozycji znów kolejnej nocy), mini-ZD
+   *    bez pilnych wstrzymane; w metrykach epizody braku (`stockouts`) i wielkość ZD (`sizes`).
    */
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   period: { from: string; to: string };
   params: ZdBacktestParams | null;
   reality: { zeroShare: number | null; avgStock: number; cycleDays: number } & Partial<Omit<ZdBacktestReality, "zeroShare" | "avgStock">>;
@@ -801,7 +804,7 @@ export async function evaluateZdBacktest(
 
   const round1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
   return {
-    version: 3,
+    version: 4,
     period: { from: simStart, to: simEnd },
     params,
     reality: { ...reality, cycleDays: supplierCycle },
@@ -823,7 +826,7 @@ export async function evaluateZdBacktest(
       orderCost: ZD_BACKTEST_ORDER_COST,
       minOrderValue: input.orderTerms?.minOrderValue ?? null,
       freeShippingThreshold: input.orderTerms?.freeShippingThreshold ?? null,
-      dailyStock: input.snapshots.length > 300,
+      dailyStock: zdBacktestDailySnapshots(input),
     },
     quality: {
       skus: products.length,

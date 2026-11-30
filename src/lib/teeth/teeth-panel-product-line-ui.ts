@@ -49,6 +49,8 @@ const LINE_ACCENTS: Record<TeethProductLine, TeethProductLineAccent> = {
   ivoclar_phonares_ii: { dot: "bg-violet-500", header: "bg-violet-50/70", text: "text-violet-900" },
   ivoclar_vivodent_dcl: { dot: "bg-fuchsia-500", header: "bg-fuchsia-50/70", text: "text-fuchsia-900" },
   ivoclar_orthotyp_dcl: { dot: "bg-blue-600", header: "bg-blue-50/70", text: "text-blue-900" },
+  ivoclar_vivodent_pe: { dot: "bg-rose-500", header: "bg-rose-50/70", text: "text-rose-900" },
+  ivoclar_orthotyp_pe: { dot: "bg-indigo-600", header: "bg-indigo-50/70", text: "text-indigo-900" },
   major_super_lux: { dot: "bg-orange-500", header: "bg-orange-50/70", text: "text-orange-950" },
   major_composite: { dot: "bg-lime-600", header: "bg-lime-50/70", text: "text-lime-900" },
   major_dent: { dot: "bg-yellow-500", header: "bg-yellow-50/70", text: "text-yellow-950" },
