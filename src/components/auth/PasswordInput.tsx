@@ -56,6 +56,9 @@ export function PasswordInput({
   describedBy,
   placeholder,
   onBlur,
+  name,
+  required,
+  disabled,
 }: {
   id?: string;
   value: string;
@@ -66,6 +69,9 @@ export function PasswordInput({
   describedBy?: string;
   placeholder?: string;
   onBlur?: () => void;
+  name?: string;
+  required?: boolean;
+  disabled?: boolean;
 }) {
   const generatedId = useId();
   const id = idProp ?? generatedId;
@@ -75,6 +81,9 @@ export function PasswordInput({
     <div className="relative">
       <Input
         id={id}
+        name={name}
+        required={required}
+        disabled={disabled}
         type={visible ? "text" : "password"}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -92,10 +101,11 @@ export function PasswordInput({
       <button
         type="button"
         onClick={() => setVisible((current) => !current)}
+        disabled={disabled}
         className={cn(
-          "absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-slate-400 transition-colors",
-          "hover:bg-slate-100 hover:text-slate-600",
-          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-sky)]"
+          "absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-slate-500 transition-colors",
+          "hover:bg-slate-100 hover:text-slate-700 disabled:pointer-events-none disabled:opacity-50",
+          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         )}
         aria-label={visible ? "Ukryj hasło" : "Pokaż hasło"}
         aria-pressed={visible}

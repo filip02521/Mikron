@@ -15,7 +15,6 @@ function AuthEnteringLayout({ children }: { children: React.ReactNode }) {
     <AuthScreenLayout
       title={AUTH_ENTERING_TITLE}
       subtitle={AUTH_ENTERING_SUBTITLE}
-      hideCompactQuote
     >
       {children}
     </AuthScreenLayout>
