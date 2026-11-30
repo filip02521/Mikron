@@ -16,6 +16,21 @@ function decode(s: string): string {
     .replace(/&([a-z]+);/gi, (m, name) => ENTITIES[name] ?? m);
 }
 
+/** Wycina całe elementy script/style/head (z treścią), aż żaden nie zostanie — także zagnieżdżone i niedomknięte. */
+export function dropHiddenElements(html: string): string {
+  let s = html;
+  for (;;) {
+    const lower = s.toLowerCase();
+    // Nazwa znacznika musi się skończyć („<head” nie łapie „<header”).
+    const m = /<(script|style|head)(?=[\s>/]|$)/.exec(lower);
+    if (!m) return s;
+    const start = m.index;
+    const close = lower.indexOf(`</${m[1]}`, start + 1);
+    const end = close < 0 ? s.length : (lower.indexOf(">", close) + 1 || s.length);
+    s = `${s.slice(0, start)} ${s.slice(end)}`;
+  }
+}
+
 function cellText(html: string): string {
   return decode(html.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
@@ -29,8 +44,7 @@ export function htmlToBlockText(html: string): string {
   // Link do produktu w sklepie (mikran.pl/pl/id13592/…) niesie kod Mikran — znacznik zamieniany niżej na „kod N”.
   const withCodes = String(html ?? "").replace(/<a\b[^>]*href="https?:\/\/(?:www\.)?mikran\.pl\/pl\/id(\d{2,7})[^"]*"[^>]*>([\s\S]*?)<\/a>/gi, "$2 \u27e6$1\u27e7");
   return decode(
-    withCodes
-      .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, " ")
+    dropHiddenElements(withCodes)
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/?(p|div|h[1-6]|li|ul|ol|tr|table|tbody|thead|blockquote|section|article|header|footer)\b[^>]*>/gi, "\n")
       .replace(/<\/t[dh]>/gi, "\t")

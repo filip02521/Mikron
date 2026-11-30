@@ -135,6 +135,13 @@ const SHOP_LINKS_TEXT = [
 ].join("\n");
 
 describe("htmlToBlockText — pozycje z bloków HTML zamiast łamanego tekstu", () => {
+  it("script/style/head wycięte z treścią, także zagnieżdżone i niedomknięte; <header> zostaje", () => {
+    expect(htmlToBlockText("<style>p{}</style><p>Gips 2 worki</p>")).toBe("Gips 2 worki");
+    expect(htmlToBlockText("<p>Wosk x3</p><scr<script>x</script>ipt>alert(1)</script>")).not.toMatch(/<|script/i);
+    expect(htmlToBlockText("<p>Wosk x3</p><script>alert(1)")).toBe("Wosk x3");
+    expect(htmlToBlockText("<header>Zamówienie 14.11</header><p>Gips 2 worki</p>").split("\n").filter(Boolean)).toEqual(["Zamówienie 14.11", "Gips 2 worki"]);
+  });
+
   it("niedomknięty znacznik nie zostawia w tekście nawiasu ostrego", () => {
     expect(htmlToBlockText("<p>Gips 2 worki</p>Wosk x3 <script")).not.toMatch(/[<>]/);
   });
