@@ -195,6 +195,7 @@ OnTime wymaga `confirmLiveCreate=true` przy hoście live.
 | `dok_DataWyst` | Data wystawienia |
 | `dok_Status` | 5/6/7 = otwarte, 8 = zrealizowane (filtr `status` w API bywa nieskuteczny) |
 | `dok_TerminRealizacji` | Termin realizacji (ETA) |
+| `dok_DoDokId`, `dok_DoDokNrPelny`, `dok_DoDokDataWyst` | Dokument źródłowy. ZD wskazujące inne ZD to **ZD „braki”**: po częściowej dostawie Subiekt przenosi resztę do nowego ZD; `dok_NrPelnyOryg` zwykle „braki z zam.” / „braki z dost.”, a termin realizacji jest przepisany z formularza, nie potwierdzony przez dostawcę. Reguła: `zdBackorderSourceNr` (`src/lib/subiekt/zd-fulfillment-date.ts`). ZD wystawione do ZK wskazuje ZK — to nie braki. Sprawdzone na LIVE 30.11.2026. |
 | `dok_OdbiorcaId`, `dok_PlatnikId` | Dostawca na ZD — **używane do prefiltracji bez `loadDoc`** |
 | `kh__Kontrahent_Odbiorca` / `Platnik` | Nazwa i `kh_Id` kontrahenta z listy |
 

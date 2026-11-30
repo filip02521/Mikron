@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { formatPlDate } from "@/lib/display-labels";
 import {
   buildPlaceholderZdDeliveryDateMetaDisplay,
+  zdFulfillmentBackorderTitle,
   buildZdDeliveryDateMetaDisplay,
   ZD_FULFILLMENT_PLACEHOLDER_TITLE,
 } from "@/lib/orders/zd-fulfillment-placeholder-deadline";
@@ -39,7 +40,7 @@ function ZdSlotDateValue({
   inline?: boolean;
 }) {
   if (pendingConfirmation) {
-    return <DeliveryDateMetaValue display={buildPlaceholderZdDeliveryDateMetaDisplay()} inline={inline} />;
+    return <DeliveryDateMetaValue display={buildPlaceholderZdDeliveryDateMetaDisplay(slot.backorderOf)} inline={inline} />;
   }
 
   const parsed = parseDateOnly(slot.deadline);
@@ -111,7 +112,11 @@ export function ZdFulfillmentDateMeta({
 
   const withoutZdCount = linesWithoutZdTerm(lines).length;
   const tooltip = [
-    pendingConfirmation ? ZD_FULFILLMENT_PLACEHOLDER_TITLE : null,
+    pendingConfirmation
+      ? fulfillment.backorderOf
+        ? zdFulfillmentBackorderTitle(fulfillment.backorderOf)
+        : ZD_FULFILLMENT_PLACEHOLDER_TITLE
+      : null,
     zdFulfillmentSlotsTooltip(slots),
     withoutZdCount
       ? `${myOrderPositionCountLabel(withoutZdCount)} bez terminu w ZD - szczegóły po rozwinięciu`
@@ -132,7 +137,7 @@ export function ZdFulfillmentDateMeta({
     const latestPending = pendingConfirmation || (latestSlot.pendingConfirmation ?? false);
     const latestDate = parseDateOnly(latestSlot.deadline);
     const latestDisplay = latestPending
-      ? buildPlaceholderZdDeliveryDateMetaDisplay()
+      ? buildPlaceholderZdDeliveryDateMetaDisplay(latestSlot.backorderOf ?? fulfillment.backorderOf)
       : latestDate
         ? buildZdDeliveryDateMetaDisplay(latestDate)
         : null;
@@ -185,7 +190,7 @@ export function ZdFulfillmentDateMeta({
   const primaryPending = primarySlot.pendingConfirmation ?? pendingConfirmation;
   const primaryDeadline = parseDateOnly(primarySlot.deadline);
   const primaryDisplay = primaryPending
-    ? buildPlaceholderZdDeliveryDateMetaDisplay()
+    ? buildPlaceholderZdDeliveryDateMetaDisplay(primarySlot.backorderOf ?? fulfillment.backorderOf)
     : primaryDeadline
       ? buildZdDeliveryDateMetaDisplay(primaryDeadline)
       : null;

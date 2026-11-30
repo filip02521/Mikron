@@ -16,6 +16,8 @@ import type { MyOrderLine, MyOrderRow } from "@/lib/orders/my-order-presenter";
 import type { MyOrderZdFulfillment, MyOrderZdFulfillmentSlot } from "@/lib/orders/my-order-sales-ui";
 import {
   ZD_FULFILLMENT_PLACEHOLDER_TIMING_LABEL,
+  ZD_FULFILLMENT_BACKORDER_DETAIL,
+  ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL,
 } from "@/lib/orders/zd-fulfillment-placeholder-deadline";
 import {
   buildCollapsedZdPendingOnlyHint,
@@ -148,11 +150,13 @@ export function buildCollapsedZdMixedNoMatchHint(lines: LineZdTermState[]): stri
 
 /** Zwinięty wiersz / subline — tylko najwcześniejszy termin ZD. */
 export function salesZdPrimarySlotTimingLabel(
-  fulfillment: Pick<MyOrderZdFulfillment, "deadline" | "dokNr" | "slots" | "pendingConfirmation">,
+  fulfillment: Pick<MyOrderZdFulfillment, "deadline" | "dokNr" | "slots" | "pendingConfirmation" | "backorderOf">,
   overdue: boolean
 ): string {
   if (fulfillment.pendingConfirmation) {
-    return ZD_FULFILLMENT_PLACEHOLDER_TIMING_LABEL;
+    return fulfillment.backorderOf
+      ? `${ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL} · ${ZD_FULFILLMENT_BACKORDER_DETAIL.toLowerCase()}`
+      : ZD_FULFILLMENT_PLACEHOLDER_TIMING_LABEL;
   }
   const primary = zdFulfillmentPrimarySlot(fulfillment);
   const overdueSuffix = timingOverdueSuffix(overdue);

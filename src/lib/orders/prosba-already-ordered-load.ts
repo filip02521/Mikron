@@ -1,10 +1,12 @@
 import { query } from "@/lib/db/pool";
+import { SUBIEKT_DOC_TYPE_ZD } from "@/lib/orders/subiekt-lead-times";
 import { fetchSubiektZdEstimatePage } from "@/lib/subiekt/api";
 import { getSubiektZdDocumentCached } from "@/lib/subiekt/subiekt-runtime-cache";
 import { lineTowId } from "@/lib/subiekt/zd-document-line";
 import {
   isActiveZdFulfillmentDocument,
   parseZdFulfillmentDeadline,
+  zdBackorderSourceNr,
 } from "@/lib/subiekt/zd-fulfillment-date";
 import { zdDocumentUnitsToPieces } from "@/lib/orders/zd-estimate-units";
 import { expandTwIdsWithPairTwins, loadZdPairMatchIndex } from "@/lib/orders/zd-product-pair-stock";
@@ -14,6 +16,7 @@ import { warsawTodayDateKey } from "@/lib/warehouse/delivery-receipts-shared";
 import {
   PROSBA_ALREADY_ORDERED_MAX_TW_IDS,
   computeFreeIncoming,
+  sortIncomingDocs,
   sortProsbaOwnRequests,
   type ProsbaAlreadyOrderedMap,
   type ProsbaIncoming,
@@ -288,19 +291,6 @@ function mergePairIncoming(
   return { incoming, available, zkWaiting, freeIncoming: computeFreeIncoming({ incoming, available, zkWaiting }), docs };
 }
 
-/** Najbliższy przyszły termin najpierw; spóźnione (termin minął) za nimi. Maks. 2. */
-function sortIncomingDocs(list: ProsbaIncomingZdDoc[], today: string): ProsbaIncomingZdDoc[] {
-  return [...list]
-    .sort((a, b) => {
-      const ka = a.deadline ?? "9999";
-      const kb = b.deadline ?? "9999";
-      const fa = ka >= today ? 0 : 1;
-      const fb = kb >= today ? 0 : 1;
-      return fa - fb || ka.localeCompare(kb);
-    })
-    .slice(0, 2);
-}
-
 /**
  * Numer i termin ZD: najnowsze ZD dostawców tego towaru (indeks ZD + powiązania z katalogu),
  * tylko otwarte i zawierające towar.
@@ -328,9 +318,21 @@ async function loadIncomingDocs(
              AND sn.linked_at > now() - ($3::int * interval '1 day')
            ORDER BY sn.linked_at DESC
            LIMIT $2)
+         UNION
+         -- Otwarte ZD z tym towarem, też starsze niż 4 najnowsze dostawcy: ZD „braki” wisi miesiącami,
+         -- a bez niego handlowiec widział „w drodze bez terminu” zamiast „w brakach u dostawcy”.
+         (SELECT pl.dok_id
+            FROM zd_purchase_lines pl
+            JOIN subiekt_purchase_docs pd ON pd.dok_id = pl.dok_id AND pd.typ = $4 AND pd.status IN (5, 6, 7)
+            -- Tylko ZD dostawcy z tego powiązania — dokument dostaje jego supplier_id (podpięcie prośby).
+            JOIN suppliers ps ON ps.id = l.supplier_id AND ps.subiekt_kh_id = pd.kh_id
+           WHERE pl.subiekt_tw_id = l.subiekt_tw_id
+             AND pl.dok_date > (now() - ($3::int * interval '1 day'))::date
+           ORDER BY pl.dok_date DESC
+           LIMIT $2)
        ) z ON true
       WHERE l.subiekt_tw_id = ANY($1::int[])`,
-    [twIds, ZD_DOCS_PER_SUPPLIER, ZD_DOCS_MAX_AGE_DAYS]
+    [twIds, ZD_DOCS_PER_SUPPLIER, ZD_DOCS_MAX_AGE_DAYS, SUBIEKT_DOC_TYPE_ZD]
   );
   const docIds = [...new Set(res.rows.map((r) => Number(r.dok_id)))];
   // Dokument pochodzi z indeksu ZD jednego dostawcy — ten dostawca dostanie podpiętą prośbę.
@@ -361,6 +363,7 @@ async function loadIncomingDocs(
         qty: zdDocumentUnitsToPieces(docUnits, pack?.unitsPerPackage, pack?.mode),
         dokId: doc.dok_Id,
         supplierId: supplierByDokId.get(Number(doc.dok_Id)) ?? null,
+        backorderOf: zdBackorderSourceNr(doc),
       });
       byTw.set(twId, list);
     }

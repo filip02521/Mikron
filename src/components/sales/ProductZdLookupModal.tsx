@@ -145,20 +145,23 @@ function FoundMatchRow({
   deadline,
   supplierName,
   quantity,
+  backorderOf,
 }: {
   dokNr: string;
   deadline: string;
   supplierName: string | null;
   quantity: number | null;
+  backorderOf?: string | null;
 }) {
   const parsed = parseDateOnly(deadline);
-  const display = parsed ? buildDeliveryDateMetaDisplay(parsed) : null;
+  // ZD braki: termin przepisany z formularza — nie pokazujemy go jak terminu dostawy.
+  const display = parsed && !backorderOf ? buildDeliveryDateMetaDisplay(parsed) : null;
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <p className={cn("font-medium text-slate-900", salesTypography.rowBody)}>
-          Termin z dokumentu ZD
+          {backorderOf ? "W brakach u dostawcy" : "Termin z dokumentu ZD"}
         </p>
         <p className={cn("mt-1 text-slate-600", salesTypography.rowMeta)}>
           <span className="font-medium text-slate-800">{dokNr}</span>
@@ -171,7 +174,12 @@ function FoundMatchRow({
           ) : null}
         </p>
       </div>
-      {display ? (
+      {backorderOf ? (
+        <p className={cn("max-w-xs text-amber-900 sm:text-right", salesTypography.rowMeta)}>
+          Dostawca nie przysłał tego towaru{backorderOf !== "ZD" ? ` z ${backorderOf}` : ""}. Termin {formatPlDate(deadline)} nie
+          jest pewny - zapytaj zakupy.
+        </p>
+      ) : display ? (
         <DeliveryTimingMeta caption={ZD_DELIVERY_META_CAPTION} captionTone="zd" className="shrink-0">
           <DeliveryDateMetaValue display={display} />
           <span className="text-[0.625rem] font-medium text-slate-500">{formatPlDate(deadline)}</span>
@@ -642,6 +650,7 @@ export function ProductZdLookupModal({
                       deadline={match.deadline}
                       supplierName={match.supplierName}
                       quantity={match.quantity}
+                      backorderOf={match.backorderOf}
                     />
                   ))}
                   {lookupResult.searchIncomplete ? (

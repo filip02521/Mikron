@@ -7,6 +7,8 @@ import {
 } from "@/lib/orders/delivery-date-meta-label";
 import {
   buildZdDeliveryDateMetaDisplay,
+  ZD_FULFILLMENT_BACKORDER_DETAIL,
+  ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL,
   ZD_FULFILLMENT_PLACEHOLDER_PRIMARY_LABEL,
 } from "@/lib/orders/zd-fulfillment-placeholder-deadline";
 import { buildInformacjaTimingMetaDisplay } from "@/lib/orders/informacja-timing-meta";
@@ -20,7 +22,9 @@ export function formatCollapsedDeliveryTimingLabel(
   const zdDeadline = row.zdFulfillment?.deadline?.trim();
   if (zdDeadline) {
     if (row.zdFulfillment?.pendingConfirmation) {
-      return ZD_FULFILLMENT_PLACEHOLDER_PRIMARY_LABEL;
+      return row.zdFulfillment.backorderOf
+        ? `${ZD_FULFILLMENT_BACKORDER_PRIMARY_LABEL} · ${ZD_FULFILLMENT_BACKORDER_DETAIL.toLowerCase()}`
+        : ZD_FULFILLMENT_PLACEHOLDER_PRIMARY_LABEL;
     }
     const parsed = parseDateOnly(zdDeadline);
     if (parsed) {

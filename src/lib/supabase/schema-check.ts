@@ -173,6 +173,22 @@ export async function hasZdFulfillmentDeadlineChangeColumns(
   return true;
 }
 
+/** Migracja 219: prośba dopasowana do ZD „braki”. */
+export async function hasZdFulfillmentBackorderColumn(supabase: SupabaseClient): Promise<boolean> {
+  return columnExists(supabase, "zd_fulfillment_backorder_of");
+}
+
+let zdFulfillmentBackorderReady = false;
+/**
+ * Czy można czytać i pisać `zd_fulfillment_backorder_of`. Zapamiętuje tylko „jest” — przed migracją
+ * sprawdza przy każdym wywołaniu (zapytanie limit 0), więc po migracji działa bez restartu.
+ */
+export async function zdFulfillmentBackorderColumnReady(supabase: SupabaseClient): Promise<boolean> {
+  if (zdFulfillmentBackorderReady) return true;
+  zdFulfillmentBackorderReady = await hasZdFulfillmentBackorderColumn(supabase).catch(() => false);
+  return zdFulfillmentBackorderReady;
+}
+
 export async function hasProcurementCancelDispositionColumn(
   supabase: SupabaseClient
 ): Promise<boolean> {
@@ -287,6 +303,11 @@ export async function runSchemaChecks(
   if (!(await hasZdFulfillmentDeadlineChangeColumns(supabase))) {
     issues.push(
       "Brak kolumn terminów ZD (067) - uruchom supabase/migrations/067_individual_orders_zd_fulfillment_deadline_change.sql"
+    );
+  }
+  if (!(await hasZdFulfillmentBackorderColumn(supabase))) {
+    issues.push(
+      "Brak kolumny individual_orders.zd_fulfillment_backorder_of - uruchom supabase/migrations/219_individual_orders_zd_fulfillment_backorder.sql"
     );
   }
   if (!(await hasJobLockRpc(supabase))) {

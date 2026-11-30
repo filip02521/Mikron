@@ -107,6 +107,24 @@ export function isActiveZdFulfillmentDocument(
   return false;
 }
 
+/**
+ * ZD „braki”: po częściowej dostawie Subiekt przenosi resztę zamówienia do nowego ZD
+ * („braki z zam.” / „braki z dost.” w numerze oryginalnym), które wskazuje poprzednie ZD
+ * (`dok_DoDokId`). Termin realizacji kopiuje się z formularza, ale dostawca tego towaru
+ * nie przysłał — termin nie jest potwierdzony. Zwraca numer poprzedniego ZD albo „ZD”, gdy
+ * numeru brak; null = zwykłe ZD. ZD wystawione do ZK klienta wskazuje ZK, nie ZD — to nie braki.
+ */
+export function zdBackorderSourceNr(doc: Pick<SubiektDocument, "dok_NrPelnyOryg"> & {
+  dok_DoDokId?: unknown;
+  dok_DoDokNrPelny?: unknown;
+}): string | null {
+  const parentNr = typeof doc.dok_DoDokNrPelny === "string" ? doc.dok_DoDokNrPelny.trim() : "";
+  const fromZd = doc.dok_DoDokId != null && /^ZD\b/i.test(parentNr);
+  const named = /^\s*braki\b/i.test(String(doc.dok_NrPelnyOryg ?? ""));
+  if (!fromZd && !(named && !parentNr)) return null;
+  return parentNr || "ZD";
+}
+
 /** Termin realizacji z nagłówka dokumentu ZD (pierwsze dostępne pole). */
 export function parseZdFulfillmentDeadline(
   doc: Pick<

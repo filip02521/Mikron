@@ -45,6 +45,11 @@ export type ProsbaIncomingZdDoc = {
   dokId?: number | null;
   /** Dostawca OnTime, z którego indeksu ZD pochodzi dokument. */
   supplierId?: string | null;
+  /**
+   * ZD „braki” (reszta, której dostawca nie przysłał) — numer poprzedniego ZD. Termin takiego ZD
+   * nie jest potwierdzony: nie obiecuje dostawy ani nie daje pewności „w drodze”.
+   */
+  backorderOf?: string | null;
 };
 
 /** Towar w drodze — Subiekt na żywo (kreator ZD dla jednego towaru), w sztukach. */
@@ -154,7 +159,10 @@ function zdDocDetail(doc: ProsbaIncomingZdDoc, todayKey: string): string {
   const parts = [/^ZD\b/i.test(doc.dokNr) ? doc.dokNr : `ZD ${doc.dokNr}`];
   if (doc.qty != null && doc.qty > 0) parts.push(formatPieces(doc.qty));
   if (doc.issued) parts.push(`z ${shortDayLabel(doc.issued)}`);
-  if (doc.deadline) {
+  if (doc.backorderOf) {
+    // Termin ZD braki jest przepisany z formularza — nie pokazujemy go jako obietnicy.
+    parts.push(`braki${doc.backorderOf !== "ZD" ? ` z ${doc.backorderOf}` : ""} - termin niepewny`);
+  } else if (doc.deadline) {
     parts.push(
       doc.deadline < todayKey
         ? `termin ${shortDayLabel(doc.deadline)} minął - dostawa spóźniona`
@@ -273,8 +281,19 @@ export function buildProsbaAlreadyOrderedView(
     };
   }
 
-  // Pewność daje dopiero ZD z terminem w przód; spóźnione albo bez terminu — ostrożniej.
-  const hasFutureDeadline = inc.docs.some((d) => d.deadline != null && d.deadline >= todayKey);
+  // Pewność daje dopiero ZD z terminem w przód; spóźnione, bez terminu albo braki — ostrożniej.
+  const hasFutureDeadline = inc.docs.some((d) => d.deadline != null && d.deadline >= todayKey && !d.backorderOf);
+  if (!hasFutureDeadline && inc.docs.some((d) => d.backorderOf)) {
+    return {
+      tone: "uncertain",
+      badge: "W brakach u dostawcy",
+      title: `Towar jest w brakach u dostawcy - termin niepewny`,
+      details,
+      advice: "Dostawca nie przysłał tego towaru z poprzedniej dostawy. Zapytaj zakupy, kiedy będzie, albo złóż prośbę.",
+      suggestNotify: true,
+      confirmOnSubmit: false,
+    };
+  }
   if (!hasFutureDeadline) {
     const late = inc.docs.length > 0 && inc.docs.every((d) => d.deadline != null && d.deadline < todayKey);
     return {
@@ -426,6 +445,17 @@ export type ZkLineIncomingCover = {
 };
 
 /**
+ * Dwa ZD do pokazania: najbliższy przyszły termin najpierw, spóźnione za nimi, ZD braki na końcu —
+ * ich termin jest przepisany z formularza, więc nie może wypchnąć prawdziwej dostawy z listy.
+ */
+export function sortIncomingDocs(list: readonly ProsbaIncomingZdDoc[], today: string): ProsbaIncomingZdDoc[] {
+  const rank = (d: ProsbaIncomingZdDoc) => (d.backorderOf ? 2 : (d.deadline ?? "9999") >= today ? 0 : 1);
+  return [...list]
+    .sort((a, b) => rank(a) - rank(b) || (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"))
+    .slice(0, 2);
+}
+
+/**
  * Notatnik ZK → prośba: czy tę pozycję pokryje towar w drodze. Własne ZK nie „zabiera”
  * dostawy samemu sobie; liczy się półka + dostawa minus CUDZE czekające ZK.
  */
@@ -438,8 +468,9 @@ export function zkLineIncomingCover(
   const adj = incomingForOwnZk(inc, lineQty);
   const shelfFree = Math.max(0, adj.available - adj.zkWaiting);
   const freeForLine = round1(adj.freeIncoming + shelfFree);
+  // ZD braki ma termin przepisany z formularza, a dostawca towaru nie przysłał — nie daje pewności.
   const future = [...inc.docs]
-    .filter((d) => d.deadline != null && d.deadline >= todayKey)
+    .filter((d) => d.deadline != null && d.deadline >= todayKey && !d.backorderOf)
     .sort((a, b) => (a.deadline ?? "").localeCompare(b.deadline ?? ""));
   // Pewne tylko, gdy same ZD z terminem przywiozą tyle, ile brakuje tej pozycji po cudzych
   // czekających ZK (konserwatywnie: one dostają towar pierwsze). ZD bez ilości nic nie obiecuje.

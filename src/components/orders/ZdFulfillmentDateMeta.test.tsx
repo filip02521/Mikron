@@ -49,3 +49,27 @@ describe("ZdFulfillmentDateMeta — zwinięta karta", () => {
     expect(screen.getByText("ZD/2")).toBeTruthy();
   });
 });
+
+describe("ZdFulfillmentDateMeta — ZD braki", () => {
+  afterEach(() => cleanup());
+
+  const braki = {
+    deadline: "2026-10-30",
+    dokNr: "ZD 18/M/10/2026",
+    syncedAt: null,
+    source: "zd" as const,
+    pendingConfirmation: true,
+    backorderOf: "ZD 34/M/08/2026",
+  };
+
+  it("zwinięta i rozwinięta karta: „W brakach u dostawcy · Termin niepewny” zamiast daty, bez alarmu spóźnienia", () => {
+    for (const collapsed of [true, false]) {
+      const { container } = render(<ZdFulfillmentDateMeta fulfillment={braki} collapsed={collapsed} />);
+      expect(screen.getByText("W brakach u dostawcy")).toBeTruthy();
+      expect(screen.getByText("Termin niepewny")).toBeTruthy();
+      expect(screen.queryByText(/30\.10/)).toBeNull();
+      expect(container.innerHTML).toMatch(/nie przysłał tego towaru z ZD 34\/M\/08\/2026/);
+      cleanup();
+    }
+  });
+});

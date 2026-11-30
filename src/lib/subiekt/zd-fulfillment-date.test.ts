@@ -5,6 +5,7 @@ import {
   isFulfilledZdDocumentStatus,
   partitionZdListItemsForEtaLoad,
   parseZdFulfillmentDeadline,
+  zdBackorderSourceNr,
 } from "./zd-fulfillment-date";
 
 describe("parseZdFulfillmentDeadline", () => {
@@ -99,5 +100,33 @@ describe("isActiveZdFulfillmentDeadline — dziś według Warszawy", () => {
     const at = new Date("2026-10-20T22:30:00Z"); // 21.10 00:30 w Warszawie (CEST)
     expect(isActiveZdFulfillmentDeadline("2026-10-20", at)).toBe(false);
     expect(isActiveZdFulfillmentDeadline("2026-10-21", at)).toBe(true);
+  });
+});
+
+describe("zdBackorderSourceNr", () => {
+  // Kształt nagłówków z Subiekta (GET /documents/zd/:id), numery wymyślone.
+  it("ZD braki wskazuje poprzednie ZD — zwraca jego numer (oba warianty nazwy)", () => {
+    expect(
+      zdBackorderSourceNr({ dok_NrPelnyOryg: "braki z dost. ", dok_DoDokId: 101, dok_DoDokNrPelny: "ZD 34/M/08/2026" })
+    ).toBe("ZD 34/M/08/2026");
+    expect(
+      zdBackorderSourceNr({ dok_NrPelnyOryg: "braki z zam.", dok_DoDokId: 102, dok_DoDokNrPelny: "ZD 239/M/09/2026" })
+    ).toBe("ZD 239/M/09/2026");
+  });
+
+  it("wskazanie na ZD bez nazwy „braki” też jest resztą zamówienia", () => {
+    expect(zdBackorderSourceNr({ dok_NrPelnyOryg: null, dok_DoDokId: 103, dok_DoDokNrPelny: "ZD 1/M/10/2026" })).toBe(
+      "ZD 1/M/10/2026"
+    );
+  });
+
+  it("nazwa „braki” bez numeru poprzedniego dokumentu — ZD braki z ogólnym podpisem", () => {
+    expect(zdBackorderSourceNr({ dok_NrPelnyOryg: "Braki z zam." })).toBe("ZD");
+  });
+
+  it("zwykłe ZD i ZD wystawione do ZK klienta nie są brakami", () => {
+    expect(zdBackorderSourceNr({ dok_NrPelnyOryg: "zamówienie tygodniowe" })).toBeNull();
+    expect(zdBackorderSourceNr({ dok_NrPelnyOryg: null, dok_DoDokId: 104, dok_DoDokNrPelny: "ZK 55/M/10/2026" })).toBeNull();
+    expect(zdBackorderSourceNr({ dok_NrPelnyOryg: "braki z zam.", dok_DoDokId: 105, dok_DoDokNrPelny: "ZK 56/M/10/2026" })).toBeNull();
   });
 });

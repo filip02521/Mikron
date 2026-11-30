@@ -73,7 +73,7 @@ function calloutForPattern(
         count,
         tone: "sky",
         title: `Częściowa dostawa - ${label}`,
-        detail: "Część towaru jest na magazynie, reszta w drodze od dostawcy.",
+        detail: "Część towaru jest na magazynie, na resztę czekamy u dostawcy - termin niepewny.",
       };
     case "verification":
       return {
@@ -93,7 +93,7 @@ function singleHintMessage(pattern: MyOrderSectionPatternId): string {
     case "overdue":
       return "Termin u dostawcy minął - czekamy na dostawę.";
     case "partial_ready":
-      return "Część towaru jest na magazynie, reszta w drodze od dostawcy.";
+      return "Część towaru jest na magazynie, na resztę czekamy u dostawcy - termin niepewny.";
     case "verification":
       return "Dział zakupów uzupełnia dane przed zamówieniem u dostawcy.";
   }
