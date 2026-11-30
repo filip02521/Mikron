@@ -69,7 +69,8 @@ export function DailyPanelTabs({
   );
 
   const counts: Record<DailyPanelView, number | undefined> = {
-    dzis: todayCount,
+    // Na otwartej zakładce Dziś tę liczbę mówi zdanie stanu tuż pod spodem — bez powtórki.
+    dzis: active === "dzis" ? undefined : todayCount,
     tydzien: weekCount,
     wyjatki: exceptionsCount > 0 ? exceptionsCount : undefined,
   };

@@ -74,9 +74,16 @@ import type {
 } from "@/lib/stock-watch/data";
 import { DailyZdProposalsProvider, type DailyZdProposal } from "@/components/summary/DailyZdProposals";
 import { DailyZdAutomatSection } from "@/components/summary/DailyZdAutomatSection";
-import { DailySupplierList } from "@/components/summary/DailySupplierList";
-import { buildDailySupplierRows, countDailySupplierGroups } from "@/lib/orders/daily-supplier-rows";
-import { scrollToDailyPanelSection, type DailyPanelQueueSectionKey } from "@/lib/orders/daily-panel-section-anchors";
+import {
+  DAILY_LATER_SUPPLIER_GROUPS,
+  DAILY_TODAY_SUPPLIER_GROUPS,
+  DailySupplierList,
+} from "@/components/summary/DailySupplierList";
+import {
+  DAILY_SUPPLIER_GROUP_LABEL,
+  buildDailySupplierRows,
+  countDailySupplierGroups,
+} from "@/lib/orders/daily-supplier-rows";
 import { useDailySupplierSourceFilter } from "@/hooks/useDailySupplierSourceFilter";
 import {
   warsawKeyFromIso,
@@ -274,17 +281,11 @@ export function SummaryWorkspace({
   const supplierGroups = useMemo(() => countDailySupplierGroups(supplierRows), [supplierRows]);
   const { source: supplierSource, setSource: setSupplierSource } = useDailySupplierSourceFilter();
   const hasTodayWork = hasForSomeone || hasStockOut || supplierRows.length > 0;
-  // Krok kolejki kliknięty przy aktywnym filtrze źródła: przewiń dopiero, gdy filtr zszedł i grupa jest w DOM.
-  const pendingQueueScrollRef = useRef<DailyPanelQueueSectionKey | null>(null);
-  useEffect(() => {
-    const target = pendingQueueScrollRef.current;
-    if (supplierSource || !target) return;
-    pendingQueueScrollRef.current = null;
-    scrollToDailyPanelSection(target);
-  }, [supplierSource]);
+  // Ten sam warunek co EmptyState w DailyTodayView.
+  const todayEmpty = !hasTodayWork && verificationOrders.length === 0 && !hasCancelled;
 
-  // Ta sama liczba co „w kolejce” w paśmie stanu: jeden dostawca = jedna pozycja. „Zamów wcześniej” (poza planem
-  // dnia) i „Zrobione dziś” nie są kolejką — pierwsza ma link w „Poza kolejką”.
+  // Liczba ze zdania stanu dnia: jeden dostawca = jedna pozycja. „Zamów wcześniej” (poza planem
+  // dnia) i „Zrobione dziś” nie są kolejką — mają własne sekcje pod nią.
   const todayQueueCount =
     supplierGroups.send +
     supplierGroups.order +
@@ -526,32 +527,7 @@ export function SummaryWorkspace({
 
       <div className="mt-5 space-y-6">
         <OperationsPanelRefreshStrip />
-        {/* Status Panel: stan kolejki dnia — karta nad listami (tylko widok Dziś). */}
-        {panelView === "dzis" ? (
-          <Card padding={false}>
-            <DailyPanelStatusBand
-              view={panelView}
-              summary={inboxSummary}
-              dayProgress={dayProgress}
-              dayProgressReady={dayProgressReady}
-              verificationCount={verificationCount}
-              showVerification={!hideVerificationDup}
-              urgentVacationCount={urgentVacationCount}
-              cancelledCount={workspace.salesCancelledNotices.length}
-              automat={automatToday}
-              supplierGroups={supplierGroups}
-              onQueueNavigate={(kind, event) => {
-                if (!supplierSource) return;
-                // Filtr źródła może ukrywać grupę kroku: zdejmij go, a przewinięcie zrobi efekt po wyrenderowaniu grupy.
-                event.preventDefault();
-                pendingQueueScrollRef.current = kind;
-                setSupplierSource(null);
-              }}
-              onOpenOnDemand={() => setOnDemandOpen(true)}
-            />
-          </Card>
-        ) : null}
-
+        {/* Sprawy, które blokują pracę (weryfikacja, pytania), stoją przed stanem dnia — DESIGN.md → Anatomia ekranu. */}
         <PageAttentionGroup>
           <BoardQuestionsAttentionNotice edge="row" suppressPathHide />
           {canPrepareZd ? <SupplierMailBounceNotice edge="row" /> : null}
@@ -562,6 +538,25 @@ export function SummaryWorkspace({
             />
           ) : null}
         </PageAttentionGroup>
+
+        {/* Status Panel: zdanie stanu dnia i postęp — karta nad listami (tylko widok Dziś). */}
+        {/* Pusty dzień mówi EmptyState niżej („Nic pilnego na dziś”) — karta stanu powtórzyłaby to zdanie. */}
+        {panelView === "dzis" && !todayEmpty ? (
+          <Card padding={false}>
+            <DailyPanelStatusBand
+              view={panelView}
+              summary={inboxSummary}
+              dayProgress={dayProgress}
+              dayProgressReady={dayProgressReady}
+              queueTotal={todayQueueCount}
+              verificationCount={verificationCount}
+              showVerification={!hideVerificationDup}
+              urgentVacationCount={urgentVacationCount}
+              automat={automatToday}
+              onOpenOnDemand={() => setOnDemandOpen(true)}
+            />
+          </Card>
+        ) : null}
 
         <DailyPanelToolbar
           view={panelView}
@@ -589,9 +584,27 @@ export function SummaryWorkspace({
             notify={notify}
             etaUseP50={etaUseP50}
             etaQuantilesBySupplierId={etaQuantilesBySupplierId}
+            laterSupplierList={
+              <DailySupplierList
+                rows={supplierRows}
+                groups={DAILY_LATER_SUPPLIER_GROUPS}
+                title={DAILY_SUPPLIER_GROUP_LABEL.early}
+                supplierMeta={workspace.supplierMeta}
+                todayKey={workspace.todayDateKey}
+                automatExpiresBySupplier={automatExpires}
+                onOpenSupplier={openSupplier}
+                onVacation={openVacationFor}
+                onEdit={(id) => openEditFor(id)}
+                run={run}
+                isScopePending={isScopePending}
+              />
+            }
             supplierList={
               <DailySupplierList
                 rows={supplierRows}
+                groups={DAILY_TODAY_SUPPLIER_GROUPS}
+                // „Wszystkie braki” stoi pod kartą „Zamów wcześniej”; bez niej — tutaj.
+                showBrakiLink={supplierGroups.early === 0}
                 supplierMeta={workspace.supplierMeta}
                 todayKey={workspace.todayDateKey}
                 automatExpiresBySupplier={automatExpires}

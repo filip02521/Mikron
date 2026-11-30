@@ -9,10 +9,10 @@ export function HowItWorksContent() {
           <li>
             <strong className="font-medium text-slate-800">Dziś</strong> - kolejka:{" "}
             <FlowSteps
-              steps={["dostawcy na dziś", "brak na stanie", "prośby"]}
+              steps={["dostawcy na dziś", "brak na stanie", "prośby", "zamów wcześniej"]}
               chevronClassName="text-indigo-300"
             />
-            . Pasek postępu sumuje harmonogram i prośby.
+            . Na górze zdanie, ile spraw zostało, i pasek postępu: automat, harmonogram i prośby.
           </li>
           <li>
             <strong className="font-medium text-slate-800">Tydzień</strong> - plan pon.-pt. z
@@ -40,10 +40,6 @@ export function HowItWorksContent() {
             mówią „zamów”: <strong className="font-medium text-slate-800">Przygotuj ZD</strong> otwiera Kreator.
           </li>
           <li>
-            <strong className="font-medium text-slate-800">Zamów wcześniej</strong> - dostawcy poza planem, u których
-            zapas nie wystarczy do planowego zamówienia; najpilniejsi są na górze.
-          </li>
-          <li>
             <strong className="font-medium text-slate-800">Do przesunięcia</strong> - termin wypada dziś, a stan
             wystarcza: <strong className="font-medium text-slate-800">Przesuń</strong>.
           </li>
@@ -58,6 +54,11 @@ export function HowItWorksContent() {
             Automat, Harmonogram, Poza planem, Na żądanie.
           </li>
         </ul>
+        <p className="mt-2">
+          <strong className="font-medium text-slate-800">Zamów wcześniej</strong> ma osobną kartę na dole, pod prośbami
+          handlowców: dostawcy poza planem, u których zapas nie wystarczy do planowego zamówienia. Zajmij się nimi po
+          kolejce dnia; najpilniejsi są na górze karty.
+        </p>
       </HelpBlock>
 
       <HelpBlock title="Prośby handlowców">

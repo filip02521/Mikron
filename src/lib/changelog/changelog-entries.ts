@@ -20,6 +20,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  // ═══ 2026-11-30 — PANEL DZIENNY: KOLEJNOŚĆ PRACY ═══
+  {
+    id: "2026-11-30-daily-panel-work-order",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "improvement",
+    audience: "operations",
+    title: "Panel dzienny: od góry w kolejności pracy",
+    description:
+      "Na górze jedno zdanie, ile spraw zostało na dziś, i pasek postępu. Pod nim dostawcy na dziś, a zaraz po nich prośby handlowców. Dostawcy poza planem („Zamów wcześniej”) mają własną kartę na samym dole, więc nie rozdzielają już kolejki dnia. Wiersz dostawcy mieści się w jednej linii, a grupy mają wyraźne paski z liczbą.",
+    link: { href: "/podsumowanie", label: "Otwórz panel dzienny" },
+  },
   // ═══ 2026-11-12 — ZK CZEKAJĄCE: DO ZROBIENIA NA GÓRZE ═══
   {
     id: "2026-11-12-zk-todo-group",
