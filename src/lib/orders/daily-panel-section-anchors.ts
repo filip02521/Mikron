@@ -29,11 +29,6 @@ export function dailyPanelSectionHref(key: DailyPanelQueueSectionKey): string {
   return `#${DAILY_PANEL_QUEUE_SECTION[key]}`;
 }
 
-export function scrollToDailyPanelSection(key: DailyPanelQueueSectionKey): void {
-  const id = DAILY_PANEL_QUEUE_SECTION[key];
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
 /** Margines scrolla pod sticky wyszukiwaniem dostawcy (kompaktowy pasek narzędzi). */
 export const dailyPanelQueueSectionScrollClass = "scroll-mt-24 sm:scroll-mt-20";
 

@@ -839,15 +839,6 @@ export const salesPinnedNoticeClass = systemNoticePinnedClass;
 export const panelDropdownShellClass =
   "rounded-md border border-indigo-100/85 bg-raised py-1 shadow-lg ring-1 ring-sky-100/35";
 
-export const panelQueueStepsShellClass = cn(
-  "flex flex-nowrap items-center gap-2 overflow-x-auto rounded-md border border-slate-200/80 bg-slate-50/40 px-2 py-2 sm:px-2.5 sm:py-2",
-  "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-);
-
-/** Klikalny licznik sekcji w pasku kolejki Dziś. */
-export const panelQueueStatButtonClass =
-  "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 -mx-1 transition-colors hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
-
 /** Podświetlenie świeżo zsynchronizowanych, nieprzeczytanych próśb. */
 export const dailyPanelFreshHighlightClass =
   "ring-2 ring-inset ring-violet-500/55 shadow-md ";
