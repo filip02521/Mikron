@@ -2842,80 +2842,12 @@ main:has([data-zd-estimate-viewport]) [data-zd-estimate-viewport] {
   }
 }
 
-/* Tło logowania: tarcza OnTime „chodzi” — wskazówki i przerywany pierścień obracają się
-   bardzo wolno wokół środka tarczy (grupy są przesunięte translate() na środek, więc
-   origin 0 0 = oś zegara). Ruch ciągły = linear; tylko transform. */
-.auth-dial-hand,
-.auth-dial-orbit,
-.auth-dial-sweep {
-  transform-box: view-box;
-  transform-origin: 0 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .auth-dial-hand--minute {
-    animation: auth-dial-spin 90s linear infinite;
-  }
-  .auth-dial-hand--hour {
-    animation: auth-dial-spin 1080s linear infinite;
-  }
-  .auth-dial-orbit {
-    animation: auth-dial-spin 160s linear infinite;
-  }
-  .auth-dial-sweep {
-    animation: auth-dial-spin 40s linear infinite;
-  }
-}
-
-/* Bez ruchu: smuga sekundnika znika, tarcza zostaje statyczna. */
-@media (prefers-reduced-motion: reduce) {
-  .auth-dial-sweep {
-    display: none;
-  }
-}
-
-@keyframes auth-dial-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .auth-enter {
   animation: auth-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-card-enter {
   animation: auth-card-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
-}
-
-@keyframes auth-quote-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes auth-quote-fade-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.auth-quote-enter {
-  animation: auth-quote-fade-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.auth-quote-exit {
-  animation: auth-quote-fade-out 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes fadeIn {
@@ -2926,23 +2858,6 @@ main:has([data-zd-estimate-viewport]) [data-zd-estimate-viewport] {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-/** Falista prawa krawędź ciemnego panelu logowania (desktop). */
-@media (min-width: 1024px) {
-  .auth-aside-bg {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% 14%,
-      91% 28%,
-      100% 46%,
-      89% 64%,
-      100% 80%,
-      100% 100%,
-      0 100%
-    );
   }
 }
 

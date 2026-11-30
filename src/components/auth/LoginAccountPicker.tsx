@@ -157,11 +157,7 @@ export function LoginAccountPicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              searchRequired
-                ? `Szukaj po imieniu lub nazwisku (min. ${minQueryLength} znaki)…`
-                : "Szukaj po imieniu lub nazwisku…"
-            }
+            placeholder="Szukaj po imieniu lub nazwisku"
             autoComplete="off"
             disabled={disabled}
             aria-label="Szukaj konta"
@@ -170,90 +166,88 @@ export function LoginAccountPicker({
         </div>
       ) : null}
 
-      <div className={LOGIN_ACCOUNT_LIST_WRAPPER_CLASS}>
-        {showListHeader ? (
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-2">
-            <span className="text-xs font-medium text-slate-500">{listSummary}</span>
-          </div>
-        ) : null}
+      {/* Puste pole: lista nie ma czego pokazać, podpowiedź jest w polu. Od 1. litery liczy znaki. */}
+      {awaitingSearch && !query.trim() ? null : (
+        <div className={LOGIN_ACCOUNT_LIST_WRAPPER_CLASS}>
+          {showListHeader ? (
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+              <span className="text-xs font-medium text-slate-500">{listSummary}</span>
+            </div>
+          ) : null}
 
-        <div
-          ref={listRef}
-          role="listbox"
-          aria-label="Wybierz konto"
-          aria-activedescendant={
-            filtered[focusIndex] ? `login-account-${filtered[focusIndex]!.id}` : undefined
-          }
-          tabIndex={0}
-          onKeyDown={handleListKeyDown}
-          className={cn(
-            LOGIN_ACCOUNT_LISTBOX_CLASS,
-            "divide-y divide-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
-          )}
-        >
-          {awaitingSearch ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">
-              Wpisz co najmniej {minQueryLength} znaki imienia lub nazwiska, aby wyszukać konto w
-              firmie. Możesz też zalogować się adresem e-mail (link pod przyciskiem „Zaloguj się”).
-            </p>
-          ) : queryTooShort ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">
-              Wpisz jeszcze {minQueryLength - query.trim().length}{" "}
-              {minQueryLength - query.trim().length === 1 ? "znak" : "znaki"}.
-            </p>
-          ) : loading ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">Wyszukiwanie…</p>
-          ) : filtered.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">
-              Brak kont pasujących do wyszukiwania.
-            </p>
-          ) : (
-            filtered.map((account, index) => {
-              const active = value === account.id;
-              const focused = focusIndex === index;
-              return (
-                <button
-                  key={account.id}
-                  id={`login-account-${account.id}`}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  disabled={disabled}
-                  onClick={() => onChange(account.id)}
-                  onMouseEnter={() => setKeyboardFocusIndex(index)}
-                  className={loginAccountRowClass({ active, focused, disabled })}
-                >
-                  <span className={loginAccountAvatarClass(active)} aria-hidden>
-                    {loginAccountInitials(account.displayName)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-slate-900">
-                      {account.displayName}
+          <div
+            ref={listRef}
+            role="listbox"
+            aria-label="Wybierz konto"
+            aria-activedescendant={
+              filtered[focusIndex] ? `login-account-${filtered[focusIndex]!.id}` : undefined
+            }
+            tabIndex={0}
+            onKeyDown={handleListKeyDown}
+            className={cn(
+              LOGIN_ACCOUNT_LISTBOX_CLASS,
+              "divide-y divide-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus"
+            )}
+          >
+            {queryTooShort ? (
+              <p className="px-4 py-6 text-center text-sm text-slate-500">
+                Wpisz jeszcze {minQueryLength - query.trim().length}{" "}
+                {minQueryLength - query.trim().length === 1 ? "znak" : "znaki"}.
+              </p>
+            ) : loading ? (
+              <p className="px-4 py-6 text-center text-sm text-slate-500">Wyszukiwanie…</p>
+            ) : filtered.length === 0 ? (
+              <p className="px-4 py-6 text-center text-sm text-slate-500">
+                Brak kont pasujących do wyszukiwania.
+              </p>
+            ) : (
+              filtered.map((account, index) => {
+                const active = value === account.id;
+                const focused = focusIndex === index;
+                return (
+                  <button
+                    key={account.id}
+                    id={`login-account-${account.id}`}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    disabled={disabled}
+                    onClick={() => onChange(account.id)}
+                    onMouseEnter={() => setKeyboardFocusIndex(index)}
+                    className={loginAccountRowClass({ active, focused, disabled })}
+                  >
+                    <span className={loginAccountAvatarClass(active)} aria-hidden>
+                      {loginAccountInitials(account.displayName)}
                     </span>
-                    <span className="mt-0.5 block min-w-0">
-                      <LoginAccountRoleLine
-                        role={account.role}
-                        roleLabel={account.roleLabel}
-                        assignmentLabel={account.assignmentLabel}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold text-slate-900">
+                        {account.displayName}
+                      </span>
+                      <span className="mt-0.5 block min-w-0">
+                        <LoginAccountRoleLine
+                          role={account.role}
+                          roleLabel={account.roleLabel}
+                          assignmentLabel={account.assignmentLabel}
+                        />
+                      </span>
+                    </span>
+                    {active ? (
+                      <IconCircleCheck
+                        size={18}
+                        strokeWidth={2}
+                        className="shrink-0 text-indigo-700"
+                        aria-hidden
                       />
-                    </span>
-                  </span>
-                  {active ? (
-                    <IconCircleCheck
-                      size={18}
-                      strokeWidth={2}
-                      className="shrink-0 text-indigo-700"
-                      aria-hidden
-                    />
-                  ) : (
-                    <span className="h-[18px] w-[18px] shrink-0" aria-hidden />
-                  )}
-                </button>
-              );
-            })
-          )}
+                    ) : (
+                      <span className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <p className="sr-only" role="status" aria-live="polite">
         Podświetlone konto: {filtered[focusIndex]?.displayName ?? "brak"}

@@ -12,6 +12,15 @@
         ],
         "createdAt": "2026-10-29T18:36:50.443Z",
         "reason": "agent: test fixture strings listing class names for the audit rules, not rendered UI"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "src/components/auth/AuthScreenLayout.tsx"
+        ],
+        "createdAt": "2026-11-30T20:29:55.222Z",
+        "reason": "DESIGN.md sanctions the brand gradient on login screens only; indigo-* is remapped to Petrol in globals.css (indigo-950 = #07272c), not purple; user picked variant A from the mockup with this scrim"
       }
     ]
   }
