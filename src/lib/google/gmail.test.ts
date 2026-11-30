@@ -4,6 +4,7 @@ import {
   GMAIL_READ_SCOPE,
   GMAIL_SEND_SCOPE,
   buildGmailAuthUrl,
+  exchangeGmailCode,
   isGmailRetryable,
   buildMimeMessage,
   classifyReply,
@@ -60,6 +61,41 @@ describe("gmail — OAuth", () => {
     expect(url.searchParams.get("state")).toBe("st4te");
     expect(url.searchParams.get("login_hint")).toBe("filip.naskret@mikran.com");
     expect(url.searchParams.get("redirect_uri")).toBe(cfg.redirectUri);
+  });
+
+  it("URL zgody dla handlowca (cel read): tylko odczyt, bez wysyłki", () => {
+    const url = new URL(buildGmailAuthUrl(cfg, "st4te", "handlowiec@example.com", "read"));
+    expect(url.searchParams.get("scope")).toBe(`openid email ${GMAIL_READ_SCOPE}`);
+    expect(url.searchParams.get("scope")).not.toContain(GMAIL_SEND_SCOPE);
+  });
+
+  describe("wymiana kodu wg celu połączenia", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const tokenReply = (scope: string) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          new Response(
+            JSON.stringify({ refresh_token: "1//r", id_token: idToken({ email: "Jan@example.com", email_verified: true }), scope }),
+            { status: 200 }
+          )
+        )
+      );
+
+    it("read: przyjmuje zgodę bez wysyłki", async () => {
+      tokenReply(`openid email ${GMAIL_READ_SCOPE}`);
+      await expect(exchangeGmailCode(cfg, "kod", "read")).resolves.toMatchObject({ email: "jan@example.com" });
+    });
+
+    it("read: bez zgody na odczyt — błąd z poleceniem połączenia ponownie", async () => {
+      tokenReply("openid email");
+      await expect(exchangeGmailCode(cfg, "kod", "read")).rejects.toThrow(/odczyt poczty/);
+    });
+
+    it("send (zakupy): zgoda tylko na odczyt nie wystarcza — jak dotąd", async () => {
+      tokenReply(`openid email ${GMAIL_READ_SCOPE}`);
+      await expect(exchangeGmailCode(cfg, "kod")).rejects.toThrow(/wysyłanie/);
+    });
   });
 
   it("e-mail z id_token (małe litery); niezweryfikowany albo śmieci → null", () => {

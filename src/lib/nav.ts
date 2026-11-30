@@ -701,6 +701,14 @@ function adminCatalogMailItems(): NavItem[] {
       tone: "violet",
       ...compact,
     },
+    {
+      href: "/admin/zk-z-maila",
+      label: "ZK z maila: nauka",
+      description: "Tryb cienia: czy gotowe na pilot",
+      icon: "mail",
+      tone: "violet",
+      ...compact,
+    },
     adminMailCenterNavItem,
   ];
 }
@@ -1186,6 +1194,7 @@ export function pageTitle(pathname: string): string {
     if (pathname.startsWith("/admin/zgloszenia")) return "Zgłoszenia";
     if (pathname.startsWith("/admin/handlowcy")) return "Handlowcy";
     if (pathname.startsWith("/admin/wysylki")) return "Wysyłki OnTime";
+    if (pathname.startsWith("/admin/zk-z-maila")) return "ZK z maila: nauka";
     if (pathname.startsWith("/admin/mail")) return "Wysyłki Ivoclar";
     if (pathname.startsWith("/admin/produkty/zeby")) return "Produkty zębne";
     if (pathname.startsWith("/admin/produkty")) return "Katalog produktów";

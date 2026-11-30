@@ -212,7 +212,8 @@ export async function callGeminiWithRetries(
 let cachedGenAI: GoogleGenAI | null = null;
 export function getGenAI(apiKey: string): GoogleGenAI {
   if (!cachedGenAI) {
-    cachedGenAI = new GoogleGenAI({ apiKey });
+    // SDK 3.x domyślnie woła API v1, a odpowiedź wg schematu (JSON mode) działa tylko w v1beta → 400 „JSON mode is not enabled”.
+    cachedGenAI = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   }
   return cachedGenAI;
 }

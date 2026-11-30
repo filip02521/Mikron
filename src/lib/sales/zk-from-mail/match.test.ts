@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { matchZkClient, matchZkLine, matchZkMail, nameQueries, nipSearchForms, type ZkMatchDeps } from "./match";
-import { parseMailLine } from "./parse";
+import { cardHasEmail, matchZkClient, matchZkLine, matchZkMail, nameQueries, nipSearchForms, type ZkMatchDeps } from "./match";
+import { parseCustomerMail, parseMailLine } from "./parse";
 import type { SubiektKontrahent, SubiektProduct } from "@/lib/subiekt/types";
 
 const PRODUCTS: SubiektProduct[] = [
@@ -135,5 +135,110 @@ describe("matchZkMail", () => {
     const res = await matchZkMail({ senderEmail: null, onlyOwnSender: false, nip: null, lines }, slow);
     expect(peak).toBeLessThanOrEqual(4);
     expect(res.lines.map((l) => l.level)).toEqual(lines.map((_, i) => (i % 2 ? "pewne" : "do_sprawdzenia")));
+  });
+});
+
+describe("matchZkMail z nauką trybu cienia", () => {
+  const mail = (text: string) => ({ senderEmail: "zamowienia@przyklad-dental.pl", onlyOwnSender: false, nip: null, lines: [line(text)] });
+
+  it("nauczony towar (2 potwierdzenia) przy pewnym kliencie rozstrzyga niejednoznaczny symbol", async () => {
+    const keys: Array<[number, string]> = [];
+    const learnedDeps: ZkMatchDeps = {
+      ...deps,
+      async learnedAlias(kh, key) {
+        keys.push([kh, key]);
+        return { confirmations: 2, contradictions: 0, option: { towarId: 7, symbol: "DUP-100", nazwa: "Gips B" } };
+      },
+    };
+    const res = await matchZkMail(mail("DUP-100 2 szt"), learnedDeps);
+    expect(res.client.chosen?.khId).toBe(10);
+    expect(keys).toEqual([[10, "k:dup-100"]]);
+    expect(res.lines[0]).toMatchObject({ level: "pewne", chosen: { towarId: 7 } });
+  });
+
+  it("bez nauki ta sama linia zostaje do sprawdzenia", async () => {
+    const res = await matchZkMail(mail("DUP-100 2 szt"), deps);
+    expect(res.lines[0]?.level).toBe("do_sprawdzenia");
+  });
+
+  it("adres nauczony na inną kartę (2 potwierdzenia) zdejmuje pewność z karty po adresie", async () => {
+    const res = await matchZkMail(mail("517019 – 1"), {
+      ...deps,
+      async learnedClients() {
+        return [{ confirmations: 2, contradictions: 0, option: { khId: 11, nazwa: "Przykład Dental oddział", nip: "", miejscowosc: "", email: "" } }];
+      },
+    });
+    expect(res.client.level).toBe("do_sprawdzenia");
+    expect(res.client.candidates.map((c) => c.khId)).toEqual([11, 10]);
+  });
+});
+
+describe("cardHasEmail", () => {
+  it("adres w polu z kilkoma adresami (średnik, przecinek, spacja)", () => {
+    expect(cardHasEmail({ kh_EMail: "biuro@alfa.pl; lab@alfa.pl" }, "Lab@Alfa.pl")).toBe(true);
+    expect(cardHasEmail({ kh_EMail: "biuro@alfa.pl,lab@alfa.pl" }, "lab@alfa.pl")).toBe(true);
+    expect(cardHasEmail({ kh_EMail: "biuro@alfa.pl" }, "lab@alfa.pl")).toBe(false);
+    expect(cardHasEmail({ kh_EMail: "xlab@alfa.pl" }, "lab@alfa.pl")).toBe(false);
+    expect(cardHasEmail({ kh_EMail: null }, "lab@alfa.pl")).toBe(false);
+  });
+});
+
+describe("matchZkClient — kilka kart, nazwa z domeny, nazwa z treści (test wsteczny 20.11)", () => {
+  const cards: SubiektKontrahent[] = [
+    { kh_Id: 40, kh_EMail: "faktury@klinika-wymyslona.example", adr_Nazwa: "Klinika Wymyślona (nie pisz tu)", adr_NIP: "5250001111" },
+    { kh_Id: 41, kh_EMail: "faktury@klinika-wymyslona.example", adr_Nazwa: "KLINIKA WYMYŚLONA", adr_NIP: "5250001111" },
+    { kh_Id: 50, kh_EMail: "biuro@zebodent.example", adr_Nazwa: "ZĘBODENT" },
+    { kh_Id: 60, kh_EMail: "info@fjord.example", adr_Nazwa: "Fjordent AB" },
+    { kh_Id: 61, kh_EMail: "michael@fjord.example", adr_Nazwa: "Fjordent Grecja" },
+  ];
+  const lastDoc: Record<number, string | null> = { 40: null, 41: "2026-11-09", 50: "2026-10-02", 60: null, 61: "2026-11-02" };
+  const d: ZkMatchDeps = {
+    ...deps,
+    async searchClients({ search, pageSize }) {
+      return cards.filter((k) => contains(k.kh_EMail, search) || contains(k.adr_NIP, search) || contains(k.adr_Nazwa, search)).slice(0, pageSize);
+    },
+    async clientLastDocDate(khId) {
+      return lastDoc[khId] ?? null;
+    },
+  };
+
+  it("ten sam NIP na dwóch kartach: dokumenty ma tylko jedna, druga „nie pisz tu” → pewne ta z dokumentami", async () => {
+    const c = await matchZkClient({ senderEmail: null, nip: "5250001111" }, d);
+    expect(c).toMatchObject({ level: "pewne", chosen: { khId: 41 } });
+    expect(c.reason).toMatch(/dokumenty z ostatniego roku ma tylko ta/);
+  });
+
+  it("bez daty dokumentów (brak zależności) kilka kart zostaje do wyboru, karta „nie pisz tu” na końcu", async () => {
+    const c = await matchZkClient({ senderEmail: null, nip: "5250001111" }, { ...d, clientLastDocDate: undefined });
+    expect(c.level).toBe("do_sprawdzenia");
+    expect(c.candidates.map((k) => k.khId)).toEqual([41, 40]);
+  });
+
+  it("domena firmy bez karty (zebodentlab.example) → podpowiedź po nazwie z domeny, nigdy pewne", async () => {
+    const c = await matchZkClient({ senderEmail: "piotr@zebodentlab.example", nip: null }, d);
+    expect(c.level).toBe("do_sprawdzenia");
+    expect(c.candidates[0]?.khId).toBe(50);
+    expect(c.reason).toMatch(/podobnej nazwie/);
+  });
+
+  it("kraj po angielsku w treści („send to GREECE”) szuka polskiej nazwy na karcie („… Grecja”)", async () => {
+    const c = await matchZkClient({ senderEmail: null, nip: null, nameHints: ["GREECE"] }, d);
+    expect(c.candidates.map((k) => k.khId)).toEqual([61]);
+  });
+
+  it("bez adresu (zdjęcie z komunikatora): nazwa z treści, karta z dokumentami pierwsza", async () => {
+    const c = await matchZkClient({ senderEmail: null, nip: null, onlyOwnSender: true, nameHints: ["Fjordent"] }, d);
+    expect(c.level).toBe("do_sprawdzenia");
+    expect(c.candidates.map((k) => k.khId)).toEqual([61, 60]);
+  });
+});
+
+describe("parseCustomerMail — nazwy z treści", () => {
+  it("słowa z wielkiej litery i nazwa przed formą prawną, bez grzeczności i podpisu", () => {
+    expect(parseCustomerMail("Hello there .. this order to Fjordent please .. Have a good weekend\nPozdrawiam\nAnna").nameHints).toEqual(["Fjordent"]);
+    // Nagłówek doklejany przez OnTime nad treścią („Od: … Temat: …”) nie kończy zbierania.
+    expect(parseCustomerMail("Od: Biuro <biuro@mikran.com>\nTemat: Zdjęcie\n\nHello! Order to Fjordent\nPozdrawiam").nameHints).toEqual(["Fjordent"]);
+    expect(parseCustomerMail("Pozdrawiam\nAnna Testowa").nameHints).toEqual([]);
+    expect(parseCustomerMail("Laboratorium Wymyślone Sp. z o.o.\nWorki strunowe 12x18cm kod 747 x 4").nameHints).toContain("Laboratorium Wymyślone");
   });
 });

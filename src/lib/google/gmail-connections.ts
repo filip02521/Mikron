@@ -107,6 +107,26 @@ export async function deleteGmailConnection(userId: string): Promise<void> {
 }
 
 /**
+ * Token do odczytu skrzynki zalogowanej osoby (ZK z maila). Zawsze tylko jej własne połączenie.
+ * `none` — nie połączono; `reconnect` — Google cofnął zgodę (martwe połączenie usunięte, jak przy wysyłce).
+ */
+export async function gmailReadTokenForUser(
+  userId: string
+): Promise<{ ok: true; token: string; email: string } | { ok: false; reason: "none" | "reconnect" | "unconfigured" }> {
+  const cfg = getGmailOAuthConfig();
+  if (!cfg) return { ok: false, reason: "unconfigured" };
+  const stored = await loadStoredConnection(userId);
+  if (!stored) return { ok: false, reason: "none" };
+  try {
+    return { ok: true, token: await gmailAccessToken(cfg, decryptToken(cfg.tokenKey, stored.tokenEnc)), email: stored.email };
+  } catch (e) {
+    if (!(e instanceof GmailReconnectRequiredError)) throw e;
+    await query(`DELETE FROM public.google_mail_connections WHERE user_id = $1 AND refresh_token_enc = $2`, [userId, stored.tokenEnc]);
+    return { ok: false, reason: "reconnect" };
+  }
+}
+
+/**
  * Wysyła z Gmaila użytkownika i zapisuje w logu wysyłek (/admin/wysylki).
  * Gdy Google cofnął zgodę — kasuje martwe połączenie, żeby UI pokazało „Połącz ponownie”.
  */

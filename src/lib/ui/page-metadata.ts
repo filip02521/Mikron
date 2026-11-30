@@ -38,6 +38,7 @@ export const PAGE_TITLES = {
   adminTeethProducts: "Produkty zębne",
   adminVacations: "Urlopy",
   adminReports: "Zgłoszenia",
+  adminZkMailShadow: "ZK z maila: nauka",
   adminMail: "Wysyłki Ivoclar",
   adminWysylki: "Wysyłki OnTime",
   procurementBoard: "Tablica",
