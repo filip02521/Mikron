@@ -24,6 +24,7 @@ import {
   fetchPinnedActiveAnnouncements,
 } from "@/lib/data/department-board";
 import { countOpenSalesBugReports } from "@/lib/data/sales-bug-reports";
+import { countPendingSurveysForSales } from "@/lib/data/sales-surveys";
 import type { ProcurementWorkspace } from "@/lib/auth/procurement-workspace";
 import type { UserRole, Workspace } from "@/types/database";
 import {
@@ -225,7 +226,10 @@ export async function fetchAppShellMetrics(
             salesTablica: 0,
           };
         } else {
-          const metrics = await fetchSalesShellMetrics(salesPerson.id, session.id);
+          const [metrics, pendingSurveys] = await Promise.all([
+            fetchSalesShellMetrics(salesPerson.id, session.id),
+            countPendingSurveysForSales(salesPerson.id).catch(() => 0),
+          ]);
           salesActivityVersion = metrics.activityVersion;
           salesBoardAttention = metrics.boardAttention;
           salesInboxSnapshot = metrics.inboxSnapshot;
@@ -235,6 +239,7 @@ export async function fetchAppShellMetrics(
             salesZkDue: metrics.zkNavBadge,
             salesNotesDue: metrics.notesNavBadge,
             salesTablica: metrics.boardNavBadge,
+            salesSurveys: pendingSurveys,
           };
         }
       }

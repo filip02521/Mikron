@@ -213,6 +213,8 @@ export type NavBadges = {
   salesZkDue?: number;
   salesNotesDue?: number;
   salesTablica?: number;
+  /** Ankiety do wypełnienia — osobno, bo `salesTablica` nadpisuje na żywo licznik odpowiedzi tablicy. */
+  salesSurveys?: number;
   operationsNotatki?: number;
   departmentBoardQuestions?: number;
   serviceOverdueLoaners?: number;
@@ -1034,12 +1036,12 @@ export function navForRole(
       href: "/tablica",
       label: "Tablica",
       mobileLabel: "Tablica",
-      description: "Pytania i odpowiedzi z działem zakupów",
+      description: "Pytania do zakupów i ankiety",
       icon: "board",
       tone: "indigo",
       tier: "primary",
       mobileSlot: "primary",
-      badge: badges.salesTablica,
+      badge: (badges.salesTablica ?? 0) + (badges.salesSurveys ?? 0),
     },
   ];
 

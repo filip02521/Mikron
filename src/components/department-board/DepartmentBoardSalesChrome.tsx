@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { DEPARTMENT_BOARD_QUESTIONS_FILTERS } from "@/lib/department-board/copy";
 import type { DepartmentBoardQuestionFilterCounts } from "@/lib/department-board/question-filters";
@@ -59,12 +60,18 @@ export function DepartmentBoardTabBar({
   activeAnnouncements = 0,
   totalQuestions = 0,
   openQuestions = 0,
+  surveysTab,
+  hideCounts = false,
 }: {
   activeTab: DepartmentBoardTab;
   onTabChange: (tab: DepartmentBoardTab) => void;
   activeAnnouncements?: number;
   totalQuestions?: number;
   openQuestions?: number;
+  /** Ankiety mają własne strony (`/zakupy/tablica/ankiety`) — zakładka jest linkiem; `active` na tych stronach. */
+  surveysTab?: { href: string; count: number; active: boolean };
+  /** Na stronach ankiet liczby ogłoszeń i pytań nie są wczytane — bez liczników zamiast fałszywego „0”. */
+  hideCounts?: boolean;
 }) {
   const tabs: {
     id: DepartmentBoardTab;
@@ -99,7 +106,7 @@ export function DepartmentBoardTabBar({
       aria-label="Rodzaj wpisów na tablicy"
     >
       {tabs.map((tab) => {
-        const active = activeTab === tab.id;
+        const active = !surveysTab?.active && activeTab === tab.id;
         return (
           <button
             key={tab.id}
@@ -116,13 +123,30 @@ export function DepartmentBoardTabBar({
             title={tab.hint}
           >
             <span>{tab.label}</span>
-            <DepartmentBoardCountBadge count={tab.count} emphasis={tab.countEmphasis} />
+            {hideCounts ? null : <DepartmentBoardCountBadge count={tab.count} emphasis={tab.countEmphasis} />}
             {tab.hint && !active ? (
               <span className="sr-only"> - {tab.hint}</span>
             ) : null}
           </button>
         );
       })}
+      {surveysTab ? (
+        <Link
+          href={surveysTab.href}
+          role="tab"
+          aria-selected={surveysTab.active}
+          aria-current={surveysTab.active ? "page" : undefined}
+          className={cn(
+            TAB_CLASS,
+            surveysTab.active
+              ? "border-indigo-600 text-slate-900"
+              : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900"
+          )}
+        >
+          <span>Ankiety</span>
+          {surveysTab.count > 0 ? <DepartmentBoardCountBadge count={surveysTab.count} /> : null}
+        </Link>
+      ) : null}
     </div>
   );
 }

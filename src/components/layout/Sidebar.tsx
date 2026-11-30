@@ -488,6 +488,7 @@ export function Sidebar({
     salesZkDue?: number;
     salesNotesDue?: number;
     salesTablica?: number;
+    salesSurveys?: number;
     adminBugReports?: number;
     operationsNotatki?: number;
     departmentBoardQuestions?: number;

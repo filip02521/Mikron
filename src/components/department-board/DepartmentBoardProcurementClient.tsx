@@ -81,6 +81,7 @@ export function DepartmentBoardProcurementClient({
   focusQuestionId = null,
   focusAnnouncementId = null,
   canDeleteClosed = false,
+  surveysCount = null,
 }: {
   initial: DepartmentBoardData;
   loadError?: string | null;
@@ -88,6 +89,7 @@ export function DepartmentBoardProcurementClient({
   focusQuestionId?: string | null;
   focusAnnouncementId?: string | null;
   canDeleteClosed?: boolean;
+  surveysCount?: number | null;
 }) {
   const router = useRouter();
   const { readOnly, blockIfReadOnly } = usePreviewMutationBlocker();
@@ -245,6 +247,7 @@ export function DepartmentBoardProcurementClient({
           activeAnnouncements={initial.announcements.length}
           totalQuestions={initial.questions.length}
           openQuestions={openQuestionsCount}
+          surveysTab={surveysCount === null ? undefined : { href: "/zakupy/tablica/ankiety", count: surveysCount, active: false }}
         />
       </div>
 
