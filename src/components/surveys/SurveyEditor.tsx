@@ -48,11 +48,21 @@ const AUTOSAVE_DELAY_MS = 1500;
 export function SurveyEditor({
   surveyId,
   initial,
-  respondentCount,
+  respondentCounts,
+  audienceChoice,
+  authorName,
+  basePath,
 }: {
   surveyId: string | null;
   initial: SurveyDraftInput;
-  respondentCount: number;
+  /** Ilu handlowców dostanie ankietę: cały dział albo zespół autora (null = ankieta nie ma zespołu). */
+  respondentCounts: { all: number; team: number | null };
+  /** Kierownik w swojej ankiecie wybiera odbiorców; zakupy nie zmieniają odbiorców ankiety kierownika. */
+  audienceChoice: boolean;
+  /** Kierownik-autor (null = ankieta zakupów) — do zdania o tym, kto zobaczy nazwiska. */
+  authorName: string | null;
+  /** Lista ankiet, z której przyszedł edytor: `/zakupy/tablica/ankiety` albo `/tablica/ankiety`. */
+  basePath: string;
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<SurveyDraftInput>(initial);
@@ -183,7 +193,7 @@ export function SurveyEditor({
       setIssues([]);
       setDirty(false);
       if (kind === "publish") {
-        router.push(`/zakupy/tablica/ankiety/${result.id}?opublikowano=1`);
+        router.push(`${basePath}/${result.id}?opublikowano=1`);
       } else {
         rememberSavedId(result.id);
         setAutosave({ state: "saved", at: new Date().toISOString() });
@@ -206,7 +216,7 @@ export function SurveyEditor({
       return;
     }
     setDirty(false);
-    router.push("/zakupy/tablica/ankiety");
+    router.push(basePath);
   }
 
   const surveyIssues = issues.filter((i) => !i.questionId);
@@ -214,6 +224,9 @@ export function SurveyEditor({
   const deadlineIssue = surveyIssues.find((i) => i.field === "deadline");
   const questionsIssue = surveyIssues.find((i) => i.field === "questions");
   const deadlineLabel = draft.deadlineKey ? formatAutomatDay(draft.deadlineKey, todayKey) : null;
+  const forTeam = draft.audience === "team" && respondentCounts.team !== null;
+  const respondentCount = forTeam ? (respondentCounts.team ?? 0) : respondentCounts.all;
+  const handlowcowText = (n: number) => `${n} ${polishPluralWord(n, "handlowca", "handlowców", "handlowców")}`;
 
   const editor = (
     <div className="space-y-4">
@@ -239,6 +252,35 @@ export function SurveyEditor({
               placeholder="np. Planujemy zamówienia na styczeń. Dwie minuty, pięć pytań."
             />
           </Field>
+
+          {audienceChoice ? (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-600">Do kogo</p>
+              {respondentCounts.team !== null ? (
+                <>
+                  <SegmentedControl
+                    ariaLabel="Do kogo trafi ankieta"
+                    value={forTeam ? "team" : "all"}
+                    onChange={(v) => update({ audience: v })}
+                    touchFriendly
+                    options={[
+                      { value: "team", label: `Mój zespół (${respondentCounts.team})` },
+                      { value: "all", label: `Cały dział (${respondentCounts.all})` },
+                    ]}
+                  />
+                  <p className="text-[0.8125rem] leading-snug text-slate-600">
+                    {forTeam
+                      ? "Tylko handlowcy z grup, którymi kierujesz. Inni nie zobaczą ankiety ani wyników."
+                      : "Wszyscy handlowcy, jak w ankietach działu zakupów."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-[0.8125rem] leading-snug text-slate-600">
+                  Cały dział handlowy ({handlowcowText(respondentCounts.all)}). Nie kierujesz żadną grupą, więc nie wyślesz ankiety tylko do zespołu.
+                </p>
+              )}
+            </div>
+          ) : null}
 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-slate-600">Ostatni dzień na odpowiedzi</p>
@@ -267,8 +309,8 @@ export function SurveyEditor({
             <p className={cn("text-[0.8125rem] leading-snug", deadlineIssue ? "text-red-700" : "text-slate-600")}>
               {deadlineIssue?.message ??
                 (deadlineLabel
-                  ? `Odpowiedzi do końca dnia: ${deadlineLabel}. Potem ankieta zamyka się sama i wszyscy widzą wyniki.`
-                  : "Bez terminu: ankietę zakończysz ręcznie, wtedy wszyscy zobaczą wyniki.")}
+                  ? `Odpowiedzi do końca dnia: ${deadlineLabel}. Potem ankieta zamyka się sama i ${forTeam ? "handlowcy z zespołu widzą" : "wszyscy widzą"} wyniki.`
+                  : `Bez terminu: ankietę zakończysz ręcznie, wtedy ${forTeam ? "handlowcy z zespołu zobaczą" : "wszyscy zobaczą"} wyniki.`)}
             </p>
           </div>
 
@@ -284,7 +326,7 @@ export function SurveyEditor({
                 { value: "anon", label: "Anonimowa" },
               ]}
             />
-            <p className="text-[0.8125rem] leading-snug text-slate-600">{surveyPrivacyText(draft.anonymous, "procurement")}</p>
+            <p className="text-[0.8125rem] leading-snug text-slate-600">{surveyPrivacyText(draft.anonymous, "owner", authorName)}</p>
           </div>
         </div>
       </Card>
@@ -374,6 +416,7 @@ export function SurveyEditor({
           key={previewKey}
           intro={draft.intro}
           anonymous={draft.anonymous}
+          authorName={authorName}
           questions={previewQuestions}
           mode="preview"
           submitLabel="Wyślij odpowiedzi"
@@ -382,7 +425,7 @@ export function SurveyEditor({
     </div>
   );
 
-  const publishLabel = `Opublikuj dla ${respondentCount} ${polishPluralWord(respondentCount, "handlowca", "handlowców", "handlowców")}`;
+  const publishLabel = `Opublikuj dla ${handlowcowText(respondentCount)}`;
 
   return (
     <div className="space-y-4">
@@ -461,9 +504,9 @@ export function SurveyEditor({
         title="Opublikować ankietę?"
         summary={`${draft.title || "Ankieta bez tytułu"} · ${surveyQuestionsText(draft.questions.length)}`}
         summaryTone="neutral"
-        message={`Ankieta trafi do ${respondentCount} ${polishPluralWord(respondentCount, "handlowca", "handlowców", "handlowców")} na Tablicę i do „Moje”. ${
+        message={`Ankieta trafi do ${handlowcowText(respondentCount)}${forTeam ? " z Twojego zespołu" : ""} na Tablicę i do „Moje”. ${
           deadlineLabel ? `Odpowiedzi do końca dnia: ${deadlineLabel}.` : "Bez terminu: zakończysz ją ręcznie."
-        } Po publikacji pytań nie można zmienić. Po zakończeniu wyniki zobaczą wszyscy handlowcy i zakupy.`}
+        } Po publikacji pytań nie można zmienić. Po zakończeniu wyniki zobaczą ${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"} i dział zakupów.`}
         confirmLabel="Opublikuj"
         pending={pending === "publish"}
         onCancel={() => setConfirm(null)}

@@ -9,7 +9,7 @@ import { ProcurementBoardSurveyTabs } from "@/components/surveys/ProcurementBoar
 import { ProcurementSurveyList } from "@/components/surveys/SurveyLists";
 import { getSessionUser } from "@/lib/auth";
 import { canAccessOperations } from "@/lib/auth-roles";
-import { fetchSurveysForProcurement } from "@/lib/data/sales-surveys";
+import { fetchSurveysForProcurement, type SurveyListItem } from "@/lib/data/sales-surveys";
 import { DEPARTMENT_BOARD_PROCUREMENT_PAGE_TITLE } from "@/lib/department-board/copy";
 import { pageMetadataFor } from "@/lib/ui/page-metadata";
 import { panelPageShellClass } from "@/lib/ui/ontime-theme";
@@ -22,21 +22,21 @@ export default async function ProcurementSurveysPage() {
   const user = await getSessionUser();
   if (!user?.role || !canAccessOperations(user.role, user.assignedWorkspaces)) redirect("/login");
 
-  let data: Awaited<ReturnType<typeof fetchSurveysForProcurement>> = { items: [], respondentCount: 0 };
+  let items: SurveyListItem[] = [];
   let loadError: string | null = null;
   try {
-    data = await fetchSurveysForProcurement();
+    items = await fetchSurveysForProcurement();
   } catch (e) {
     loadError = userFacingErrorText(e, "Nie udało się wczytać ankiet.");
   }
-  const openCount = data.items.filter((s) => s.status === "open").length;
+  const openCount = items.filter((s) => s.status === "open").length;
 
   return (
     <div className={panelPageShellClass}>
       <div>
         <PageHeader
           title={DEPARTMENT_BOARD_PROCUREMENT_PAGE_TITLE}
-          hint="Ankiety dla handlowców: pytasz o to, co słyszą od klientów, handlowcy odpowiadają w OnTime, a po zakończeniu wyniki widzą wszyscy."
+          hint="Ankiety dla handlowców: pytasz o to, co słyszą od klientów, handlowcy odpowiadają w OnTime, a po zakończeniu wyniki widzą wszyscy. Tu są też ankiety kierowników — możesz je poprawić, zakończyć albo usunąć."
           hintAriaLabel="O ankietach"
           actions={
             <Link href="/zakupy/tablica/ankiety/nowa" className={buttonClass("primary", "md", "min-h-11 sm:min-h-10")}>
@@ -48,7 +48,7 @@ export default async function ProcurementSurveysPage() {
         <ProcurementBoardSurveyTabs openSurveys={openCount} />
       </div>
       {loadError ? <Alert tone="error">{loadError}</Alert> : null}
-      <ProcurementSurveyList items={data.items} respondentCount={data.respondentCount} />
+      <ProcurementSurveyList items={items} />
     </div>
   );
 }

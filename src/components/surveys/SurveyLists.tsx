@@ -4,8 +4,11 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconChevronRight, IconClipboardPen } from "@/components/icons/StrokeIcons";
 import {
+  SURVEYS_PROCUREMENT_PATH,
+  SURVEYS_SALES_PATH,
   surveyDayText,
   surveyDeadlineText,
+  surveyFromText,
   surveyQuestionsText,
   surveyResponsesText,
 } from "@/components/surveys/survey-ui";
@@ -76,8 +79,14 @@ function metaParts(...parts: (string | null | false | undefined)[]): string {
   return parts.filter(Boolean).join(" · ");
 }
 
-/** Zakupy: trwające (z udziałem), szkice, zakończone. */
-export function ProcurementSurveyList({ items, respondentCount }: { items: SurveyListItem[]; respondentCount: number }) {
+/** Kto pyta i do kogo — przy ankietach kierowników na liście zakupów. */
+function managerMeta(s: SurveyListItem): string | null {
+  if (!s.authorName) return null;
+  return metaParts(surveyFromText(s.authorName), s.audience === "team" ? "do zespołu" : "do całego działu");
+}
+
+/** Zakupy: trwające (z udziałem), szkice, zakończone — także ankiety kierowników. */
+export function ProcurementSurveyList({ items }: { items: SurveyListItem[] }) {
   const open = items.filter((s) => s.status === "open");
   const drafts = items.filter((s) => s.status === "draft");
   const closed = items.filter((s) => s.status === "closed");
@@ -98,10 +107,10 @@ export function ProcurementSurveyList({ items, respondentCount }: { items: Surve
         {open.map((s) => (
           <Row
             key={s.id}
-            href={`/zakupy/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_PROCUREMENT_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(surveyDeadlineText(s.closesAt) ?? "bez terminu", surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
-            status={<Progress answered={s.responseCount} total={Math.max(respondentCount, s.responseCount)} />}
+            meta={metaParts(managerMeta(s), surveyDeadlineText(s.closesAt) ?? "bez terminu", surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
+            status={<Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />}
           />
         ))}
       </Group>
@@ -109,9 +118,9 @@ export function ProcurementSurveyList({ items, respondentCount }: { items: Surve
         {drafts.map((s) => (
           <Row
             key={s.id}
-            href={`/zakupy/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_PROCUREMENT_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(surveyQuestionsText(s.questionCount), `zmieniony ${surveyDayText(s.updatedAt)}`)}
+            meta={metaParts(managerMeta(s), surveyQuestionsText(s.questionCount), `zmieniony ${surveyDayText(s.updatedAt)}`)}
             status={<span className="text-sm font-medium text-indigo-700">Dokończ</span>}
           />
         ))}
@@ -120,10 +129,10 @@ export function ProcurementSurveyList({ items, respondentCount }: { items: Surve
         {closed.map((s) => (
           <Row
             key={s.id}
-            href={`/zakupy/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_PROCUREMENT_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(`zakończona ${surveyDayText(s.closedAt)}`, surveyQuestionsText(s.questionCount))}
-            status={<Progress answered={s.responseCount} total={Math.max(respondentCount, s.responseCount)} />}
+            meta={metaParts(managerMeta(s), `zakończona ${surveyDayText(s.closedAt)}`, surveyQuestionsText(s.questionCount))}
+            status={<Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />}
           />
         ))}
       </Group>
@@ -131,18 +140,55 @@ export function ProcurementSurveyList({ items, respondentCount }: { items: Surve
   );
 }
 
+/**
+ * Kierownik: jego własne ankiety w jednej grupie (szkice do dokończenia, trwające z udziałem, zakończone).
+ * Pusta lista = nic, bo „Nowa ankieta” stoi w nagłówku.
+ */
+export function ManagerSurveyList({ items }: { items: SurveyListItem[] }) {
+  const order = { draft: 0, open: 1, closed: 2 } as const;
+  const sorted = [...items].sort((a, b) => order[a.status] - order[b.status]);
+  return (
+    <Group title="Twoje ankiety" count={sorted.length}>
+      {sorted.map((s) => (
+        <Row
+          key={s.id}
+          href={`${SURVEYS_SALES_PATH}/${s.id}`}
+          title={s.title}
+          meta={
+            s.status === "draft"
+              ? metaParts("szkic", surveyQuestionsText(s.questionCount), `zmieniony ${surveyDayText(s.updatedAt)}`)
+              : metaParts(
+                  s.status === "open" ? (surveyDeadlineText(s.closesAt) ?? "bez terminu") : `zakończona ${surveyDayText(s.closedAt)}`,
+                  s.audience === "team" ? "do zespołu" : "do całego działu",
+                  s.anonymous && "anonimowa"
+                )
+          }
+          status={
+            s.status === "draft" ? (
+              <span className="text-sm font-medium text-indigo-700">Dokończ</span>
+            ) : (
+              <Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />
+            )
+          }
+        />
+      ))}
+    </Group>
+  );
+}
+
 /** Handlowiec: do wypełnienia, wysłane (do zmiany przed terminem), zakończone z wynikami. */
-export function SalesSurveyList({ items }: { items: SalesSurveyListItem[] }) {
+export function SalesSurveyList({ items, hideEmpty = false }: { items: SalesSurveyListItem[]; hideEmpty?: boolean }) {
   const pending = items.filter((s) => s.status === "open" && !s.answeredAt);
   const sent = items.filter((s) => s.status === "open" && s.answeredAt);
   const closed = items.filter((s) => s.status === "closed");
   if (items.length === 0) {
+    if (hideEmpty) return null;
     return (
       <Card>
         <EmptyState
           icon={<IconClipboardPen size={28} strokeWidth={1.75} />}
           title="Nie ma ankiet"
-          description="Gdy dział zakupów o coś zapyta, ankieta pojawi się tutaj i w „Moje”."
+          description="Gdy dział zakupów albo kierownik o coś zapyta, ankieta pojawi się tutaj i w „Moje”."
         />
       </Card>
     );
@@ -153,9 +199,9 @@ export function SalesSurveyList({ items }: { items: SalesSurveyListItem[] }) {
         {pending.map((s) => (
           <Row
             key={s.id}
-            href={`/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_SALES_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(surveyDeadlineText(s.closesAt) ?? "bez terminu", surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
+            meta={metaParts(surveyFromText(s.authorName), surveyDeadlineText(s.closesAt) ?? "bez terminu", surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
             status={
               <span className="inline-flex min-h-10 items-center rounded-md border border-indigo-200/90 bg-[var(--primary-muted)]/60 px-3.5 text-sm font-medium text-indigo-800">
                 Wypełnij
@@ -168,7 +214,7 @@ export function SalesSurveyList({ items }: { items: SalesSurveyListItem[] }) {
         {sent.map((s) => (
           <Row
             key={s.id}
-            href={`/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_SALES_PATH}/${s.id}`}
             title={s.title}
             meta={metaParts(
               s.closesAt ? `możesz zmienić ${surveyDeadlineText(s.closesAt)}` : "możesz zmienić do zakończenia",
@@ -182,7 +228,7 @@ export function SalesSurveyList({ items }: { items: SalesSurveyListItem[] }) {
         {closed.map((s) => (
           <Row
             key={s.id}
-            href={`/tablica/ankiety/${s.id}`}
+            href={`${SURVEYS_SALES_PATH}/${s.id}`}
             title={s.title}
             meta={metaParts(`zakończona ${surveyDayText(s.closedAt)}`, surveyResponsesText(s.responseCount), !s.answeredAt && "bez Twojej odpowiedzi")}
             status={<span className="text-sm font-medium text-indigo-700">Wyniki</span>}

@@ -166,9 +166,15 @@ export default async function SalesBoardPage({
     loadError = userFacingErrorText(e, "Nie udało się załadować tablicy.");
   }
 
-  // Zakładka „Ankiety” tylko na własnej tablicy handlowca (w podglądzie zespołu nie ma czego wypełniać).
-  const surveysCount =
-    !readOnlyPreview && salesPersonId ? await countPendingSurveysForSales(salesPersonId).catch(() => null) : null;
+  // Zakładka „Ankiety” tylko na własnej tablicy (w podglądzie zespołu nie ma czego wypełniać);
+  // kierownik bez karty handlowca też ją ma — tam tworzy własne ankiety.
+  const surveysCount = readOnlyPreview
+    ? null
+    : salesPersonId
+      ? await countPendingSurveysForSales({ salesPersonId, profileId: user.id }).catch(() => null)
+      : isSalesManager(user.role)
+        ? 0
+        : null;
 
   const pageTitle =
     isTeamPreview && salesPersonName
