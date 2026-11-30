@@ -611,7 +611,7 @@ Teraz:
 - **Górny panel = zamówienia automatu na dziś** (do 10.11.2026; potem wiersze listy „Dostawcy na dziś”, patrz niżej) (`zdAutomatTodayOrders`): zdanie „N zamówień
   czeka na Ciebie · X z Y gotowe”, pod nim wiersz na zamówienie z etapem (sprawdzenie → ZD w Subiekcie → wysłane) i jedną
   akcją: „Sprawdź i wyślij” albo „Wyślij mail” (ZD jest, zamówienie nie poszło — panel otwiera się od razu na wysyłce).
-- **Karta kolejki u góry panelu** (`DailyPanelStatusBand`): „automat X/Y” w postępie dnia (`withAutomatDayProgress`). Od 10.11.2026 kroki kolejki to grupy listy „Dostawcy na dziś” („Do wysłania (N)” przewija do grupy, kotwica `kolejka-dostawcy-send`).
+- **Karta stanu u góry panelu** (`DailyPanelStatusBand`): zdanie „N spraw do zrobienia dziś” i „automat X/Y” w postępie dnia (`withAutomatDayProgress`). Od 30.11.2026 bez kroków kolejki: strona idzie w kolejności pracy (Dostawcy na dziś → Brak na stanie → Prośby handlowców → osobna karta „Zamów wcześniej”), grupy mają kotwice `kolejka-dostawcy-<grupa>`.
 - **Od 10.11.2026 zamówienia automatu są wierszami listy „Dostawcy na dziś”** (`DailySupplierList`, model `buildDailySupplierRows`; plan: `docs/plans/panel-dzienny-lista-dostawcow.md`): grupa „Do wysłania”, akcja wiersza zamiast osobnej sekcji. Sekcja automatu pokazuje już tylko linię problemu (brak nocnego przebiegu, automat stoi) z linkiem do pulpitu; opis „Górny panel” powyżej jest historyczny.
 - **Etap „wysłane”** (§4.2, migracja `200_zd_auto_proposal_sent.sql`): mail z Gmaila OnTime widać w
   `supplier_order_emails`; „Wysłałem ręcznie” zapisuje `sent_at`/`sent_via = manual` na propozycji.

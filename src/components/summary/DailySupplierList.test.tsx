@@ -13,7 +13,12 @@ vi.mock("@/components/zakupy/ZdAutoProposalSheet", () => ({
   ZdAutoProposalSheet: ({ supplierName }: { supplierName: string }) => <div role="dialog">Panel zamówienia: {supplierName}</div>,
 }));
 
-import { DailySupplierList, type DailySupplierBulk } from "./DailySupplierList";
+import {
+  DAILY_LATER_SUPPLIER_GROUPS,
+  DAILY_TODAY_SUPPLIER_GROUPS,
+  DailySupplierList,
+  type DailySupplierBulk,
+} from "./DailySupplierList";
 import { SupplierStockSignalsProvider } from "./SupplierStockSignal";
 import type { SummaryStandardItem } from "@/lib/orders/summary";
 import type { DailySupplierGroup, DailySupplierRow } from "@/lib/orders/daily-supplier-rows";
@@ -135,6 +140,39 @@ describe("DailySupplierList", () => {
     expect(within(screen.getByRole("region", { name: "Do wysłania" })).getByText("1")).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Do zamówienia" })).getByText("2")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Do przesunięcia" })).toBeNull();
+  });
+
+  it("dwie karty: kolejka dnia bez Zamów wcześniej, a Zamów wcześniej osobno, bez nagłówka grupy i odznaki źródła", () => {
+    const rows = [
+      row("a", "Alfa Dental", "order"),
+      row("e", "Epsilon Lab", "early", { sources: ["poza-planem"], offPlanCount: 4 }),
+    ];
+    const common = {
+      rows,
+      supplierMeta: meta(["a", "e"]),
+      todayKey: "2026-11-10",
+      onOpenSupplier: vi.fn(),
+      onVacation: vi.fn(),
+      onEdit: vi.fn(),
+      run: vi.fn() as never,
+      isScopePending: () => false,
+    };
+    render(
+      <>
+        <DailySupplierList {...common} groups={DAILY_TODAY_SUPPLIER_GROUPS} />
+        <DailySupplierList {...common} groups={DAILY_LATER_SUPPLIER_GROUPS} title="Zamów wcześniej" showBrakiLink={false} />
+      </>
+    );
+    const today = screen.getByRole("region", { name: "Do zamówienia" }).closest("section[id='kolejka-dostawcy']") as HTMLElement;
+    expect(within(today).queryByText("Epsilon Lab")).toBeNull();
+    const later = screen.getByRole("region", { name: "Zamów wcześniej" });
+    expect(later.id).toBe("kolejka-dostawcy-early");
+    expect(within(later).getByText("zapas nie wystarczy do planowego zamówienia")).toBeTruthy();
+    expect(within(later).queryByRole("heading", { level: 5 })).toBeNull();
+    expect(within(later).queryByText("Poza planem")).toBeNull();
+    // Poza planem dnia to „Uwaga”, nie „Błąd”: czerwień zostaje dla pilnych.
+    expect(within(later).getByText("4 towary się skończą").className).toContain("text-amber-900");
+    expect(screen.getAllByRole("link", { name: "Wszystkie braki" })).toHaveLength(1);
   });
 
   it("wiersz: nazwa otwiera kartę, odznaka pierwszego źródła, termin, stan", () => {

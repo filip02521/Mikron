@@ -148,6 +148,8 @@ Kolejność w grupie: zaległe przed dzisiejszymi, potem liczba pilnych malejąc
 9. Pasmo stanu nie dostaje osobnego zdania z rozbiciem na grupy — liczby grup są w krokach kolejki i nagłówkach grup.
 10. Dostawcy poza planem mają własną grupę „Zamów wcześniej” zamiast wejść do „Do zamówienia” (po pomiarze 10.11: 54 z ok. 66 wierszy). W makiecie byli w „Do zamówienia”. Potwierdzone przez użytkownika 10.11.2026.
 
+11. **Zmiana 30.11.2026 (przebudowa czytelności):** zamiast kroków kolejki w paśmie stanu jest jedno zdanie „N spraw do zrobienia dziś” i postęp (pkt 9 nieaktualny), a „Zamów wcześniej” wyszło z karty listy do osobnej karty pod prośbami handlowców — na produkcji 49 z 59 wierszy, rozdzielało kolejkę dnia (to rozstrzyga też „Decyzje do potwierdzenia”, pkt 1). Wiersz mieści się w jednej linii.
+
 Punkty 5–9 doszły po recenzji planu z kodem (osobny agent, 10.11.2026), punkt 10 po pomiarze na produkcji.
 
 ### Decyzje do potwierdzenia przez użytkownika
