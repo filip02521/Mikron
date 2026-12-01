@@ -39,9 +39,12 @@ export function SurveyFillForm({
   submitLabel,
   onSubmit,
   draftStorageKey,
+  authorName = null,
 }: {
   intro: string;
   anonymous: boolean;
+  /** Kierownik-autor (null = dział zakupów) — kto zobaczy imię przy odpowiedziach. */
+  authorName?: string | null;
   questions: SurveyQuestion[];
   initialAnswers?: SurveyAnswers | null;
   mode: "live" | "preview";
@@ -246,7 +249,7 @@ export function SurveyFillForm({
 
           <p className="flex items-start gap-2 text-[0.8125rem] leading-relaxed text-slate-600">
             <IconLock size={16} className="mt-0.5 text-slate-500" />
-            <span>{surveyPrivacyText(anonymous)}</span>
+            <span>{surveyPrivacyText(anonymous, "sales", authorName)}</span>
           </p>
 
           {notice ? (

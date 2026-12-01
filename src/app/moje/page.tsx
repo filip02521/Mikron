@@ -241,8 +241,8 @@ export default async function MojePage({
         <Alert tone="error">{loadError}</Alert>
       ) : null}
 
-      {viewingOwnPanel && !isTeamPreview && !isDelegatePreview && salesPersonId ? (
-        <MojeSurveysStrip salesPersonId={salesPersonId} />
+      {viewingOwnPanel && !isTeamPreview && !isDelegatePreview && salesPersonId && sessionUserId ? (
+        <MojeSurveysStrip salesPersonId={salesPersonId} profileId={sessionUserId} />
       ) : null}
 
       {viewingOwnPanel && !isTeamPreview && !isDelegatePreview ? (

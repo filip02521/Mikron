@@ -39,10 +39,13 @@ export function SalesSurveyRespond({
   questions,
   ownAnswers,
   deadlineText,
+  authorName,
 }: {
   surveyId: string;
   intro: string;
   anonymous: boolean;
+  /** Kierownik-autor (null = dział zakupów). */
+  authorName: string | null;
   questions: SurveyQuestion[];
   ownAnswers: SurveyAnswers | null;
   /** „do pt 12.12” albo null (bez terminu). */
@@ -79,6 +82,7 @@ export function SalesSurveyRespond({
     <SurveyFillForm
       intro={intro}
       anonymous={anonymous}
+      authorName={authorName}
       questions={questions}
       initialAnswers={saved}
       draftStorageKey={saved ? undefined : `ontime-ankieta-odpowiedzi:${surveyId}`}

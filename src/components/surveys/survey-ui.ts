@@ -41,12 +41,34 @@ export function surveyNumber(value: number | null, digits = 1): string {
   return rounded.toLocaleString("pl-PL", { maximumFractionDigits: digits });
 }
 
-/** Zdanie o tym, kto zobaczy odpowiedzi — przed wysłaniem i przy publikacji. */
-export function surveyPrivacyText(anonymous: boolean, reader: "sales" | "procurement" = "sales"): string {
-  if (reader === "procurement") {
+/** Listy ankiet: zakupy prowadzą je w swoim panelu, kierownik i handlowcy na Tablicy handlowca. */
+export const SURVEYS_PROCUREMENT_PATH = "/zakupy/tablica/ankiety";
+export const SURVEYS_SALES_PATH = "/tablica/ankiety";
+
+/** „pyta dział zakupów” / „pyta Ewa N.” — kto pyta, w linii pod tytułem (imion nie odmieniamy). */
+export function surveyFromText(authorName: string | null): string {
+  return `pyta ${authorName ?? "dział zakupów"}`;
+}
+
+/**
+ * Zdanie o tym, kto zobaczy odpowiedzi — przed wysłaniem i przy publikacji.
+ * Nazwiska widzą prowadzący ankietę: dział zakupów i (w ankiecie kierownika) jej autor.
+ */
+export function surveyPrivacyText(anonymous: boolean, reader: "sales" | "owner" = "sales", authorName: string | null = null): string {
+  if (reader === "owner") {
+    if (authorName) {
+      return anonymous
+        ? "Nikt, także autor ankiety i dział zakupów, nie zobaczy, kto co odpowiedział."
+        : "Autor ankiety i dział zakupów zobaczą, kto co odpowiedział. Handlowcy zobaczą tylko wyniki zbiorcze, bez nazwisk.";
+    }
     return anonymous
       ? "Nikt, także dział zakupów, nie zobaczy, kto co odpowiedział."
       : "Dział zakupów zobaczy, kto co odpowiedział. Handlowcy zobaczą tylko wyniki zbiorcze, bez nazwisk.";
+  }
+  if (authorName) {
+    return anonymous
+      ? `Ankieta anonimowa: nikt, także ${authorName} i dział zakupów, nie zobaczy, kto co odpowiedział.`
+      : `${authorName} i dział zakupów zobaczą Twoje imię przy odpowiedziach. Inni handlowcy zobaczą tylko wyniki zbiorcze, bez nazwisk.`;
   }
   return anonymous
     ? "Ankieta anonimowa: nikt, także dział zakupów, nie zobaczy, kto co odpowiedział."

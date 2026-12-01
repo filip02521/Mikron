@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SurveyFillForm } from "./SurveyFillForm";
 import { SurveyResults } from "./SurveyResults";
+import { surveyFromText, surveyPrivacyText } from "./survey-ui";
 import { newSurveyQuestion } from "@/lib/surveys/model";
 import { summarizeSurveyResults, summarizeSurveyResultsWithoutNames, type SurveyResponseForResults } from "@/lib/surveys/results";
 import type { SurveyQuestion } from "@/lib/surveys/types";
@@ -107,5 +108,20 @@ describe("SurveyResults", () => {
     expect(screen.queryByText("Anna", { selector: "p" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Pokaż, kto co odpowiedział" }));
     expect(screen.getAllByText("Anna", { selector: "p" }).length).toBeGreaterThan(0);
+  });
+});
+
+describe("ankieta kierownika", () => {
+  it("handlowiec wie, że imię zobaczy autor i dział zakupów", () => {
+    const single = { ...newSurveyQuestion("single"), title: "Co kupują?", options: [{ id: "a", label: "Rękawice" }] };
+    render(<SurveyFillForm intro="" anonymous={false} authorName="Ewa N." questions={[single]} mode="preview" submitLabel="Wyślij odpowiedzi" />);
+    expect(screen.getByText(/Ewa N\. i dział zakupów zobaczą Twoje imię/)).toBeTruthy();
+  });
+
+  it("anonimowa ankieta kierownika ukrywa nazwiska także przed autorem", () => {
+    expect(surveyPrivacyText(true, "owner", "Ewa N.")).toMatch(/także autor ankiety i dział zakupów/);
+    expect(surveyPrivacyText(true, "owner", null)).toMatch(/także dział zakupów/);
+    expect(surveyFromText(null)).toBe("pyta dział zakupów");
+    expect(surveyFromText("Ewa N.")).toBe("pyta Ewa N.");
   });
 });
