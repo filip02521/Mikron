@@ -24,7 +24,7 @@ import { todayDateKeyInWarsaw } from "@/lib/time/warsaw";
 type Busy = null | "deadline" | "close" | "copy" | "delete" | "unpublish";
 
 /**
- * Zarządzanie opublikowaną ankietą (zakupy). Trwająca: termin i „Zakończ teraz”.
+ * Zarządzanie opublikowaną ankietą (zakupy albo kierownik-autor). Trwająca: termin i „Zakończ teraz”.
  * Każda: kopia jako nowy szkic (ankieta cykliczna) i usunięcie z odpowiedziami.
  */
 export function SurveyManagePanel({
@@ -35,7 +35,13 @@ export function SurveyManagePanel({
   canClose,
   deadlineKey,
   responseCount,
+  basePath,
+  forTeam,
 }: {
+  /** Ankieta zespołu kierownika — wyniki widzą tylko jego handlowcy. */
+  forTeam: boolean;
+  /** Lista ankiet prowadzącego: `/zakupy/tablica/ankiety` albo `/tablica/ankiety` (kierownik). */
+  basePath: string;
   surveyId: string;
   statusSentence: string;
   canChangeDeadline: boolean;
@@ -75,17 +81,17 @@ export function SurveyManagePanel({
         setNotice({ tone: "error", text: result.error });
         return;
       }
-      if (kind === "copy") router.push(`/zakupy/tablica/ankiety/${result.id}`);
+      if (kind === "copy") router.push(`${basePath}/${result.id}`);
       // Szkic otwiera się w edytorze pod tym samym adresem.
       else if (kind === "unpublish") router.refresh();
-      else if (kind === "delete") router.push("/zakupy/tablica/ankiety");
+      else if (kind === "delete") router.push(basePath);
       else {
         setEditDeadline(false);
         setNotice({
           tone: "success",
           text:
             kind === "close"
-              ? "Ankieta zakończona. Wyniki widzą teraz wszyscy handlowcy."
+              ? `Ankieta zakończona. Wyniki widzą teraz ${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"}.`
               : endedByDeadline
                 ? "Ankieta wznowiona z nowym terminem."
                 : "Termin zmieniony.",
@@ -166,7 +172,7 @@ export function SurveyManagePanel({
       <ConfirmDialog
         open={confirm === "close"}
         title="Zakończyć ankietę teraz?"
-        message="Handlowcy nie będą mogli już odpowiadać ani zmieniać odpowiedzi. Wszyscy handlowcy zobaczą wyniki."
+        message={`Handlowcy nie będą mogli już odpowiadać ani zmieniać odpowiedzi. ${forTeam ? "Handlowcy z zespołu" : "Wszyscy handlowcy"} zobaczą wyniki.`}
         confirmLabel="Zakończ ankietę"
         pending={busy === "close"}
         onCancel={() => setConfirm(null)}

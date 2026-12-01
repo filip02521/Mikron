@@ -56,6 +56,8 @@ export type SurveyDraftInput = {
   /** YYYY-MM-DD (ostatni dzień na odpowiedzi, Warszawa) albo pusty = bez terminu. */
   deadlineKey: string;
   questions: SurveyQuestion[];
+  /** Tylko ankieta kierownika: „Mój zespół” albo „Cały dział handlowy” (grupy liczy serwer). */
+  audience?: "all" | "team";
 };
 
 export const SURVEY_LIMITS = {

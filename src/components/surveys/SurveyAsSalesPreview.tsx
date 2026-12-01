@@ -5,15 +5,17 @@ import { IconChevronDown, IconEye } from "@/components/icons/StrokeIcons";
 import { SurveyFillForm } from "@/components/surveys/SurveyFillForm";
 import type { SurveyQuestion } from "@/lib/surveys/types";
 
-/** Opublikowana ankieta oczami handlowca (zakupy): ten sam formularz co u handlowca, nic się nie zapisuje. */
+/** Opublikowana ankieta oczami handlowca (prowadzący): ten sam formularz co u handlowca, nic się nie zapisuje. */
 export function SurveyAsSalesPreview({
   intro,
   anonymous,
   questions,
+  authorName,
 }: {
   intro: string;
   anonymous: boolean;
   questions: SurveyQuestion[];
+  authorName: string | null;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -31,7 +33,7 @@ export function SurveyAsSalesPreview({
       {open ? (
         <div className="space-y-3 rounded-[var(--radius-panel)] bg-slate-100/70 p-3 sm:p-4">
           <p className="text-[0.8125rem] text-slate-600">Podgląd: możesz klikać odpowiedzi, nic się nie zapisze.</p>
-          <SurveyFillForm intro={intro} anonymous={anonymous} questions={questions} mode="preview" submitLabel="Wyślij odpowiedzi" />
+          <SurveyFillForm intro={intro} anonymous={anonymous} authorName={authorName} questions={questions} mode="preview" submitLabel="Wyślij odpowiedzi" />
         </div>
       ) : null}
     </section>

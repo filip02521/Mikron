@@ -20,6 +20,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  // ═══ 2026-11-30 — ANKIETY KIEROWNIKÓW ═══
+  {
+    id: "2026-11-30-manager-surveys",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "new",
+    audience: "sales",
+    title: "Kierownicy tworzą własne ankiety",
+    description:
+      "Kierownik handlowców ma na Tablicy w zakładce „Ankiety” przycisk „Nowa ankieta”. Przy tworzeniu wybiera odbiorców: „Mój zespół” (handlowcy z grup, którymi kieruje) albo „Cały dział”. Ankietę zespołu widzą, wypełniają i oglądają w wynikach tylko handlowcy z tego zespołu. Autor widzi odpowiedzi na bieżąco, a dział zakupów widzi wszystkie ankiety. Przy każdej ankiecie widać, kto pyta.",
+    link: { href: "/tablica/ankiety", label: "Otwórz ankiety" },
+  },
   // ═══ 2026-11-30 — ZK: TOWAR W BRAKACH U DOSTAWCY ═══
   {
     id: "2026-11-30-zk-backorder-not-in-transit",

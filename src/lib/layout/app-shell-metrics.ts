@@ -228,7 +228,7 @@ export async function fetchAppShellMetrics(
         } else {
           const [metrics, pendingSurveys] = await Promise.all([
             fetchSalesShellMetrics(salesPerson.id, session.id),
-            countPendingSurveysForSales(salesPerson.id).catch(() => 0),
+            countPendingSurveysForSales({ salesPersonId: salesPerson.id, profileId: session.id }).catch(() => 0),
           ]);
           salesActivityVersion = metrics.activityVersion;
           salesBoardAttention = metrics.boardAttention;

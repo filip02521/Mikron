@@ -234,12 +234,22 @@ function QuestionResultCard({ result, index, showWho }: { result: SurveyQuestion
   );
 }
 
-function PeopleCard({ questions, responses }: { questions: SurveyQuestion[]; responses: SurveyResponseForResults[] }) {
+function PeopleCard({
+  questions,
+  responses,
+  byManager,
+}: {
+  questions: SurveyQuestion[];
+  responses: SurveyResponseForResults[];
+  byManager: boolean;
+}) {
   return (
     <Card className="space-y-3">
       <div>
         <h2 className="text-base font-semibold text-slate-900">Odpowiedzi osób</h2>
-        <p className="mt-0.5 text-[0.8125rem] text-slate-600">Rozwiń osobę, żeby zobaczyć wszystkie jej odpowiedzi. Widzi to tylko dział zakupów.</p>
+        <p className="mt-0.5 text-[0.8125rem] text-slate-600">
+          Rozwiń osobę, żeby zobaczyć wszystkie jej odpowiedzi. Widzi to tylko {byManager ? "autor ankiety i dział zakupów" : "dział zakupów"}.
+        </p>
       </div>
       <ul className="divide-y divide-slate-100">
         {responses.map((r) => (
@@ -304,7 +314,10 @@ export function SurveyResults({
   showsNames,
   anonymous,
   statusLine,
+  authorName = null,
 }: {
+  /** Kierownik-autor (null = dział zakupów). */
+  authorName?: string | null;
   title: string;
   questions: SurveyQuestion[];
   /** Podsumowanie z serwera — jedyne dane, które dostaje widz bez nazwisk. */
@@ -378,7 +391,7 @@ export function SurveyResults({
         summary.questions.map((r, i) => <QuestionResultCard key={r.question.id} result={r} index={i} showWho={showsNames && showWho} />)
       )}
 
-      {showsNames && responses.length > 0 ? <PeopleCard questions={questions} responses={responses} /> : null}
+      {showsNames && responses.length > 0 ? <PeopleCard questions={questions} responses={responses} byManager={authorName !== null} /> : null}
     </div>
   );
 }

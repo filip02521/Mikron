@@ -1,6 +1,6 @@
 import { SectionTabNav } from "@/components/ui/SectionTabNav";
 
-/** Tablica handlowca: pytania do zakupów i ankiety od zakupów (DESIGN.md → strona z zakładkami = jedna pozycja menu). */
+/** Tablica handlowca: pytania do zakupów i ankiety od zakupów i kierowników (DESIGN.md → strona z zakładkami = jedna pozycja menu). */
 export function SalesBoardTabs({ active, pendingSurveys }: { active: "questions" | "surveys"; pendingSurveys: number }) {
   return (
     <SectionTabNav
@@ -11,7 +11,7 @@ export function SalesBoardTabs({ active, pendingSurveys }: { active: "questions"
         {
           id: "surveys",
           label: "Ankiety",
-          hint: pendingSurveys > 0 ? `Do wypełnienia: ${pendingSurveys}` : "Ankiety od działu zakupów",
+          hint: pendingSurveys > 0 ? `Do wypełnienia: ${pendingSurveys}` : "Ankiety od działu zakupów i kierowników",
           href: "/tablica/ankiety",
           badgeCount: pendingSurveys,
         },
