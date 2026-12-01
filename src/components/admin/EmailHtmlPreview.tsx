@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { cn } from "@/lib/cn";
+import { emailIconPublicPath, replaceEmailIconCids } from "@/lib/email/email-icons";
 
 /**
  * Bezpieczny podgląd HTML maila.
@@ -16,7 +17,9 @@ export function EmailHtmlPreview({
   className?: string;
 }) {
   const srcDoc = useMemo(() => {
-    const body = html?.trim() || "<p style=\"color:#64748b\">(brak treści HTML)</p>";
+    // Ikony rodzaju maila idą jako załącznik inline (cid:) — w podglądzie bierzemy je z /public.
+    const withIcons = replaceEmailIconCids(html ?? "", emailIconPublicPath);
+    const body = withIcons.trim() || "<p style=\"color:#64748b\">(brak treści HTML)</p>";
     // Opakowanie, gdy log ma tylko fragment body (smoke / stare wpisy).
     if (/<html[\s>]/i.test(body)) return body;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/></head><body style="margin:16px;font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#0f172a;">${body}</body></html>`;

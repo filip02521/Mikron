@@ -17,6 +17,8 @@ export type SmtpAttachment = {
   /** Base64-encoded content (kontrakt `EmailAttachmentInput.content`). */
   content: Buffer;
   contentType?: string;
+  /** Obrazek inline w HTML (`<img src="cid:…">`) zamiast zwykłego załącznika. */
+  cid?: string;
 };
 
 export type SmtpSendParams = {
@@ -28,6 +30,8 @@ export type SmtpSendParams = {
   replyTo?: string;
   subject: string;
   html: string;
+  /** Część text/plain obok HTML. */
+  text?: string;
   attachments?: SmtpAttachment[];
 };
 
@@ -76,10 +80,12 @@ export async function sendMailRaw(
     replyTo: params.replyTo || undefined,
     subject: params.subject,
     html: params.html,
+    text: params.text || undefined,
     attachments: params.attachments?.map((a) => ({
       filename: a.filename,
       content: a.content,
       contentType: a.contentType,
+      ...(a.cid ? { cid: a.cid, contentDisposition: "inline" as const } : {}),
     })),
   });
 

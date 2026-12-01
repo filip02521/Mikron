@@ -1,77 +1,130 @@
 import { describe, expect, it } from "vitest";
 import {
+  mojeFocusUrl,
   renderDeliveryArrivedEmail,
   renderInformacjaArrivedEmail,
   renderProcurementCancelEmail,
   renderRequestNoteUpdateEmail,
   renderBoardQuestionReplyEmail,
 } from "@/lib/email/sales-email-templates";
+import type { SalesDeliveryNotificationItem } from "@/lib/email/sales-notification-types";
+
+function delivery(over: Partial<SalesDeliveryNotificationItem> = {}): SalesDeliveryNotificationItem {
+  return {
+    kind: "delivery",
+    supplierName: "Dostawca",
+    products: "Produkt",
+    symbol: null,
+    clientName: null,
+    orderedQty: 2,
+    deliveredQty: 2,
+    deliveryKind: "complete",
+    ...over,
+  };
+}
 
 describe("sales email templates", () => {
-  it("delivery template contains structured fields and escapes HTML", () => {
+  it("dostawa: temat zaczyna się od tego, co się stało, HTML escapowany, link do pozycji", () => {
     const { html, subject } = renderDeliveryArrivedEmail({
       recipientName: "Jan Kowalski",
       items: [
-        {
-          kind: "delivery",
-          supplierName: "Dostawca",
-          products: '<b>Wkręt</b>',
+        delivery({
+          orderId: "ord-1",
+          supplierName: "Ivoclar",
+          products: "<b>Wkręt</b>",
           symbol: "ABC",
           clientName: "Firma & Co",
           orderedQty: 10,
           deliveredQty: 10,
-          deliveryKind: "complete",
-        },
+        }),
       ],
     });
-    expect(subject).toContain("OnTime");
-    expect(html).toContain("Gotowe do odbioru");
+    expect(subject).toBe("Do odbioru z regału: <b>Wkręt</b> · Ivoclar");
+    expect(html).toContain("Twój towar czeka na regale");
+    expect(html).toContain("Cześć Jan,");
     expect(html).toContain("&lt;b&gt;Wkręt&lt;/b&gt;");
     expect(html).toContain("Firma &amp; Co");
-    expect(html).toContain("/moje");
+    expect(html).toContain("/moje?focusOrders=ord-1");
+    expect(html).toContain("„Potwierdź odbiór”");
+    expect(html).toContain("cid:ontime-ikona-dostawa");
   });
 
-  it("delivery template counts teeth in klapki", () => {
-    const { html } = renderDeliveryArrivedEmail({
+  it("zęby: liczone w klapkach, odbiór od magazynu, przycisk „Potwierdź odbiór zębów”", () => {
+    const { html, subject } = renderDeliveryArrivedEmail({
       recipientName: "Jan",
       items: [
-        {
-          kind: "delivery",
-          supplierName: "D",
+        delivery({
           products: "Zęby akrylowe",
-          symbol: null,
-          clientName: null,
           orderedQty: 4,
           deliveredQty: 2,
           deliveryKind: "partial",
           isTeeth: true,
-        },
+        }),
       ],
     });
-    expect(html).toContain("2 / 4 klapki - brakuje 2 klapek");
+    expect(subject).toContain("Zęby - częściowa dostawa");
+    expect(html).toContain("2 z 4 klapek - brakuje 2 klapek");
+    expect(html).toContain("magazyn przekaże je Ci osobiście");
+    expect(html).toContain("„Potwierdź odbiór zębów”");
     expect(html).not.toContain("szt.");
   });
 
-  it("informacja template explains request type", () => {
-    const { html } = renderInformacjaArrivedEmail({
-      recipientName: "Anna",
-      items: [
-        {
-          kind: "informacja",
-          supplierName: "X",
-          products: "Produkt",
-          symbol: null,
-          clientName: null,
-        },
-      ],
+  it("zęby i towar w jednym mailu: każdy rodzaj potwierdzany osobno", () => {
+    const { html, subject } = renderDeliveryArrivedEmail({
+      recipientName: "Jan",
+      items: [delivery({ isTeeth: true, supplierName: "A" }), delivery({ supplierName: "B" })],
     });
-    expect(html).toContain("Informacja o dostępności");
-    expect(html).toContain("Na regale");
-    expect(html).toContain("widziałem/am powiadomienie");
-    expect(html).toContain("magazyn potwierdza dostępność");
+    expect(subject).toBe("Do odbioru: 2 pozycje · A, B");
+    expect(html).toContain("Twój towar i zęby są gotowe do odbioru");
+    expect(html).toContain("„Potwierdź odbiór”");
+    expect(html).toContain("„Potwierdź odbiór zębów”");
   });
 
-  it("informacja stock_auto - copy o Subiekcie, nie magazyn potwierdził", () => {
+  it("dostawa częściowa: ton bursztynowy, pasek postępu, zapowiedź kolejnego maila", () => {
+    const partial = renderDeliveryArrivedEmail({
+      recipientName: "Jan",
+      items: [delivery({ orderedQty: 5, deliveredQty: 2, deliveryKind: "partial" })],
+    });
+    expect(partial.subject).toMatch(/^Częściowa dostawa:/);
+    expect(partial.html).toContain("Dotarło 40% zamówienia");
+    expect(partial.html).toContain("cid:ontime-ikona-czesciowa");
+
+    const complete = renderDeliveryArrivedEmail({ recipientName: "Jan", items: [delivery()] });
+    expect(complete.html).not.toContain("Dotarło");
+    expect(complete.html).not.toContain("tylko częściowo");
+  });
+
+  it("kilka pozycji: numeracja, lista dostawców w temacie, drugi przycisk pod listą", () => {
+    const { html, subject } = renderDeliveryArrivedEmail({
+      recipientName: "Jan",
+      items: [
+        delivery({ supplierName: "C", orderId: "3" }),
+        delivery({ supplierName: "A", orderId: "1" }),
+        delivery({ supplierName: "B", orderId: "2", deliveryKind: "partial", orderedQty: 4, deliveredQty: 1 }),
+      ],
+    });
+    expect(subject).toBe("Do odbioru z regału: 3 pozycje · A, B +1");
+    expect(html).toContain("Pozycja 1 z 3");
+    expect(html).toContain("Pozycja 3 z 3");
+    expect(html).toContain("tylko częściowo");
+    expect(html.match(/Otwórz pozycje w OnTime/g)).toHaveLength(2);
+    expect(html).toContain("focusOrders=1%2C2%2C3");
+  });
+
+  it("informacja: odpowiedź na prośbę o informację, przycisk „Potwierdź powiadomienie”", () => {
+    const { html, subject } = renderInformacjaArrivedEmail({
+      recipientName: "Anna",
+      items: [
+        { kind: "informacja", supplierName: "X", products: "Produkt", symbol: null, clientName: null },
+      ],
+    });
+    expect(subject).toBe("Towar dostępny: Produkt · X");
+    expect(html).toContain("prośbę <strong>o informację</strong>");
+    expect(html).toContain("Magazyn potwierdził");
+    expect(html).toContain("„Potwierdź powiadomienie”");
+  });
+
+  it("informacja ze stanu Subiekta: inne źródło, bez „magazyn potwierdził”", () => {
     const { html, subject } = renderInformacjaArrivedEmail({
       recipientName: "Anna",
       items: [
@@ -85,79 +138,13 @@ describe("sales email templates", () => {
         },
       ],
     });
-    expect(subject).toContain("na stanie");
-    expect(html).toContain("Na stanie");
-    expect(html).toContain("stanu magazynowego w Subiekcie");
-    expect(html).not.toContain("magazyn potwierdza dostępność");
+    expect(subject).toMatch(/^Towar na stanie:/);
+    expect(html).toContain("Na stanie w Subiekcie");
+    expect(html).toContain("OnTime sam sprawdził stan");
+    expect(html).not.toContain("Magazyn potwierdził");
   });
 
-  it("delivery omits partial hint when all items complete", () => {
-    const completeOnly = renderDeliveryArrivedEmail({
-      recipientName: "Jan",
-      items: [
-        {
-          kind: "delivery",
-          supplierName: "D",
-          products: "P",
-          symbol: null,
-          clientName: null,
-          orderedQty: 2,
-          deliveredQty: 2,
-          deliveryKind: "complete",
-        },
-      ],
-    });
-    expect(completeOnly.html).not.toContain("częściowej dostawie resztę");
-
-    const partial = renderDeliveryArrivedEmail({
-      recipientName: "Jan",
-      items: [
-        {
-          kind: "delivery",
-          supplierName: "D",
-          products: "P",
-          symbol: null,
-          clientName: null,
-          orderedQty: 5,
-          deliveredQty: 2,
-          deliveryKind: "partial",
-        },
-      ],
-    });
-    expect(partial.html).toContain("częściowej dostawie");
-  });
-
-  it("multi-item shows position label", () => {
-    const { html } = renderDeliveryArrivedEmail({
-      recipientName: "Jan",
-      items: [
-        {
-          kind: "delivery",
-          supplierName: "A",
-          products: "1",
-          symbol: null,
-          clientName: null,
-          orderedQty: 1,
-          deliveredQty: 1,
-          deliveryKind: "complete",
-        },
-        {
-          kind: "delivery",
-          supplierName: "B",
-          products: "2",
-          symbol: null,
-          clientName: null,
-          orderedQty: 1,
-          deliveredQty: 1,
-          deliveryKind: "complete",
-        },
-      ],
-    });
-    expect(html).toContain("Pozycja 1 z 2");
-    expect(html).toContain("Pozycja 2 z 2");
-  });
-
-  it("procurement cancel template includes note and subject", () => {
+  it("anulowanie: powód od działu zakupów, przycisk „Usuń z listy”, bez „dział dostaw”", () => {
     const { html, subject } = renderProcurementCancelEmail({
       recipientName: "Jan Kowalski",
       items: [
@@ -171,13 +158,32 @@ describe("sales email templates", () => {
         },
       ],
     });
-    expect(subject).toContain("Prośba anulowana");
+    expect(subject).toBe("Anulowano prośbę: Wkręt · Dostawca");
     expect(html).toContain("Brak na stanie");
     expect(html).toContain("Wiadomość od działu zakupów");
-    expect(html).toContain("/moje");
+    expect(html).toContain("„Usuń z listy”");
+    expect(html).not.toContain("dział dostaw");
+    expect(html).toContain("cid:ontime-ikona-anulowano");
   });
 
-  it("procurement cancel noteUpdated variant", () => {
+  it("anulowanie bez powodu mówi to wprost", () => {
+    const { html } = renderProcurementCancelEmail({
+      recipientName: "Jan",
+      items: [
+        {
+          kind: "procurement_cancel",
+          supplierName: "D",
+          products: "P",
+          symbol: null,
+          clientName: null,
+          procurementCancelNote: null,
+        },
+      ],
+    });
+    expect(html).toContain("nie podał powodu");
+  });
+
+  it("anulowanie - nowa wiadomość", () => {
     const { html, subject } = renderProcurementCancelEmail({
       recipientName: "Anna",
       noteUpdated: true,
@@ -192,17 +198,19 @@ describe("sales email templates", () => {
         },
       ],
     });
-    expect(subject).toContain("Zaktualizowano wiadomość");
-    expect(html).toContain("zaktualizował wiadomość");
+    expect(subject).toMatch(/^Nowa wiadomość do anulowanej prośby:/);
+    expect(html).toContain("zmienił wiadomość do anulowanej prośby");
+    expect(html).toContain("Nowa wiadomość od działu zakupów");
     expect(html).toContain("Nowa treść");
   });
 
-  it("request note update email", () => {
+  it("nowe uwagi: treść uwag, przycisk „Przeczytałem/am”", () => {
     const { html, subject } = renderRequestNoteUpdateEmail({
       recipientName: "Anna",
       items: [
         {
           kind: "request_note_update",
+          orderId: "n-1",
           supplierName: "Mikran",
           products: "Zestaw A",
           symbol: "SYM-1",
@@ -211,14 +219,14 @@ describe("sales email templates", () => {
         },
       ],
     });
-    expect(subject).toContain("Zaktualizowano uwagi");
-    expect(html).toContain("zaktualizował uwagi");
+    expect(subject).toBe("Nowe uwagi od zakupów: Zestaw A · Mikran");
+    expect(html).toContain("zmienił uwagi przy Twojej prośbie");
     expect(html).toContain("Termin na piątek");
-    expect(html).toContain("Widziałem");
-    expect(html).toContain("/moje");
+    expect(html).toContain("„Przeczytałem/am”");
+    expect(html).toContain("/moje?focusOrders=n-1");
   });
 
-  it("board question reply email zawiera odpowiedź, deep-link i wyróżnia Tablicę", () => {
+  it("odpowiedź na Tablicy: odpowiedź, pytanie, link do wątku, bez Moje zamówienia", () => {
     const { html, subject } = renderBoardQuestionReplyEmail({
       recipientName: "Jan Kowalski",
       threadId: "q-42",
@@ -228,22 +236,27 @@ describe("sales email templates", () => {
       productName: "Produkt X",
       replyBody: "W czwartek.\nPotwierdzone.",
     });
-    expect(subject).toContain("Tablica");
-    expect(subject).toContain("odpowiedź");
-    expect(subject).not.toContain("Moje zamówienia");
-    expect(html).toContain("Wiadomość z Tablicy");
-    expect(html).toContain("Odpowiedź na Twoje pytanie");
-    expect(html).not.toContain("zamówienia indywidualnego");
-    expect(html).toContain("Tablica · wiadomość");
+    expect(subject).toBe("Odpowiedź na Tablicy: Termin <dostawy>?");
+    expect(html).toContain("Masz odpowiedź na swoje pytanie");
     expect(html).toContain("Odpowiedź działu zakupów");
     expect(html).toContain("W czwartek.<br />Potwierdzone.");
     expect(html).toContain("Termin &lt;dostawy&gt;?");
     expect(html).toContain("Kiedy będzie &amp; produkt?");
     expect(html).toContain("ABC");
     expect(html).toContain("/tablica?watek=q-42");
-    expect(html).not.toContain("#question-");
-    expect(html).toContain("Otwórz pytanie na Tablicy");
+    expect(html).toContain("Otwórz rozmowę na Tablicy");
     expect(html).not.toContain("/moje");
     expect(html).not.toContain("Moje zamówienia");
+  });
+
+  it("bez imienia zdanie zaczyna się wielką literą", () => {
+    const { html } = renderDeliveryArrivedEmail({ recipientName: "  ", items: [delivery()] });
+    expect(html).not.toContain("Cześć");
+    expect(html).toContain("Przyjęliśmy dostawę");
+  });
+
+  it("mojeFocusUrl: bez ID prowadzi na /moje, bez duplikatów", () => {
+    expect(mojeFocusUrl([undefined, ""])).toMatch(/\/moje$/);
+    expect(mojeFocusUrl(["a", "a", "b"])).toMatch(/\/moje\?focusOrders=a%2Cb$/);
   });
 });

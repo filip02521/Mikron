@@ -70,7 +70,8 @@
     "service:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/service.ps1 stop",
     "service:restart": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/service.ps1 restart -Probe",
     "nightly-deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/nightly-deploy.ps1",
-    "verify-sales-request-note": "tsx scripts/verify-sales-request-note-migration.ts"
+    "verify-sales-request-note": "tsx scripts/verify-sales-request-note-migration.ts",
+    "email:preview": "tsx scripts/render-email-previews.ts"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
