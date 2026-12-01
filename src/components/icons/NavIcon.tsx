@@ -31,6 +31,8 @@ import {
   type StrokeIconProps,
 } from "@/components/icons/StrokeIcons";
 import type { NavIconKey, NavTone } from "@/lib/nav";
+import { navIcon3dSrc } from "@/lib/nav-icons-3d";
+import { cn } from "@/lib/cn";
 
 export type { NavIconKey } from "@/lib/nav";
 
@@ -67,6 +69,19 @@ const NAV_ICON_BY_KEY: Record<
   stockWatch: IconAlertCircle,
   customs: IconGlobe,
   mail: IconMail,
+  // Klucze dodane dla ilustracji 3D — w miejscach z ikoną liniową wyglądają jak dotąd.
+  automat: IconChartTrend,
+  assistant: IconMail,
+  priceList: IconPackage,
+  teethVerification: IconTooth,
+  teethShortage: IconTooth,
+  teethProducts: IconPackage,
+  shipments: IconMail,
+  mailLearning: IconMail,
+  serviceOrders: IconClipboardPen,
+  serviceParts: IconWarehouse,
+  serviceLoaners: IconTruck,
+  serviceModels: IconPackage,
 };
 
 const HREF_TO_NAV_ICON: Record<string, NavIconKey> = {
@@ -77,9 +92,16 @@ const HREF_TO_NAV_ICON: Record<string, NavIconKey> = {
   "/zakupy/gadki": "magazynGadki",
   "/zakupy/szacunek": "zdCreator",
   "/zakupy/braki": "stockWatch",
-  "/zakupy/cenniki": "catalog",
+  "/zakupy/cenniki": "priceList",
+  "/zakupy/asystent": "assistant",
+  "/zakupy/automat": "automat",
   "/zakupy/odprawy": "customs",
-  "/admin/wysylki": "mail",
+  "/admin/wysylki": "shipments",
+  "/admin/zk-z-maila": "mailLearning",
+  "/admin/produkty/zeby": "teethProducts",
+  "/zeby/kolejka": "teeth",
+  "/zeby/weryfikacja": "teethVerification",
+  "/zeby/braki": "teethShortage",
   "/admin/mail": "mail",
   "/dostawy": "schedule",
   "/historia": "history",
@@ -161,6 +183,50 @@ export function navIconTileIdleClass(key: NavIconKey): string {
     default:
       return navIconTileClassForTone("indigo");
   }
+}
+
+/**
+ * Kafel menu z ilustracją 3D (`public/nav-icons/<klucz>.png`, 96×96).
+ * Tylko nawigacja: menu boczne (też zwinięte), dolny pasek i „Więcej” na telefonie.
+ * Wszędzie indziej zostaje liniowa `NavIcon` (DESIGN.md → Ikony).
+ * Biały kafel jest biały w obu motywach — ilustracja ma białe tło (klasa `.nav-icon-tile` w globals.css).
+ */
+const NAV_ICON_TILE_SIZE_CLASS = {
+  24: "h-6 w-6",
+  28: "h-7 w-7",
+  32: "h-8 w-8",
+} as const;
+
+export function NavIconTile({
+  navKey,
+  size = 28,
+  active = false,
+  className,
+}: {
+  navKey: NavIconKey;
+  /** Bok kafla: 24 (pozycja wcięta), 28 (menu, dolny pasek), 32 („Więcej”). Ilustracja zajmuje ok. 84%. */
+  size?: keyof typeof NAV_ICON_TILE_SIZE_CLASS;
+  active?: boolean;
+  className?: string;
+}) {
+  const art = Math.round(size * 0.84);
+  return (
+    <span
+      className={cn("nav-icon-tile", NAV_ICON_TILE_SIZE_CLASS[size], className)}
+      data-active={active ? "" : undefined}
+      aria-hidden
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- mała statyczna ilustracja z /public; optymalizator Next tu nic nie da */}
+      <img
+        src={navIcon3dSrc(navKey)}
+        alt=""
+        width={art}
+        height={art}
+        decoding="async"
+        draggable={false}
+      />
+    </span>
+  );
 }
 
 export function NavIcon({

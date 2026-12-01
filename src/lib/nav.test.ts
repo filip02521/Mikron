@@ -179,9 +179,13 @@ describe("navForRole admin dostawcy", () => {
       .map((i) => [i.href, i.icon]);
     expect(Object.fromEntries(icons)).toMatchObject({
       "/admin": "admin",
-      "/admin/wysylki": "mail",
+      "/admin/wysylki": "shipments",
+      "/admin/zk-z-maila": "mailLearning",
       "/admin/mail": "mail",
+      "/admin/produkty": "catalog",
     });
+    const values = icons.map(([, icon]) => icon);
+    expect(new Set(values).size).toBe(values.length);
   });
 });
 
@@ -278,8 +282,8 @@ describe("navForRole struktura zakupów", () => {
     const section = navForRole("zakupy").find((g) => g.title === NAV_SECTION_SUPPLIERS_IMPORT);
     expect(section?.items.map((i) => [i.href, i.icon])).toEqual([
       ["/zakupy/dostawcy", "suppliers"],
-      ["/zakupy/cenniki", "catalog"],
-      ["/zakupy/asystent", "mail"],
+      ["/zakupy/cenniki", "priceList"],
+      ["/zakupy/asystent", "assistant"],
       ["/kolejka", "warehouse"],
       ["/zakupy/odprawy", "customs"],
       ["/zakupy/gadki", "magazynGadki"],

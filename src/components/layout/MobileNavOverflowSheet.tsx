@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { NavIcon, navIconTileActiveClassForTone, navIconTileClassForTone } from "@/components/icons/NavIcon";
+import { NavIconTile } from "@/components/icons/NavIcon";
 import { IconLogOut, IconMoreVertical } from "@/components/icons/StrokeIcons";
 import { signOutToLogin } from "@/lib/auth/sign-out-client";
 import { ThemeSwitch } from "@/components/layout/ThemeSwitch";
@@ -186,16 +186,7 @@ export function MobileNavOverflowSheet({
                           setOpen(false);
                         }}
                       >
-                        <span
-                          className={cn(
-                            "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
-                            active
-                              ? navIconTileActiveClassForTone(item.tone)
-                              : navIconTileClassForTone(displayTone)
-                          )}
-                        >
-                          <NavIcon navKey={item.icon} size={17} />
-                        </span>
+                        <NavIconTile navKey={item.icon} size={32} active={active} />
                         <span className="min-w-0 flex-1">
                           <span className={panelTypography.rowTitle}>{item.label}</span>
                           {item.description ? (

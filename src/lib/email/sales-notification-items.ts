@@ -22,8 +22,15 @@ type OrderForEmail = Pick<
   | "sales_request_note"
   | "is_teeth"
 > & {
+  /** ID prośby — do linku „otwórz tę pozycję” w mailu. */
+  id?: string | null;
   supplier?: { name?: string } | null;
 };
+
+function orderIdOrUndefined(order: OrderForEmail): string | undefined {
+  const id = order.id?.trim();
+  return id ? id : undefined;
+}
 
 function supplierName(order: OrderForEmail): string {
   return order.supplier?.name?.trim() || "Dostawca";
@@ -70,6 +77,7 @@ export function buildDeliveryNotificationItem(
 
   return {
     kind: "delivery",
+    orderId: orderIdOrUndefined(order),
     supplierName: supplierName(order),
     products: productsLabel(order.products),
     symbol: symbolOrNull(order.symbol),
@@ -88,6 +96,7 @@ export function buildInformacjaNotificationItem(
 ): SalesInformacjaNotificationItem {
   return {
     kind: "informacja",
+    orderId: orderIdOrUndefined(order),
     supplierName: supplierName(order),
     products: productsLabel(order.products),
     symbol: symbolOrNull(order.symbol),
@@ -96,12 +105,13 @@ export function buildInformacjaNotificationItem(
   };
 }
 
-/** Anulowanie prośby przez dział dostaw — z opcjonalną wiadomością. */
+/** Anulowanie prośby przez dział zakupów — z opcjonalną wiadomością. */
 export function buildProcurementCancelNotificationItem(
   order: OrderForEmail
 ): SalesProcurementCancelNotificationItem {
   return {
     kind: "procurement_cancel",
+    orderId: orderIdOrUndefined(order),
     supplierName: supplierName(order),
     products: productsLabel(order.products),
     symbol: symbolOrNull(order.symbol),
@@ -116,6 +126,7 @@ export function buildRequestNoteUpdateNotificationItem(
 ): SalesRequestNoteUpdateNotificationItem {
   return {
     kind: "request_note_update",
+    orderId: orderIdOrUndefined(order),
     supplierName: supplierName(order),
     products: productsLabel(order.products),
     symbol: symbolOrNull(order.symbol),

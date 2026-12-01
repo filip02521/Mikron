@@ -75,6 +75,37 @@ html[data-sidebar="collapsed"] .sb-link .sb-link-icon {
   margin-top: 0;
 }
 
+/* Kafel ilustracji 3D w menu (NavIconTile). Celowo biały w obu motywach: ilustracja ma białe tło,
+   a biały kafel na ciemnym menu czyta się jak ikona aplikacji. Obwódka i stan aktywny z motywu. */
+.nav-icon-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 2px rgb(21 25 32 / 0.12),
+    0 0 0 1px var(--nav-icon-tile-ring);
+  --nav-icon-tile-ring: #e1e4e9;
+}
+.nav-icon-tile > img {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+.nav-icon-tile[data-active] {
+  box-shadow: 0 0 0 2px var(--color-indigo-600);
+}
+html[data-theme="dark"] .nav-icon-tile {
+  --nav-icon-tile-ring: #2c333d;
+  box-shadow: 0 0 0 1px var(--nav-icon-tile-ring);
+}
+html[data-theme="dark"] .nav-icon-tile[data-active] {
+  box-shadow: 0 0 0 2px #2aa3b0;
+}
+
 :root {
   /* Marka OnTime — grafit + jeden akcent petrol (#0f7380). */
   --brand-indigo: #0f7380;
