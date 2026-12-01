@@ -493,7 +493,8 @@ Karta stanu na górze ekranu pracy: zdanie stanu z liczbą („433 pozycje czeka
 
 ### Ikony
 
-- **Zestaw:** `StrokeIcons` (`src/components/icons/StrokeIcons.tsx`): obrys 2, `currentColor`, siatka 24, domyślnie 20px, `aria-hidden`. Menu ma `NavIcon`, nagłówki sekcji `SectionHeadingIcon`. Nowej ikony nie bierz z innej biblioteki; dopisz ją do `StrokeIcons` w tym samym stylu.
+- **Zestaw:** `StrokeIcons` (`src/components/icons/StrokeIcons.tsx`): obrys 2, `currentColor`, siatka 24, domyślnie 20px, `aria-hidden`. Nagłówki sekcji mają `SectionHeadingIcon`, przełączniki obszaru i pas Serwisu `NavIcon`. Nowej ikony nie bierz z innej biblioteki; dopisz ją do `StrokeIcons` w tym samym stylu.
+- **Wyjątek — menu:** pozycje nawigacji (menu boczne, także zwinięte, dolny pasek i „Więcej” na telefonie) mają ilustrację 3D w białym kafelku (`NavIconTile`, 28px; 24px przy pozycji wciętej, 32px w „Więcej”). Pliki: `public/nav-icons/<klucz>.png`, 96×96, sam obiekt na białym tle — kafel, obwódkę i stan aktywny (obrys 2px Petrol) rysuje `.nav-icon-tile`; jest biały w obu motywach. Styl: „flat 3D clay”, Petrol `#0f7380` + jasny Petrol, biel, szarość, beż kartonu, jeden obiekt bez napisów; generowane lokalnie w ComfyUI (Z-Image Turbo). Każda pozycja menu ma własny klucz i własną ilustrację — dwie różne strony nie dzielą ikony (pilnuje `nav-icons-3d.test.ts`). Nowa pozycja menu = nowy klucz w `NavIconKey`, wpis w `NAV_ICONS_3D` i plik PNG; poza menu ilustracji 3D nie używaj.
 - **Kolor:** ikona przy tekście ma kolor tekstu albo `slate-400` (pomocnicza); ikona stanu ma kolor sygnału stanu.
 - **Ikona bez tekstu** (przycisk z samą ikoną) ma `aria-label` i pole dotyku min. 44px na telefonie.
 - **Emoji** tylko w treści użytkownika (reakcje w `EmojiPicker`). Stanu nie pokazuje znak ✓ ani ⚠ w tekście, tylko ikona z `StrokeIcons`.

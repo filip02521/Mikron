@@ -36,7 +36,20 @@ export type NavIconKey =
   | "zdCreator"
   | "stockWatch"
   | "customs"
-  | "mail";
+  | "mail"
+  // Każda pozycja menu ma własną ikonę (ilustracja 3D w menu) — bez wspólnej paczki / koperty dla kilku pozycji.
+  | "automat"
+  | "assistant"
+  | "priceList"
+  | "teethVerification"
+  | "teethShortage"
+  | "teethProducts"
+  | "shipments"
+  | "mailLearning"
+  | "serviceOrders"
+  | "serviceParts"
+  | "serviceLoaners"
+  | "serviceModels";
 
 export type NavTone = "indigo" | "amber" | "orange" | "emerald" | "sky" | "slate" | "violet";
 
@@ -251,7 +264,7 @@ function teethTodayNavItems(
       label: "Weryfikacja",
       mobileLabel: "Weryfikacja",
       description: "Listy zębów ze zdjęć - sprawdź i zatwierdź",
-      icon: "teeth",
+      icon: "teethVerification",
       tone: "indigo",
       tier: "primary",
       mobileSlot: "primary",
@@ -289,7 +302,7 @@ function teethSuppliersNavItems(): NavItem[] {
       label: "Braki",
       mobileLabel: "Braki",
       description: "Niedostępne warianty u dostawcy - ostrzeżenie przy prośbie",
-      icon: "catalog",
+      icon: "teethShortage",
       tone: "slate",
       tier: "compact",
       mobileSlot: "overflow",
@@ -474,7 +487,7 @@ function operationsOrderingItems(role: UserRole): NavItem[] {
       href: "/zakupy/automat",
       label: "Automat ZD",
       description: "Rytm, backtest i KPI dostawców",
-      icon: "chartTrend",
+      icon: "automat",
       tone: "violet",
       tier: "compact",
       mobileSlot: "overflow",
@@ -538,7 +551,7 @@ function supplierHubItemsForRole(role: UserRole, badges: Pick<NavBadges, "suppli
         href: "/zakupy/cenniki",
         label: "Cenniki",
         description: "Ceny z cennika dostawcy do Subiekta",
-        icon: "catalog",
+        icon: "priceList",
         tone: "violet",
         ...compact,
       },
@@ -547,7 +560,7 @@ function supplierHubItemsForRole(role: UserRole, badges: Pick<NavBadges, "suppli
         label: "Asystent",
         mobileLabel: "Asystent",
         description: "Poczta dostawców, przegląd skrzynki i kontrola potwierdzeń OC",
-        icon: "mail",
+        icon: "assistant",
         tone: "slate",
         // Asystent to hub: poczta dostawców + zgłoszenia ROL (każda sekcja ma swój licznik w zakładce).
         badge:
@@ -691,7 +704,7 @@ function adminCatalogMailItems(): NavItem[] {
       href: "/admin/produkty/zeby",
       label: "Produkty zębne",
       description: "Wyjątek od kontroli stanu",
-      icon: "catalog",
+      icon: "teethProducts",
       tone: "violet",
       ...compact,
     },
@@ -699,7 +712,7 @@ function adminCatalogMailItems(): NavItem[] {
       href: "/admin/wysylki",
       label: "Wysyłki OnTime",
       description: "Maile transakcyjne (dostawy, informacja, OTP)",
-      icon: "mail",
+      icon: "shipments",
       tone: "violet",
       ...compact,
     },
@@ -707,7 +720,7 @@ function adminCatalogMailItems(): NavItem[] {
       href: "/admin/zk-z-maila",
       label: "ZK z maila: nauka",
       description: "Tryb cienia: czy gotowe na pilot",
-      icon: "mail",
+      icon: "mailLearning",
       tone: "violet",
       ...compact,
     },
@@ -852,7 +865,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Zlecenia",
       mobileLabel: "Zlecenia",
       description: "Sprzęt klientów w naprawie",
-      icon: "verification",
+      icon: "serviceOrders",
       tone: "sky",
       tier,
       highlight: true,
@@ -863,7 +876,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Części serwisowe",
       mobileLabel: "Części",
       description: "Stany części i zgłoszone braki",
-      icon: "warehouse",
+      icon: "serviceParts",
       tone: "sky",
       tier,
       mobileSlot,
@@ -873,7 +886,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Sprzęt zastępczy",
       mobileLabel: "Zamienniki",
       description: "Kto ma który egzemplarz i od ilu dni",
-      icon: "truck",
+      icon: "serviceLoaners",
       tone: "sky",
       tier,
       badge: badges.serviceOverdueLoaners,
@@ -884,7 +897,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Katalog modeli",
       mobileLabel: "Modele",
       description: "Części do naprawy danego modelu",
-      icon: "catalog",
+      icon: "serviceModels",
       tone: "sky",
       tier,
       mobileSlot,
