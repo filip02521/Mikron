@@ -6,7 +6,7 @@ import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { actionRefreshZkWatchFromSubiekt, actionRestoreZkWatch, actionDeleteArchivedZkWatch } from "@/app/actions/sales-notepad";
 import { ActionLoadingOverlay, actionLoadingVirtualItemScopeClass } from "@/components/ui/ActionLoadingOverlay";
 import { cn } from "@/lib/cn";
-import { formatZkWatchDisplayNumber } from "@/lib/sales/notepad-format";
+import { formatZkWatchDisplayNumber, zkWatchStatusLabel } from "@/lib/sales/notepad-format";
 import { isFollowUpDue, buildMojeClientLink, formatFollowUpLabel } from "@/lib/sales/notepad-follow-up";
 import {
   prosbaHrefFromZkWatch,
@@ -37,38 +37,38 @@ import {
 } from "@/lib/sales/zk-watch-line-ui-state";
 import type { ZkWatchRefreshDiff } from "@/lib/sales/zk-watch-refresh-diff";
 import type { SalesZkWatch } from "@/types/database";
-import {
-  mojeQueueRowActionsClass,
-  mojeQueueRowLayoutClass,
-  mojeQueueRowMainClass,
-} from "@/lib/ui/moje-shipment-row-styles";
-import { Badge } from "@/components/ui/Badge";
 import { panelTypography } from "@/lib/ui/ontime-theme";
 import {
   buildZkWatchCardMetaSummary,
   deriveZkWatchFollowUpDueBadge,
-  splitZkWatchCardMetaSummary,
   deriveZkWatchRowAttention,
-  deriveZkWatchRowChrome,
   deriveZkWatchRowSecondaryMeta,
 } from "@/lib/sales/zk-watch-row-attention";
 import {
-  zkWatchRowActionsMobileDividerClass,
-  zkWatchRowShellClassForChrome,
+  zkWatchArchivedRowShellClass,
+  zkWatchDefaultRowShellClass,
 } from "@/lib/ui/zk-watch-attention-styles";
 import { zkWatchRowActionBarClass } from "@/lib/ui/zk-watch-row-action-styles";
 import { formatZkWatchNotePreview } from "@/lib/sales/zk-watch-row-display";
 import { ZkCaseNoteProsbaChip } from "./ZkCaseNoteProsbaChip";
-import { ZkWatchAttentionBadge } from "./ZkWatchAttentionBadge";
 import { ZkWatchFollowUpButton } from "./ZkWatchFollowUpButton";
 import { ZkWatchOverflowMenu } from "./ZkWatchOverflowMenu";
 import { ZkWatchProsbaActions } from "./ZkWatchProsbaActions";
+import { ZkWatchRowStatusBadge } from "./ZkWatchRowStatusBadge";
+import { IconArchive, IconCircleCheck, IconNotepad, IconPackageCheck } from "@/components/icons/StrokeIcons";
+import { Badge } from "@/components/ui/Badge";
+import { formatPlDate } from "@/lib/display-labels";
+import { zkWatchRowActionPickupClass, zkWatchRowActionPrimaryClass } from "@/lib/ui/zk-watch-row-action-styles";
+import Link from "next/link";
+import { buildZkWatchOpenProsbaPreviewEntries } from "@/lib/sales/zk-watch-prosba-preview";
+import { deriveZkWatchRowStatus, type ZkWatchRowDelivery } from "@/lib/sales/zk-watch-row-status";
 import { buildZkWatchLineViews } from "@/lib/sales/zk-watch-lines";
 import {
   countZkWatchLinesOutsideTrackedScope,
   filterZkWatchProductLineViewsForScope,
   formatZkWatchProsbaScopeSummary,
   hasZkWatchTrackedProsbaScope,
+  productLineViews,
 } from "@/lib/sales/zk-watch-prosba-scope";
 import { zkWatchLineViewToProsbaScopeLine } from "@/lib/orders/prosba-stock-check";
 import { useZkProsbaLineKeysStockFilter } from "@/hooks/useZkProsbaLineKeysStockFilter";
@@ -211,7 +211,8 @@ export function ZkWatchCard({
     lineViews: scopedLineViews,
     ...checkboxContext,
   });
-  const readyToClose = !archived && allLinesChecked;
+  const subiektRealized = zkWatchStatusLabel(watch) === "Zrealizowane";
+  const readyToClose = !archived && (allLinesChecked || subiektRealized);
   const regalWaitingCount = orderHints?.regalWaitingLineKeys?.length ?? 0;
   const hasRegalWaiting = regalWaitingCount > 0;
   const hasInformacjaReady = (orderHints?.informacjaReadyLineKeys?.length ?? 0) > 0;
@@ -395,11 +396,11 @@ export function ZkWatchCard({
     hasNewZkLines,
     isNewlyAdded,
     readyToClose,
+    subiektRealized,
     hiddenOutsideScope,
   };
   const primaryAttention = deriveZkWatchRowAttention(attentionInput);
   const followUpDueBadge = deriveZkWatchFollowUpDueBadge(attentionInput);
-  const rowChrome = deriveZkWatchRowChrome(attentionInput);
   const prosbaRowMeta = prosbaScopeConfigured
     ? formatZkWatchProsbaRowMeta(displayProsbaCardAction)
     : null;
@@ -414,7 +415,17 @@ export function ZkWatchCard({
   const prosbaActionCount = uncoveredLineKeys.length;
 
   function handleProsbaClick(event: MouseEvent<HTMLAnchorElement>) {
-    if (teethDraftsIncomplete) {
+    // Także przed ustaleniem zakresu: bez list zębów formularz i tak nie przyjmie pozycji,
+    // więc klik prowadzi najpierw do wyboru zębów (kolor, wzór, rozmiar).
+    const teethMissing =
+      teethDraftsIncomplete ||
+      (teethRegistry != null &&
+        (prosbaCardAction.kind === "new_prosba" || prosbaCardAction.kind === "supplement") &&
+        !zkWatchTeethDraftsReady(watch, teethRegistry, {
+          lineKeys: prosbaPrefillOptions?.lineKeys,
+          requestKind: "zamowienie",
+        }));
+    if (teethMissing) {
       event.preventDefault();
       onTeethDraftRequested?.(watch.id);
       return;
@@ -478,8 +489,16 @@ export function ZkWatchCard({
       : prosbaInTokuHref;
 
   const displayNumber = formatZkWatchDisplayNumber(watch.zk_number);
+  // Bez podglądu checklisty (np. nic nie idzie do prośby): nazwa i liczba z pozycji towaru,
+  // nie z line_summary — tamto liczy też koszty dostawy i pakowanie.
+  const productOnlyLines = productLineViews(lineViews);
   const productPreview =
     linesPreview ??
+    (productOnlyLines.length
+      ? productOnlyLines.length === 1
+        ? productOnlyLines[0]!.product
+        : `${productOnlyLines[0]!.product} · +${productOnlyLines.length - 1} poz.`
+      : null) ??
     (watch.line_summary?.trim()
       ? watch.line_summary.trim().length > 52
         ? `${watch.line_summary.trim().slice(0, 51)}…`
@@ -489,15 +508,26 @@ export function ZkWatchCard({
   const productName = productPreview?.replace(/ · \d+\/\d+$/, "") ?? null;
   const lineProgress = linesShort?.match(/^(\d+)\/(\d+)$/) ?? null;
   const allLinesDone = Boolean(lineProgress && lineProgress[1] === lineProgress[2]);
-  const metaParts = splitZkWatchCardMetaSummary(cardMetaSummary);
-  // „do zamówienia” i „pominięte” zostają w podpowiedzi i w oknie pozycji; wiersz pokazuje stan.
-  const metaBadges = metaParts.filter((part) => part.tone !== "plain" && part.tone !== "detail");
-  // Pozostałe informacje („Prośba: bez otwartej”) też jako odznaki, szare: w polu nie ma luźnego tekstu.
-  const metaPlainParts = metaParts.filter((part) => part.tone === "plain").map((part) => part.text);
-  // Jedna rodzina odznak w wierszu: rozmiar jak `Badge` (12 px, waga 500), bez własnej wysokości.
-  const rowBadgeSizeClass = "h-auto px-1.5 py-0.5 text-xs font-medium";
-  // Etykieta pola ma rozmiar Meta (13 px) jak wartości; odróżnia ją tylko kolor.
-  const rowFieldLabelClass = "text-slate-500";
+  // Ta sama lista co okno pozycji, więc wiersz i okno pokazują ten sam termin.
+  const openProsbaEntries = useMemo(
+    () => buildZkWatchOpenProsbaPreviewEntries(watch, linkableOrders, orderHints),
+    [watch, linkableOrders, orderHints]
+  );
+  // Jeden stan wiersza zamiast odznaki przy numerze + kilku odznak w „Pozycjach” (zk-watch-row-status.ts).
+  // Szczegóły pozycji („2 w prośbie · 1 odebrane z regału”) są w podpowiedzi i w oknie pozycji.
+  const rowStatus = deriveZkWatchRowStatus({
+    archived,
+    attention: primaryAttention,
+    followUpDue: followUpDueBadge,
+    uncoveredCount: subiektRealized ? 0 : uncoveredLineKeys.length,
+    deliveries: openProsbaEntries.map((entry) => ({
+      display: entry.deliveryDisplay,
+      tone: entry.deliveryTone as ZkWatchRowDelivery["tone"],
+      informacja: entry.requestKind === "informacja",
+    })),
+  });
+  // Przycisk zamknięcia tylko tam, gdzie stan mówi „Do zamknięcia” — inaczej zamknięcie zostaje w menu ⋮.
+  const closeFromRow = rowStatus?.kind === "close" && canEdit && Boolean(onRequestCloseWatch);
   const linesMenuLabel =
     linesShort ??
     String(scopedLineViews.filter((line) => line.key !== "summary").length || lineViews.length || 1);
@@ -507,10 +537,9 @@ export function ZkWatchCard({
   }
 
   const rowAriaLabel = [
-    `${displayNumber} ${watch.client_label}`,
-    primaryAttention?.label,
-    followUpDueBadge?.label,
-    cardMetaSummary,
+    // To samo, co widać: klient, numer, jeden stan wiersza.
+    `${watch.client_label}, ZK ${displayNumber}`,
+    rowStatus?.label,
     "pokaż szczegóły ZK",
   ]
     .filter(Boolean)
@@ -602,7 +631,8 @@ export function ZkWatchCard({
     >
       <div
         className={cn(
-          zkWatchRowShellClassForChrome(rowChrome, { archived }),
+          // Bez kolorowego tła wiersza: stan niesie odznaka w kolumnie stanu (wcześniej tło + legenda „Kolory wierszy”).
+          archived ? zkWatchArchivedRowShellClass : zkWatchDefaultRowShellClass,
           showCardOverlay && actionLoadingVirtualItemScopeClass
         )}
       >
@@ -613,145 +643,97 @@ export function ZkWatchCard({
         <ActionLoadingOverlay message="Tworzę prośbę…" variant="section" />
       ) : null}
       <div className="min-w-0 flex-1">
+      {/* Trzy kolumny od sm: stan (stała szerokość — stany w jednej linii pionowej, oko przebiega je w dół),
+          kto i co (klient jest tytułem: handlowiec myśli „zamówienie Gabinetu Przykładowego”, nie numerem ZK), jedna akcja.
+          Na telefonie: stan i akcje w pierwszej linii, pod nimi klient, numer i towar (bez osobnej linii na sam „⋮”). */}
       <div
         className={cn(
-          mojeQueueRowLayoutClass,
-          // Akcje przy pierwszej linii wiersza, nie w połowie jego wysokości.
-          "sm:items-start",
-          // Więcej miejsca nad numerem niż pod ostatnim polem: numer otwiera nowy blok.
-          compact ? "px-3 pb-2.5 pt-3.5 sm:px-4" : "px-4 pb-3 pt-4"
+          // Telefon: zawijana linia — stan, akcje (obok, a gdy szerokie, pod stanem), potem klient na całą szerokość.
+          "flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 sm:grid sm:grid-cols-[9.5rem_minmax(0,1fr)_auto] sm:items-start sm:gap-x-4",
+          compact ? "px-3 py-3 sm:px-4" : "px-4 py-3.5"
         )}
+        onClick={handleRowClick}
       >
+        <div className="order-1 flex min-h-8 items-center sm:order-none sm:col-start-1 sm:row-start-1">
+          {rowStatus ? (
+            <ZkWatchRowStatusBadge status={rowStatus} />
+          ) : archived && (watch.closed_at ?? watch.archived_at) ? (
+            // W archiwum kolumna stanu mówi, kiedy sprawę zamknięto — zamiast pustego miejsca.
+            <Badge className="gap-1 whitespace-nowrap py-1">
+              <IconArchive size={13} strokeWidth={2.25} className="shrink-0" aria-hidden />
+              Zamknięte {formatPlDate(watch.closed_at ?? watch.archived_at)}
+            </Badge>
+          ) : null}
+        </div>
+
         <div
-          className={cn(mojeQueueRowMainClass, "min-w-0 flex-1 cursor-pointer")}
+          className="order-3 min-w-0 basis-full sm:order-none sm:col-start-2 sm:row-start-1 sm:basis-auto sm:self-center"
           role="button"
           tabIndex={0}
-          onClick={handleRowClick}
           onKeyDown={handleRowKeyDown}
           aria-label={rowAriaLabel}
         >
-          <div className="min-w-0 flex-1">
-            {/* Linia 1: tożsamość ZK i to, co w nim najpilniejsze. */}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <span className={cn("shrink-0 tabular-nums", panelTypography.rowTitle)}>
-                <SearchHighlightText text={displayNumber} searchQuery={searchQuery} />
-              </span>
-              {primaryAttention ? (
-                <ZkWatchAttentionBadge
-                  kind={primaryAttention.kind}
-                  label={primaryAttention.label}
-                  title={primaryAttention.title}
-                  className={rowBadgeSizeClass}
+          <p className={cn(panelTypography.rowTitle, "break-words")}>
+            <SearchHighlightText text={watch.client_label} searchQuery={searchQuery} />
+          </p>
+          <p
+            className={cn(panelTypography.rowMeta, "mt-0.5 flex min-w-0 items-baseline gap-x-1.5 text-slate-600")}
+            title={cardMetaSummary ?? undefined}
+          >
+            <span className="shrink-0 font-mono tabular-nums">
+              <SearchHighlightText text={displayNumber} searchQuery={searchQuery} />
+            </span>
+            {productName ? (
+              <>
+                <span aria-hidden className="text-slate-400">·</span>
+                <span
+                  className="min-w-0 truncate"
+                  title={
+                    hasTrackedScope && hiddenOutsideScope > 0
+                      ? `${productName} - w podglądzie widać wybrane pozycje; +${hiddenOutsideScope} poz. spoza zakresu`
+                      : productName
+                  }
+                >
+                  <SearchHighlightText text={productName} searchQuery={searchQuery} />
+                </span>
+              </>
+            ) : null}
+            {lineProgress && !allLinesDone && lineProgress[1] !== "0" ? (
+              <>
+                <span aria-hidden className="text-slate-400">·</span>
+                {/* To samo słowo co w oknie szczegółów („Odhaczone 1 z 2”). */}
+                <span className="shrink-0 tabular-nums">odhaczone {lineProgress[1]} z {lineProgress[2]}</span>
+              </>
+            ) : null}
+          </p>
+          {notePreview ? (
+            <p className={cn(panelTypography.rowMeta, "mt-1 flex min-w-0 items-center gap-1.5 text-slate-600")}>
+              <IconNotepad size={13} className="shrink-0 text-slate-400" aria-hidden />
+              {noteProsbaStatus !== "none" ? (
+                <ZkCaseNoteProsbaChip
+                  status={noteProsbaStatus}
+                  pendingKind={noteProsbaPendingKind}
+                  variant="row"
+                  className="h-auto px-1.5 py-0 text-[0.6875rem] font-medium ring-0"
                 />
               ) : null}
-              {followUpDueBadge ? (
-                <ZkWatchAttentionBadge
-                  kind={followUpDueBadge.kind}
-                  label={followUpDueBadge.label}
-                  title={followUpDueBadge.title}
-                  className={rowBadgeSizeClass}
-                />
-              ) : null}
-            </div>
-
-            {/* Stałe pola pod numerem: ta sama informacja stoi w tym samym miejscu w każdym wierszu. */}
-            <dl className={cn("mt-1.5 grid grid-cols-[4.25rem_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1", panelTypography.rowMeta)}>
-              <dt className={rowFieldLabelClass}>Klient</dt>
-              <dd
-                className="line-clamp-2 min-w-0 break-words text-slate-900"
-                title={watch.client_label}
+              <button
+                type="button"
+                data-zk-row-action=""
+                onClick={handleNoteClick}
+                className="min-w-0 flex-1 truncate text-left transition hover:text-indigo-900"
+                title={noteProsbaCopy.description}
+                aria-label={`Notatka: ${notePreview}`}
               >
-                <SearchHighlightText text={watch.client_label} searchQuery={searchQuery} />
-              </dd>
-
-              {productPreview ? (
-                <>
-                  <dt className={rowFieldLabelClass}>Towar</dt>
-                  <dd
-                    className="min-w-0 truncate text-slate-700"
-                    title={
-                      hasTrackedScope && hiddenOutsideScope > 0
-                        ? `${productName ?? productPreview} - w podglądzie widać wybrane pozycje; +${hiddenOutsideScope} poz. spoza zakresu`
-                        : (productName ?? productPreview)
-                    }
-                  >
-                    <SearchHighlightText text={productName ?? productPreview} searchQuery={searchQuery} />
-                  </dd>
-                </>
-              ) : null}
-
-              {lineProgress || cardMetaSummary ? (
-                <>
-                  {/* „Pozycje”, nie „Stan”: każda liczba w tym polu liczy pozycje ZK. */}
-                  <dt className={rowFieldLabelClass}>Pozycje</dt>
-                  <dd
-                    className="flex min-w-0 items-baseline gap-x-1.5"
-                    title={cardMetaSummary ?? undefined}
-                  >
-                    {lineProgress ? (
-                      <span
-                        className={cn(
-                          // Stała szerokość: odznaki zaczynają się w tym samym miejscu w każdym wierszu.
-                          "w-[7.75rem] shrink-0 tabular-nums",
-                          allLinesDone ? "text-emerald-800" : "text-slate-700"
-                        )}
-                      >
-                        {/* To samo słowo co w oknie szczegółów („Odhaczone 1 z 2”). */}
-                        {lineProgress[1]} z {lineProgress[2]} odhaczone
-                      </span>
-                    ) : null}
-                    {/* Odznaki zawijają się we własnej kolumnie, pod pierwszą odznaką, a nie pod postępem. */}
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
-                    {metaBadges.map((part) => (
-                      <Badge
-                        key={part.text}
-                        variant={part.tone === "action" ? "warning" : part.tone === "done" ? "success" : "info"}
-                      >
-                        {part.text}
-                      </Badge>
-                    ))}
-                    {metaPlainParts.map((text) => (
-                      <Badge key={text}>{text}</Badge>
-                    ))}
-                    </span>
-                  </dd>
-                </>
-              ) : null}
-
-              {notePreview ? (
-                <>
-                  <dt className={rowFieldLabelClass}>Notatka</dt>
-                  <dd className="flex min-w-0 items-baseline gap-1.5">
-                    {noteProsbaStatus !== "none" ? (
-                      <ZkCaseNoteProsbaChip
-                        status={noteProsbaStatus}
-                        pendingKind={noteProsbaPendingKind}
-                        variant="row"
-                        className={cn(rowBadgeSizeClass, "ring-0")}
-                      />
-                    ) : null}
-                    <button
-                      type="button"
-                      data-zk-row-action=""
-                      onClick={handleNoteClick}
-                      className="min-w-0 flex-1 truncate text-left text-slate-700 transition hover:text-indigo-900"
-                      title={noteProsbaCopy.description}
-                    >
-                      {notePreview}
-                    </button>
-                  </dd>
-                </>
-              ) : null}
-            </dl>
-          </div>
+                {notePreview}
+              </button>
+            </p>
+          ) : null}
         </div>
 
         <div
           className={cn(
-            mojeQueueRowActionsClass,
-            "sm:self-start",
-            (rowChrome.railKind || rowChrome.accentKind) &&
-              zkWatchRowActionsMobileDividerClass
+            "order-2 ml-auto cursor-auto empty:hidden sm:order-none sm:col-start-3 sm:row-start-1 sm:ml-0"
           )}
           data-zk-row-action=""
         >
@@ -761,6 +743,28 @@ export function ZkWatchCard({
             onFocusCapture={() => setProsbaStockArmed(true)}
             onMouseDown={() => setProsbaStockArmed(true)}
           >
+            {/* Stan „Do zamknięcia” i przycisk mówią to samo: zamknięcie zamiast prośby o pozycje, które już są. */}
+            {closeFromRow ? (
+              <button
+                type="button"
+                className={zkWatchRowActionPrimaryClass}
+                disabled={pending}
+                onClick={() => onRequestCloseWatch?.(watch)}
+              >
+                <IconCircleCheck size={13} className="shrink-0" strokeWidth={2.25} aria-hidden />
+                Zamknij ZK
+              </button>
+            ) : rowStatus?.kind === "regal" && !archived ? (
+              // Stan „Czeka na odbiór” → akcja odbioru (ten sam cel co „Odbierz w Moje” w ZkWatchProsbaActions).
+              <Link
+                href={mojeClientHref}
+                className={zkWatchRowActionPickupClass}
+                title="Przejdź do odbioru w Moje zamówienia"
+              >
+                <IconPackageCheck size={13} className="shrink-0" strokeWidth={2.25} aria-hidden />
+                Odbierz w Moje
+              </Link>
+            ) : (subiektRealized || rowStatus?.kind === "close") && !archived ? null : (
             <ZkWatchProsbaActions
               archived={archived}
               pending={pending}
@@ -778,6 +782,7 @@ export function ZkWatchCard({
               onTeethDraftRequested={() => onTeethDraftRequested?.(watch.id)}
               ctaWatchId={watch.id}
             />
+            )}
 
             {!archived ? (
               <ZkWatchFollowUpButton

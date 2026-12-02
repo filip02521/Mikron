@@ -19,7 +19,11 @@ import { ShiftMenu } from "@/components/summary/ShiftMenu";
 import type { DailyPanelRunFn } from "@/components/summary/useDailyPanelRunner";
 import type { useZdAutomatOrderSheet } from "@/components/summary/useZdAutomatOrderSheet";
 import { buildZdEstimateLaunchHref } from "@/lib/orders/zd-estimate-supplier-scope";
-import { DAILY_PANEL_MARK_ORDERED_LABEL, DAILY_PANEL_MARK_ORDERED_PENDING } from "@/lib/orders/daily-panel-mark-ordered-copy";
+import {
+  DAILY_PANEL_MARK_ORDERED_LABEL,
+  DAILY_PANEL_MARK_ORDERED_PENDING,
+  dailyPanelMarkOrderedConfirmLabel,
+} from "@/lib/orders/daily-panel-mark-ordered-copy";
 import {
   IconAlertCircle,
   IconCalendar,
@@ -79,7 +83,8 @@ export function dailySupplierStatus(row: DailySupplierRowData): { text: string; 
   if (row.group === "shift") return { text: "Stan wystarcza", tone: "success" };
   if (row.zdToday && row.action?.kind === "ordered") return { text: "ZD z dziś", tone: "success" };
   const s = row.signal;
-  if (row.group === "early" && row.offPlanCount > 0) return { text: runsOut(row.offPlanCount), tone: "danger" };
+  // Poza planem dnia: zapas skończy się przed planowym zamówieniem, nie dziś — „Uwaga”, czerwień zostaje dla pilnych.
+  if (row.group === "early" && row.offPlanCount > 0) return { text: runsOut(row.offPlanCount), tone: "warning" };
   if (s && s.criticalCount > 0) return { text: `${stockSignalUrgentLabel(s.criticalCount)} · ${s.lineCount} poz.`, tone: "danger" };
   if (s && s.lineCount > 0) return { text: `${s.lineCount} poz. · ${formatPln(s.orderValue)}`, tone: "neutral" };
   const before = s?.beforeDeliveryCount || row.offPlanCount;
@@ -94,7 +99,7 @@ type ConfirmOrdered = (markOrdered: () => void) => void;
 
 export type DailySupplierAutomatControls = Pick<ReturnType<typeof useZdAutomatOrderSheet>, "start" | "startProposal" | "loadingId" | "error">;
 
-const actionButtonClass = "min-h-11 font-semibold sm:min-h-8";
+const actionButtonClass = "min-h-11 whitespace-nowrap font-semibold sm:min-h-8";
 
 /** Jedna szybka akcja wiersza — wynika z grupy (model), nie z miejsca na ekranie. */
 function RowAction({
@@ -312,16 +317,17 @@ export function DailySupplierRow({
     <li
       className={cn(
         // Telefon: nazwa na całą szerokość, pod nią stan i akcja w jednej linii (wiersz o ~1/3 niższy niż ze stosem).
-        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_9.5rem] sm:px-4 lg:px-5",
+        "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto_11.5rem] sm:px-4 lg:px-5",
         pending && "opacity-60"
       )}
       aria-busy={pending}
     >
-      <div className="col-span-2 flex min-w-0 items-start gap-1.5 sm:col-span-1">
+      {/* Telefon: nazwa i meta zawijają się w kilka linii — pole i strzałka trzymają się pierwszej linii. */}
+      <div className="col-span-2 flex min-w-0 items-start gap-1.5 sm:col-span-1 sm:items-center">
         {row.schedule && onToggle ? (
           <input
             type="checkbox"
-            className={cn("mt-1.5 h-5 w-5 shrink-0 sm:mt-1 sm:h-4 sm:w-4", checkboxBrandClass)}
+            className={cn("mt-3 h-5 w-5 shrink-0 sm:mt-0 sm:h-4 sm:w-4", checkboxBrandClass)}
             checked={!!checked}
             disabled={pending}
             onChange={onToggle}
@@ -340,7 +346,8 @@ export function DailySupplierRow({
         >
           <IconChevronRight size={16} aria-hidden className={cn("transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")} />
         </button>
-        <div className="min-w-0 flex-1">
+        {/* Nazwa i meta w jednej linii (zawijają się dopiero na wąskim ekranie) — wiersz o linię niższy, lista krótsza. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 max-sm:pt-1.5">
           {canOpen ? (
             <button
               type="button"
@@ -357,8 +364,9 @@ export function DailySupplierRow({
           ) : (
             <p className={panelTypography.rowTitle}>{row.supplierName}</p>
           )}
-          <p className={cn("mt-1 flex flex-wrap items-center gap-x-2 gap-y-1", panelTypography.rowMeta)}>
-            {source && SourceIcon ? (
+          <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", panelTypography.rowMeta)}>
+            {/* W „Zamów wcześniej” każdy wiersz jest „Poza planem” — odznaka powtarzałaby nagłówek karty. */}
+            {source && SourceIcon && row.group !== "early" ? (
               <Badge className="gap-1">
                 <SourceIcon size={12} aria-hidden />
                 {DAILY_SUPPLIER_SOURCE_LABEL[source]}
@@ -366,7 +374,7 @@ export function DailySupplierRow({
             ) : null}
             {row.overdueDays > 0 ? (
               <span className="tabular-nums text-amber-800">
-                zaległy {row.overdueDays} {polishPluralWord(row.overdueDays, "dzień", "dni", "dni")}
+                termin minął {row.overdueDays} {polishPluralWord(row.overdueDays, "dzień", "dni", "dni")} temu
               </span>
             ) : row.schedule ? (
               <span>termin dziś</span>
@@ -440,7 +448,7 @@ export function DailySupplierRow({
           open
           title={`Oznaczyć „${row.supplierName}” jako zamówione?`}
           message={`Ten dostawca ma ${stockSignalUrgentLabel(urgentCount)} ${polishPluralWord(urgentCount, "pozycję", "pozycje", "pozycji")} Do ZD w analizie Braki - upewnij się, że ZD jest przygotowane w Subiekcie. Po potwierdzeniu masz 10 sekund na cofnięcie.`}
-          confirmLabel="Zamówione"
+          confirmLabel={dailyPanelMarkOrderedConfirmLabel()}
           onCancel={() => setOrderedToConfirm(null)}
           onConfirm={() => {
             const go = orderedToConfirm;

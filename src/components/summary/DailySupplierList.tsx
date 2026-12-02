@@ -7,10 +7,12 @@ import { DailySupplierRow } from "@/components/summary/DailySupplierRow";
 import { useSupplierStockSignals } from "@/components/summary/SupplierStockSignal";
 import type { DailyPanelRunFn } from "@/components/summary/useDailyPanelRunner";
 import { useZdAutomatOrderSheet } from "@/components/summary/useZdAutomatOrderSheet";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/cn";
 import { polishPluralWord } from "@/lib/email/polish-plural";
+import { DAILY_PANEL_MARK_ORDERED_LABEL, dailyPanelMarkOrderedConfirmLabel } from "@/lib/orders/daily-panel-mark-ordered-copy";
 import {
   DAILY_SUPPLIER_GROUP_LABEL,
   DAILY_SUPPLIER_GROUP_ORDER,
@@ -56,6 +58,11 @@ const GROUP_PREVIEW: Record<DailySupplierGroup, [over: number, show: number]> = 
   done: [0, 0],
 };
 
+/** Karta „Dostawcy na dziś”: kolejka dnia i to, co z niej dziś zrobione. */
+export const DAILY_TODAY_SUPPLIER_GROUPS: readonly DailySupplierGroup[] = ["send", "order", "shift", "manual", "done"];
+/** Osobna karta pod prośbami: praca poza planem dnia, która może poczekać na resztę kolejki. */
+export const DAILY_LATER_SUPPLIER_GROUPS: readonly DailySupplierGroup[] = ["early"];
+
 /** Zbiorcze „Zamówione” dotyczy terminu harmonogramu — nie wiersza, w którym czeka albo poszło zamówienie automatu. */
 const canSelect = (r: DailySupplierRowData) => r.schedule != null && r.group !== "send" && r.group !== "done";
 
@@ -91,8 +98,16 @@ export function DailySupplierList({
   run,
   isScopePending,
   bulk,
+  groups = DAILY_SUPPLIER_GROUP_ORDER,
+  title = "Dostawcy na dziś",
+  showBrakiLink = true,
 }: {
   rows: readonly DailySupplierRowData[];
+  /** Grupy tej karty (kolejność jak w DAILY_SUPPLIER_GROUP_ORDER). Jedna grupa = karta bez nagłówka grupy. */
+  groups?: readonly DailySupplierGroup[];
+  title?: string;
+  /** Link „Wszystkie braki” pod listą. */
+  showBrakiLink?: boolean;
   /** Filtr źródła (z adresu); źródło bez wierszy działa jak brak filtra. */
   source?: DailySupplierSource | null;
   onSourceChange?: (next: DailySupplierSource | null) => void;
@@ -112,9 +127,10 @@ export function DailySupplierList({
   const { signals } = useSupplierStockSignals();
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<DailySupplierGroup>>(new Set());
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
-  const sourceCounts = useMemo(() => countDailySupplierSources(allRows), [allRows]);
+  const scopedRows = useMemo(() => allRows.filter((r) => groups.includes(r.group)), [allRows, groups]);
+  const sourceCounts = useMemo(() => countDailySupplierSources(scopedRows), [scopedRows]);
   const source = sourceIn && sourceCounts[sourceIn] > 0 ? sourceIn : null;
-  const rows = useMemo(() => (source ? allRows.filter((r) => r.sources.includes(source)) : allRows), [allRows, source]);
+  const rows = useMemo(() => (source ? scopedRows.filter((r) => r.sources.includes(source)) : scopedRows), [scopedRows, source]);
   const byGroup = useMemo(() => {
     const map = new Map<DailySupplierGroup, DailySupplierRowData[]>();
     for (const r of rows) {
@@ -124,9 +140,10 @@ export function DailySupplierList({
     }
     return map;
   }, [rows]);
-  if (!allRows.length) return null;
+  if (!scopedRows.length) return null;
+  const singleGroup = groups.length === 1 ? groups[0] : null;
   const openCount = rows.length - (byGroup.get("done")?.length ?? 0);
-  const allOpenCount = allRows.filter((r) => r.group !== "done").length;
+  const allOpenCount = scopedRows.filter((r) => r.group !== "done").length;
   const showChips = Boolean(onSourceChange) && DAILY_SUPPLIER_SOURCE_ORDER.filter((s) => sourceCounts[s] > 0).length > 1;
   const chip = (key: DailySupplierSource | null, label: string, count: number) => (
     <button
@@ -142,7 +159,7 @@ export function DailySupplierList({
   );
 
   // „Wszystkie” zaznacza tylko to, co widać — „Zamówione (N)” nie obejmie wiersza schowanego pod „Pokaż wszystkie”.
-  const visibleScheduledIds = DAILY_SUPPLIER_GROUP_ORDER.flatMap((g) =>
+  const visibleScheduledIds = groups.flatMap((g) =>
     visibleRows(g, byGroup.get(g) ?? [], expandedGroups.has(g))
       .filter(canSelect)
       .map((r) => r.supplierId)
@@ -160,6 +177,20 @@ export function DailySupplierList({
   const bulkAction =
     bulk && visibleScheduledIds.length > 0 ? (
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {/* Przycisk pojawia się z zaznaczeniem — wyłączony „Zamówione (0)” był tylko szumem w nagłówku.
+            Stoi przed polem: pole „Zaznacz wszystkie” nie ucieka spod kursora, więc drugi klik go odznacza,
+            zamiast trafić w „Oznacz jako zamówione”. */}
+        {selectedCount > 0 ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={bulk.isBulkPending}
+            className="h-11 sm:h-7"
+            onClick={() => (selectedCount > 1 || selectedWithUrgent > 0 ? setBulkConfirmOpen(true) : bulk.onBulkOrdered(selectedIds))}
+          >
+            {DAILY_PANEL_MARK_ORDERED_LABEL} ({selectedCount})
+          </Button>
+        ) : null}
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600 sm:min-h-0">
           <input
             type="checkbox"
@@ -169,23 +200,16 @@ export function DailySupplierList({
           />
           Zaznacz wszystkie
         </label>
-        {/* Przycisk pojawia się z zaznaczeniem — wyłączony „Zamówione (0)” był tylko szumem w nagłówku. */}
-        {selectedCount > 0 ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={bulk.isBulkPending}
-            className="h-11 sm:h-7"
-            onClick={() => (selectedCount > 1 || selectedWithUrgent > 0 ? setBulkConfirmOpen(true) : bulk.onBulkOrdered(selectedIds))}
-          >
-            Zamówione ({selectedCount})
-          </Button>
-        ) : null}
       </div>
     ) : null;
 
   return (
-    <section id={DAILY_SUPPLIER_LIST_ANCHOR} className={cn(dailyPanelQueueSectionScrollClass, dailyPanelQueueShellClass())}>
+    <section
+      id={singleGroup ? dailySupplierGroupAnchor(singleGroup) : DAILY_SUPPLIER_LIST_ANCHOR}
+      // Region całej karty tylko przy jednej grupie — przy kilku regionami są grupy, jak dotąd.
+      aria-label={singleGroup ? title : undefined}
+      className={cn(dailyPanelQueueSectionScrollClass, dailyPanelQueueShellClass())}
+    >
       {bulk ? (
         <ConfirmDialog
           open={bulkConfirmOpen}
@@ -204,7 +228,7 @@ export function DailySupplierList({
           ]
             .filter(Boolean)
             .join(" ")}
-          confirmLabel={`Zamówione (${selectedCount})`}
+          confirmLabel={`${dailyPanelMarkOrderedConfirmLabel()} (${selectedCount})`}
           pending={bulk.isBulkPending}
           onCancel={() => setBulkConfirmOpen(false)}
           onConfirm={() => {
@@ -214,12 +238,14 @@ export function DailySupplierList({
         />
       ) : null}
       <DailyPanelSubsectionBar
-        title="Dostawcy na dziś"
+        title={title}
+        // Karta jednej grupy: zdanie „dlaczego tu” stoi pod tytułem karty zamiast w nagłówku grupy.
+        description={singleGroup ? GROUP_REASON[singleGroup] : undefined}
         // Z chipami filtra liczba jest już w „Wszyscy N” — nagłówek jej nie powtarza, dopóki filtr nic nie zawęża.
         count={showChips && !source ? undefined : openCount}
         countUnit={{ one: "dostawca", few: "dostawcy", many: "dostawców" }}
         action={bulkAction}
-        compact
+        compact={!singleGroup}
       />
       {showChips ? (
         <div role="group" aria-label="Filtr źródła" className={cn("flex flex-wrap items-center gap-1.5 py-3", panelSubsectionInsetClass)}>
@@ -227,7 +253,7 @@ export function DailySupplierList({
           {DAILY_SUPPLIER_SOURCE_ORDER.filter((s) => sourceCounts[s] > 0).map((s) => chip(s, DAILY_SUPPLIER_SOURCE_LABEL[s], sourceCounts[s]))}
         </div>
       ) : null}
-      {DAILY_SUPPLIER_GROUP_ORDER.map((group) => {
+      {groups.map((group) => {
         const groupRows = byGroup.get(group);
         if (!groupRows?.length) return null;
         const expanded = expandedGroups.has(group);
@@ -237,15 +263,23 @@ export function DailySupplierList({
         return (
           <section
             key={group}
-            id={dailySupplierGroupAnchor(group)}
-            aria-label={label}
-            className={cn(dailyPanelQueueSectionScrollClass, "border-t border-slate-200")}
+            id={singleGroup ? undefined : dailySupplierGroupAnchor(group)}
+            aria-label={singleGroup ? undefined : label}
+            className={cn(dailyPanelQueueSectionScrollClass, !singleGroup && "border-t border-slate-200")}
           >
-            <div className={cn("flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pb-1.5 pt-4", panelSubsectionInsetClass)}>
-              <h5 className={panelTypography.sectionTitle}>{label}</h5>
-              <span className={cn("tabular-nums", panelTypography.rowMeta)}>{groupRows.length}</span>
-              <span className={panelTypography.rowMeta}>· {GROUP_REASON[group]}</span>
-            </div>
+            {singleGroup ? null : (
+              // Pasek grupy: tło `well` odcina grupę od wierszy, liczba jako odznaka — skan „ile czego” bez czytania.
+              <div
+                className={cn(
+                  "flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-slate-100 bg-slate-50 py-2",
+                  panelSubsectionInsetClass
+                )}
+              >
+                <h5 className="text-sm font-semibold text-slate-900">{label}</h5>
+                <Badge className="tabular-nums">{groupRows.length}</Badge>
+                <span className={cn("max-sm:basis-full", panelTypography.rowMeta)}>{GROUP_REASON[group]}</span>
+              </div>
+            )}
             {shown.length ? (
               <ul className="divide-y divide-slate-100">
                 {shown.map((row) => (
@@ -300,11 +334,13 @@ export function DailySupplierList({
           </section>
         );
       })}
-      <p className={cn("border-t border-slate-200 py-2.5 text-right", panelSubsectionInsetClass, panelTypography.rowMeta)}>
-        <Link href="/zakupy/braki" className="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900">
-          Wszystkie braki
-        </Link>
-      </p>
+      {showBrakiLink ? (
+        <p className={cn("border-t border-slate-200 py-2.5 text-right", panelSubsectionInsetClass, panelTypography.rowMeta)}>
+          <Link href="/zakupy/braki" className="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900">
+            Wszystkie braki
+          </Link>
+        </p>
+      ) : null}
       {automat.sheet}
     </section>
   );

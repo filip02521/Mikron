@@ -338,6 +338,8 @@ export function ZkWatchProsbaScopeModal({
               info: twId != null ? incomingByTwId[twId] : undefined,
               stockExempt: twId != null && teethExemptTwIds.has(twId),
               zkCoverage: lineCoverageByKey?.[line.key],
+              // Ten sam „dziś” co lista ZD niżej — termin, który minął, to spóźnienie, nie „bez terminu”.
+              todayKey: warsawTodayDateKey(),
             }),
           ];
         })
@@ -492,9 +494,9 @@ export function ZkWatchProsbaScopeModal({
               <span className="font-medium text-slate-900">
                 {orderCount} {plPozycja(orderCount)} do prośby
               </span>
-            ) : (
+            ) : attachCount > 0 ? (
               "Bez prośby"
-            )}
+            ) : null}
             {attachCount > 0 ? (
               <span className="text-indigo-800"> · {attachCount} podepniemy pod ZD</span>
             ) : null}
@@ -502,7 +504,7 @@ export function ZkWatchProsbaScopeModal({
           <div className="flex flex-col-reverse gap-2 sm:shrink-0 sm:flex-row sm:justify-end">
             {required ? (
               <Button type="button" variant="ghost" size="sm" onClick={handleClose} disabled={saving}>
-                Skonfiguruj później
+                Zdecyduję później
               </Button>
             ) : (
               <Button type="button" variant="ghost" size="sm" onClick={handleClose} disabled={saving}>
@@ -529,7 +531,7 @@ export function ZkWatchProsbaScopeModal({
                       ? attachCount > 0
                         ? `Zapisz i podepnij (${attachCount})`
                         : "Zapisz - bez prośby"
-                      : `Zapisz (${orderCount})`}
+                      : `Zapisz wybór (${orderCount})`}
             </Button>
           </div>
         </div>
@@ -720,8 +722,15 @@ export function ZkWatchProsbaScopeModal({
                         {availability.docs.map((doc) => (
                           <Fragment key={doc.dokNr}>
                             <dt className="font-mono text-slate-500">{doc.dokNr}</dt>
-                            <dd className={doc.deadline && doc.deadline < todayKey ? "text-amber-900" : "text-slate-700"}>
-                              {doc.deadline
+                            <dd
+                              className={
+                                doc.backorderOf || (doc.deadline && doc.deadline < todayKey) ? "text-amber-900" : "text-slate-700"
+                              }
+                            >
+                              {/* ZD braki: termin przepisany z formularza, dostawca towaru nie przysłał. */}
+                              {doc.backorderOf
+                                ? `braki${doc.backorderOf !== "ZD" ? ` z ${doc.backorderOf}` : ""} - termin niepewny`
+                                : doc.deadline
                                 ? doc.deadline < todayKey
                                   ? `termin minął ${shortDayLabel(doc.deadline)}`
                                   : `termin ${shortDayLabel(doc.deadline)}`

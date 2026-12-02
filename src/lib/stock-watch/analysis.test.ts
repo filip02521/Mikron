@@ -5,6 +5,7 @@ import {
   computeStockHealthScore,
   pairStockPieces,
   unitPricePerPiece,
+  zdPriceToCardUnit,
   type StockWatchInput,
 } from "@/lib/stock-watch/analysis";
 
@@ -89,8 +90,15 @@ describe("analyzeStockWatchItem", () => {
 });
 
 describe("unitPricePerPiece", () => {
-  it("cena ZD za paczkę dzielona przez sztuki w opakowaniu", () => {
-    expect(unitPricePerPiece(50, { unitsPerPackage: 5, documentUnitMode: "packages" })).toBe(10);
+  it("para paczka↔sztuka: cena karty paczki dzielona przez sztuki w paczce", () => {
+    expect(
+      unitPricePerPiece(50, { unitsPerPackage: 5, documentUnitMode: "packages", pricePerPackage: true })
+    ).toBe(10);
+  });
+
+  it("reguła opakowania w trybie paczek: cena z ZD już za sztukę karty (Subiekt bierze cenę z kartoteki)", () => {
+    // Triplex Cold Polymer: 2 szt./zbiorcze, ZD przed regułą i po niej po 101,76 zł.
+    expect(unitPricePerPiece(101.76, { unitsPerPackage: 2, documentUnitMode: "packages" })).toBe(101.76);
   });
 
   it("tryb wielokrotności sztuk: cena już za sztukę", () => {
@@ -102,6 +110,30 @@ describe("unitPricePerPiece", () => {
   it("brak / zerowa cena = null", () => {
     expect(unitPricePerPiece(null, null)).toBeNull();
     expect(unitPricePerPiece(0, null)).toBeNull();
+  });
+});
+
+describe("zdPriceToCardUnit", () => {
+  const rule = (preRuleMedianPrice: number | null, unitsPerPackage = 20) => ({
+    unitsPerPackage,
+    documentUnitMode: "packages" as const,
+    preRuleMedianPrice,
+  });
+
+  it("ręcznie wpisana cena paczki (≈ N × cena sprzed reguły) dzielona przez N", () => {
+    // Łyżka wyciskowa nr 2: ZD przed regułą po 4,45 zł/szt, po regule 89 zł za paczkę 20 szt (FZ: 20 × 4,45).
+    expect(zdPriceToCardUnit(89, rule(4.45))).toBe(4.45);
+  });
+
+  it("cena jak przed regułą (z kartoteki, także po podwyżce) zostaje", () => {
+    expect(zdPriceToCardUnit(112.64, rule(110.24))).toBe(112.64);
+    expect(zdPriceToCardUnit(29.02, rule(24.27, 2))).toBe(29.02);
+  });
+
+  it("bez cen sprzed reguły, bez reguły albo w trybie sztuk — bez zmian", () => {
+    expect(zdPriceToCardUnit(89, rule(null))).toBe(89);
+    expect(zdPriceToCardUnit(89, null)).toBe(89);
+    expect(zdPriceToCardUnit(89, { ...rule(4.45), documentUnitMode: "pieces_multiple" as const })).toBe(89);
   });
 });
 

@@ -1,4 +1,5 @@
 import { isFollowUpDue } from "@/lib/sales/notepad-follow-up";
+import { zkWatchStatusLabel } from "@/lib/sales/notepad-format";
 import { allZkWatchLinesCheckboxChecked } from "@/lib/sales/zk-watch-line-ui-state";
 import { buildZkWatchLineViews } from "@/lib/sales/zk-watch-lines";
 import type { ZkWatchOrderHints } from "@/lib/sales/zk-watch-order-link";
@@ -8,6 +9,8 @@ import type { SalesZkWatch } from "@/types/database";
 
 export const ZK_TODO_GROUP_KEY = "todo";
 export const ZK_TODO_GROUP_LABEL = "Do zrobienia";
+export const ZK_WAITING_GROUP_KEY = "waiting";
+export const ZK_WAITING_GROUP_LABEL = "Czeka na towar";
 
 /**
  * ZK, przy którym handlowiec ma coś do zrobienia: pozycja bez prośby, towar do odbioru
@@ -19,11 +22,30 @@ export function zkWatchNeedsAction(
   hints: ZkWatchOrderHints | undefined,
   referenceMs?: number
 ): boolean {
-  if ((hints?.uncoveredLineKeys?.length ?? 0) > 0) return true;
-  if ((hints?.regalWaitingLineKeys?.length ?? 0) > 0) return true;
-  if ((hints?.informacjaReadyLineKeys?.length ?? 0) > 0) return true;
-  if (isFollowUpDue(watch.follow_up_at, referenceMs)) return true;
+  return zkWatchTodoRank(watch, hints, referenceMs) !== null;
+}
 
+/**
+ * Ranga w „Do zrobienia” (mniejsza = wyżej), null = nic do zrobienia. Kolejność jak stan wiersza
+ * (zk-watch-row-status.ts): najpierw to, co kończy sprawę, potem towar dla klienta, potem praca handlowca —
+ * podobne zadania stoją obok siebie, więc robi się je jedno po drugim bez przełączania.
+ */
+export function zkWatchTodoRank(
+  watch: SalesZkWatch,
+  hints: ZkWatchOrderHints | undefined,
+  referenceMs?: number
+): number | null {
+  // Zrealizowane w Subiekcie liczy się jak odhaczone: wiersz pokazuje wtedy „Do zamknięcia” (ZkWatchCard).
+  const realized = zkWatchStatusLabel(watch) === "Zrealizowane";
+  if ((realized || zkWatchAllLinesChecked(watch, hints)) && !(hints?.regalWaitingLineKeys?.length ?? 0)) return 0;
+  if ((hints?.regalWaitingLineKeys?.length ?? 0) > 0) return 1;
+  if ((hints?.informacjaReadyLineKeys?.length ?? 0) > 0) return 2;
+  if ((hints?.uncoveredLineKeys?.length ?? 0) > 0) return 3;
+  if (isFollowUpDue(watch.follow_up_at, referenceMs)) return 4;
+  return null;
+}
+
+function zkWatchAllLinesChecked(watch: SalesZkWatch, hints: ZkWatchOrderHints | undefined): boolean {
   const lineViews = buildZkWatchLineViews(watch);
   const scoped = filterZkWatchProductLineViewsForScope(lineViews, watch, { showAllLines: false });
   return allZkWatchLinesCheckboxChecked({
@@ -37,7 +59,7 @@ export function zkWatchNeedsAction(
   });
 }
 
-/** Lista ZK: najpierw grupa „Do zrobienia”, pod nią pozostałe ZK po miesiącach. */
+/** Lista ZK: najpierw „Do zrobienia” (według rodzaju pracy), pod nią „Czeka na towar”; archiwum po miesiącach. */
 export function groupZkWatchesForList(
   watches: SalesZkWatch[],
   hintsByWatchId: Map<string, ZkWatchOrderHints> | undefined,
@@ -45,15 +67,25 @@ export function groupZkWatchesForList(
 ): ZkWatchMonthGroup[] {
   if (options?.archived) return groupZkWatchesByMonth(watches, options.referenceMs);
 
-  const todo: SalesZkWatch[] = [];
+  const todo: Array<{ watch: SalesZkWatch; rank: number }> = [];
   const rest: SalesZkWatch[] = [];
   for (const watch of watches) {
-    (zkWatchNeedsAction(watch, hintsByWatchId?.get(watch.id), options?.referenceMs) ? todo : rest).push(watch);
+    const rank = zkWatchTodoRank(watch, hintsByWatchId?.get(watch.id), options?.referenceMs);
+    if (rank === null) rest.push(watch);
+    else todo.push({ watch, rank });
   }
 
-  const months = groupZkWatchesByMonth(rest, options?.referenceMs);
-  if (todo.length === 0) return months;
-
-  const todoSorted = groupZkWatchesByMonth(todo, options?.referenceMs).flatMap((group) => group.watches);
-  return [{ key: ZK_TODO_GROUP_KEY, label: ZK_TODO_GROUP_LABEL, watches: todoSorted }, ...months];
+  // W obu grupach kolejność miesięcy jak dotąd (najstarsze najdłużej czekają); w „Do zrobienia” najpierw ranga.
+  // Czekające to jedna grupa bez podziału na miesiące: miesiąc wystawienia nie mówi, co zrobić,
+  // a termin dostawy stoi w kolumnie stanu wiersza.
+  const byMonth = (list: SalesZkWatch[]) => groupZkWatchesByMonth(list, options?.referenceMs).flatMap((group) => group.watches);
+  const monthOrder = new Map(byMonth(todo.map((t) => t.watch)).map((w, i) => [w.id, i]));
+  const todoSorted = [...todo]
+    .sort((a, b) => a.rank - b.rank || (monthOrder.get(a.watch.id) ?? 0) - (monthOrder.get(b.watch.id) ?? 0))
+    .map((t) => t.watch);
+  const waiting = byMonth(rest);
+  return [
+    ...(todoSorted.length ? [{ key: ZK_TODO_GROUP_KEY, label: ZK_TODO_GROUP_LABEL, watches: todoSorted }] : []),
+    ...(waiting.length ? [{ key: ZK_WAITING_GROUP_KEY, label: ZK_WAITING_GROUP_LABEL, watches: waiting }] : []),
+  ];
 }

@@ -186,14 +186,17 @@ export function ZdProductSettingsView({ product, canEdit }: { product: SubiektPr
 
   const piecesPerUnit =
     s?.packaging && s.packaging.documentUnitMode !== "pieces_multiple" ? s.packaging.unitsPerPackage : null;
-  const unitFor = (): { label: string; piecesPerUnit: number | null } =>
-    piecesPerUnit ? { label: s?.packaging?.packageLabel || "op.", piecesPerUnit } : { label: "szt", piecesPerUnit: null };
+  // ZD sprzed reguły „paczki” były w sztukach — bez przeliczenia.
+  const unitFor = (r?: Pick<ZdProductPurchaseRow, "qtyInPieces">): { label: string; piecesPerUnit: number | null } =>
+    piecesPerUnit && !r?.qtyInPieces
+      ? { label: s?.packaging?.packageLabel || "op.", piecesPerUnit }
+      : { label: "szt", piecesPerUnit: null };
   const pattern =
     history.status === "ok" && history.purchases.ok && history.sales.ok && history.purchases.rows.length > 0
       ? detectOnRequestPattern(
           history.purchases.rows.filter(isOnRequestDeliveryArrived).map((r: ZdProductPurchaseRow) => ({
             date: onRequestDeliveryDate({ fzDate: r.fzDate, zdDate: r.date }) ?? "",
-            pieces: r.qty * (piecesPerUnit ?? 1),
+            pieces: r.qty * (unitFor(r).piecesPerUnit ?? 1),
           })),
           history.sales.rows.map((x, i) => ({
             date: x.date,

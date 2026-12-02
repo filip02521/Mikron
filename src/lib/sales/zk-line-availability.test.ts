@@ -51,6 +51,33 @@ describe("assessZkLineAvailability", () => {
     expect(a.incomingFact).toMatch(/^20 szt\., wolne dla tego ZK/);
   });
 
+  it("ZD braki z terminem w przód nie jest „w drodze” — handlowiec widzi braki i niepewny termin", () => {
+    const braki = { dokNr: "ZD 18/M/10/2026", issued: "2026-10-02", deadline: "2026-11-14", qty: 20, backorderOf: "ZD 34/M/08/2026" };
+    const a = assessZkLineAvailability({ quantity: 2, stock: stock(0), info: info(inc({ docs: [braki] })), todayKey: TODAY });
+    expect(a).toMatchObject({ kind: "need", badge: "W brakach u dostawcy", chip: "W brakach", tone: "warning" });
+    expect(a.note).toMatch(/w brakach z ZD 34\/M\/08\/2026.*termin nie jest pewny/);
+    expect(a.docs).toEqual([braki]);
+    // Zwykłe ZD z terminem obok braków — dostawa jest pewna, braki nic nie zmieniają.
+    const both = assessZkLineAvailability({
+      quantity: 2,
+      stock: stock(0),
+      info: info(inc({ docs: [braki, { dokNr: "ZD 412/10/2026", issued: null, deadline: "2026-11-20", qty: 20 }] })),
+      todayKey: TODAY,
+    });
+    expect(both).toMatchObject({ kind: "transit", badge: "W drodze · do 20.11" });
+  });
+
+  it("ZD z terminem, który minął, to spóźnienie — nie „bez terminu”", () => {
+    const a = assessZkLineAvailability({
+      quantity: 2,
+      stock: stock(0),
+      info: info(inc({ docs: [{ dokNr: "ZD 7/09/2026", issued: null, deadline: "2026-10-20", qty: 20 }] })),
+      todayKey: TODAY,
+    });
+    expect(a).toMatchObject({ kind: "need", badge: "Spóźnione · termin 20.10", chip: "Spóźnione", tone: "warning" });
+    expect(a.note).toMatch(/minął 20\.10/);
+  });
+
   it("covered without a dated ZD still needs a decision", () => {
     const a = assessZkLineAvailability({
       quantity: 2,

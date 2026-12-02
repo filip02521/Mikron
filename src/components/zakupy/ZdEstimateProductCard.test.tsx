@@ -209,11 +209,29 @@ describe("ZdEstimateProductCard", () => {
     fireEvent.click(within(movement()).getByRole("button", { name: /^Sprzedaż \d/ }));
     expect(within(movement()).queryByText("Lab Ortho")).toBeNull();
     expect(within(movement()).getByText("Dostawa")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "własny" }));
+    fireEvent.click(screen.getByRole("button", { name: "własny zakres" }));
     fireEvent.change(screen.getByLabelText("Od"), { target: { value: "2026-09-10" } });
     fireEvent.change(screen.getByLabelText("Do"), { target: { value: "2026-09-20" } });
     expect(screen.getByText(/10\.09–20\.09\.2026/)).toBeTruthy();
     expect(screen.getByText("Brak sprzedaży w wybranym okresie.")).toBeTruthy();
+  });
+
+  it("ZD sprzed reguły opakowania: ilość w sztukach, bez mnożenia przez paczkę", async () => {
+    historyMock.mockResolvedValueOnce({
+      ...movementHistory,
+      purchases: {
+        ok: true,
+        rows: [{ ...movementHistory.purchases.rows[0]!, qtyInPieces: true }],
+      },
+    });
+    renderCard();
+    await screen.findByText("Przyjęto");
+    const movement = screen.getAllByRole("region", { name: "Ruch towaru" })[0]!;
+    // Ten sam ZD co wyżej (36), ale sprzed reguły 5 szt./worek: +36 szt, nie +180.
+    expect(within(movement).getAllByText("+36 szt").length).toBeGreaterThan(0);
+    expect(within(movement).queryByText("+180 szt")).toBeNull();
+    expect(screen.getAllByText("36 szt").length).toBeGreaterThan(0);
+    expect(screen.queryByText("36 worek")).toBeNull();
   });
 
   it("sprzedaż: kliknięty klient zawęża dokumenty, chip zdejmuje filtr", async () => {
@@ -246,9 +264,12 @@ describe("ZdEstimateProductCard", () => {
         pair: { role: "pack", unitsPerPack: 5, pieceDostepne: 7, packDostepne: 3, coverSzt: 72, partnerMissing: false },
       } as unknown as ManualZdEstimateLine,
     });
-    expect(screen.getByText("Dostępne - sztuki")).toBeTruthy();
-    expect(screen.getByText("Dostępne - worek (×5)")).toBeTruthy();
+    // Trzy składniki „Mamy już” (7 + 15 + 50 = 72) — sama suma stoi w „Dlaczego tyle”, nie drugi raz tutaj.
+    expect(screen.getByText("Na stanie - sztuki")).toBeTruthy();
+    expect(screen.getByText("Na stanie - worek (×5)")).toBeTruthy();
     expect(screen.getByText("15 szt")).toBeTruthy();
-    expect(screen.getByText("Pokrycie pary (z ZD)")).toBeTruthy();
+    expect(screen.getByText("Zamówione ZD")).toBeTruthy();
+    expect(screen.getByText("50 szt")).toBeTruthy();
+    expect(screen.queryByText("Pokrycie pary (z ZD)")).toBeNull();
   });
 });

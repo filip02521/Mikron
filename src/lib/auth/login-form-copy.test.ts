@@ -16,4 +16,12 @@ describe("login form copy", () => {
     expect(loginTitleForMode("reset")).toBe("Reset hasła");
     expect(loginSubtitleForMode("reset")).toContain("6-cyfrowy kod");
   });
+
+  it("wita zapamiętane konto w nagłówku, bez imienia wraca do „Zaloguj się”", () => {
+    // Imię wymyślone (repo publiczne).
+    expect(loginTitleForMode("quick", "Zenobia")).toBe("Cześć, Zenobia");
+    expect(loginTitleForMode("quick", null)).toBe("Zaloguj się");
+    expect(loginTitleForMode("picker", "Zenobia")).toBe("Zaloguj się");
+    expect(loginTitleForMode("reset", "Zenobia")).toBe("Reset hasła");
+  });
 });

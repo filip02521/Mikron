@@ -4,7 +4,12 @@
  */
 
 import { readFileSync, readdirSync, statSync } from "fs";
-import { join } from "path";
+import { join, relative, sep } from "path";
+
+/** Ścieżka względem repo z `/` — także na Windows (wyjątki i raport porównują `src/app/actions/…`). */
+function repoPath(file: string): string {
+  return relative(process.cwd(), file).split(sep).join("/");
+}
 
 const ACTIONS_DIR = join(process.cwd(), "src/app/actions");
 const TAG = "@service-role-ok";
@@ -30,12 +35,12 @@ function listActionFiles(dir: string): string[] {
 
 function main() {
   const files = listActionFiles(ACTIONS_DIR).filter(
-    (f) => !EXCLUDED_FILES.some((ex) => f.endsWith(ex))
+    (f) => !EXCLUDED_FILES.includes(repoPath(f))
   );
   const findings: string[] = [];
 
   for (const file of files) {
-    const rel = file.replace(process.cwd() + "/", "");
+    const rel = repoPath(file);
     const content = readFileSync(file, "utf-8");
     if (!content.includes("createAdminClient")) continue;
     if (!content.includes(TAG)) {

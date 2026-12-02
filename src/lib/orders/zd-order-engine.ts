@@ -64,6 +64,7 @@ import {
 } from "@/lib/orders/zd-estimate-manual";
 import { mapPool } from "@/lib/async/map-pool";
 import {
+  buildZdPackagingLookup,
   summarizePackOrderQty,
   type PackagingLookup,
   type ZdPackagingDocumentUnitMode,
@@ -1501,24 +1502,7 @@ export async function runZdOrderEngine(
     exclusions.map((e) => e.subiektTwId),
     { teethTwIds }
   );
-  const packagingLookup = new Map<number, PackagingLookup>();
-  for (const row of packaging) {
-    packagingLookup.set(row.subiektTwId, {
-      unitsPerPackage: row.unitsPerPackage,
-      packageLabel: row.packageLabel,
-      documentUnitMode: row.documentUnitMode,
-      orderMultiple: row.orderMultiple,
-    });
-  }
-  for (const pair of productPairs) {
-    const existing = packagingLookup.get(pair.packTwId);
-    packagingLookup.set(pair.packTwId, {
-      unitsPerPackage: pair.unitsPerPack,
-      packageLabel: existing?.packageLabel ?? "op.",
-      documentUnitMode: "packages",
-      orderMultiple: existing?.orderMultiple ?? null,
-    });
-  }
+  const packagingLookup = buildZdPackagingLookup(packaging, productPairs);
   let prosbaReservedByTwId: Map<number, ZdEstimateReservedOverlapSlice[]> | null = null;
   let prosbaOverlapCandidateTwIds: number[] | undefined;
   let prosbaOverlapResolved = false;

@@ -238,7 +238,7 @@ Wzorcem jest pulpit dyspozytora: wszystko pod ręką, gęsto, ale czytelnie. Gę
 
 Nowoczesność tutaj to spokój, nie efekt: jedna warstwa kart na tle, nagłówki na tle zamiast w ramkach, cienkie linie zamiast ciężkich cieni, jeden wyraźny stan „wybrane”, ciasna i równa skala tekstu. Każdy ekran składa się z tych samych pięciu warstw (Layout → „Anatomia ekranu”), więc przejście między modułami nie wymaga uczenia się nowego układu.
 
-Aplikacja ma motyw jasny i ciemny; każdy użytkownik wybiera Jasny, Ciemny albo Jak w systemie (Colors → „Motyw ciemny”). Nowe konto zaczyna od jasnego. Ciemne tło z gradientem marki występuje wyłącznie na ekranach logowania i nie jest motywem ciemnym. Tarcza marki (`BrandCardAccent`) pojawia się tylko w momentach marki: logowanie, strona 404, onboarding i puste stany pierwszego uruchomienia. Na ekranach pracy jej nie ma.
+Aplikacja ma motyw jasny i ciemny; każdy użytkownik wybiera Jasny, Ciemny albo Jak w systemie (Colors → „Motyw ciemny”). Nowe konto zaczyna od jasnego. Ciemne tło z gradientem marki występuje wyłącznie na ekranach logowania i nie jest motywem ciemnym: to zdjęcie magazynu (`public/auth/magazyn.webp`) pod gradientem `indigo-950` z logo i hasłem, na komputerze w panelu bocznym, na telefonie w pasie nad formularzem (`AuthScreenLayout`). Bez cytatów i bez ozdób za formularzem; jeden nagłówek, przy zapamiętanym koncie „Cześć, imię”. Tarcza marki (`BrandCardAccent`) pojawia się tylko w momentach marki: logowanie, strona 404, onboarding i puste stany pierwszego uruchomienia. Na ekranach pracy jej nie ma.
 
 Panel serwisu (`/serwis` i `/serwis/*`) ma własny świat, opisany w `DESIGN-serwis.md` i włączany klasą `.serwis-world`. Nadpisuje on tylko trzy rzeczy: paletę (fiolet atramentu pieczątki zamiast Petrolu w tych samych klasach `indigo-*` i `bg-primary`, grunt `--background`), szkielet (pas Serwisu u góry zamiast menu bocznego dla roli `serwis`) oraz słownik rubryk i pieczątek (w tym wersaliki etykiet rubryk). Wszystko inne w tym pliku obowiązuje w Serwisie bez zmian.
 
@@ -388,7 +388,7 @@ Formy są prostokątne, lekko zaokrąglone, a promień rośnie z wielkością el
 
 - 6px (`rounded-md`, `--radius`): przyciski, pola, odznaki, segmenty, alerty.
 - 8px (`rounded-lg`, `--radius-lg`): bloki zagnieżdżone w karcie, okna loadingu, chrome Kreatora.
-- 10px (`rounded-[var(--radius-panel)]`): karty paneli (`Card`, `surfaceCardClass`).
+- 10px (`rounded-[var(--radius-panel)]`): karty paneli (`Card`, `surfaceCardClass`) i okna (`ModalShell`, `modalPanelClass`). Tło warstwy wewnątrz karty bez `overflow-hidden` (pasek narzędzi, pierwszy i ostatni wiersz) bierze ten sam promień, inaczej jego kwadratowe rogi zasłaniają rogi karty.
 - Pełne zaokrąglenie: tylko liczniki w menu i paski postępu.
 
 Element wewnątrz karty nigdy nie ma większego promienia niż karta. Obramowania są jednopikselowe w tonach `line`. Kolorowego paska z boku karty, wiersza ani alertu nie stosujemy: stan pokazuje tło, odznaka albo ikona.
@@ -451,7 +451,7 @@ Pełny Petrol nigdy nie oznacza „wybrane”: należy do głównej akcji i licz
 - **Zakładki strony (`SectionTabNav`):** rząd linków na linii `line`, bez tła i bez ramki. Zakładka: Body Dense 500, `slate-600`, hover `slate-900`; wybrana `slate-900` z podkreśleniem 2px `indigo-600` przykrywającym linię. Licznik obok etykiety jako odznaka Tiny `slate-100`. Na telefonie rząd przewija się w poziomie.
 - **Kafle z licznikiem (`QueuePanelToolbar`):** zamiast zakładek, gdy widoki przełączają się w miejscu, a liczba jest pierwszym, co użytkownik chce wiedzieć (Przyjęcie towaru: Przyjęcie / Dziennik / Regał). Siatka 3 kolumn, kafel biały z ramką `line`; liczba 1.75rem 600, nazwa Body Dense 600, pod nią jedna linia Meta (od `sm`). Wybrany kafel: ramka i obrys 1px `indigo-600`, nazwa `indigo-800`. Bez kafla ikony. Semantyka zakładek (`role="tablist"`, strzałki) zostaje.
 - **Strona z zakładkami to jedna pozycja menu.** Hub z własnymi zakładkami (Karty dostawców: karty, terminy zamówień, urlopy, nieaktywni) ma w menu jedno wejście, podświetlone na każdej zakładce (`isSupplierHubPath` w `supplier-hub.ts`). Zakładki nie wracają do menu jako osobne pozycje.
-- **Grupa menu to jeden temat pracy**, nie jeden ekran: „Zamawianie” to tworzenie i przegląd ZD, „Dostawcy” to wszystko o dostawcy (karty, cenniki, poczta dostawców). Nowa funkcja trafia do istniejącej strony (zakładka, sekcja, rozwinięcie wiersza), zanim dostanie własną pozycję menu.
+- **Grupa menu to jeden temat pracy**, nie jeden ekran: „Zamawianie” to tworzenie i przegląd ZD, „Dostawcy i import” to wszystko o dostawcy i o tym, jak towar do nas trafia (karty, cenniki, poczta dostawców, przyjęcie, odprawy). Wyjątek: „Codziennie” zbiera kilka ekranów, które dział otwiera prawie każdego dnia (kolejność z wejść na produkcji), żeby nie trzeba było ich szukać w grupach tematycznych. Nowa funkcja trafia do istniejącej strony (zakładka, sekcja, rozwinięcie wiersza), zanim dostanie własną pozycję menu.
 
 ### Data Table
 
@@ -483,7 +483,9 @@ Ekran przeglądu wielu obiektów (Automat ZD): na górze Status Panel ze zdaniem
 
 ### Lista pracy na dziś
 
-Lista obiektów, przy których trzeba dziś coś zrobić (Panel dzienny → „Dostawcy na dziś”, `DailySupplierList`): jeden wiersz na obiekt, także gdy trafił na listę z kilku źródeł. Grupy mówią, co zrobić („Do wysłania”, „Do zamówienia”…), nie skąd wiersz się wziął; źródło to odznaka przy nazwie i chip filtra nad listą. Wiersz ma jeden stan (najwyżej kilka słów z liczbą) i jedną akcję po prawej, w wariancie Outline — pełny Petrol zostaje dla akcji strony. Reszta (szczegóły, rzadsze akcje) rozwija się strzałką pod wierszem, w bloku `well`. Nazwa obiektu otwiera jego kartę i ma cichą kreskę (`decoration-slate-300`). Długa grupa pokazuje podgląd i „Pokaż wszystkie (N)”. Liczba z nagłówka listy nie powtarza się w chipie „Wszyscy N”. Na telefonie nazwa zajmuje całą szerokość, a stan i akcja stoją pod nią w jednej linii.
+Lista obiektów, przy których trzeba dziś coś zrobić (Panel dzienny → „Dostawcy na dziś”, `DailySupplierList`): jeden wiersz na obiekt, także gdy trafił na listę z kilku źródeł. Grupy mówią, co zrobić („Do wysłania”, „Do zamówienia”…), nie skąd wiersz się wziął; źródło to odznaka przy nazwie i chip filtra nad listą. Nagłówek grupy to pasek `well` z nazwą (600), licznikiem w odznace i jednym zdaniem „dlaczego tu”. Wiersz to jedna linia: nazwa, a za nią w tej samej linii odznaka źródła i meta (termin, prośby); stan (najwyżej kilka słów z liczbą) i jedna akcja po prawej, w wariancie Outline — pełny Petrol zostaje dla akcji strony. Reszta (szczegóły, rzadsze akcje) rozwija się strzałką pod wierszem, w bloku `well`. Nazwa obiektu otwiera jego kartę i ma cichą kreskę (`decoration-slate-300`). Długa grupa pokazuje podgląd i „Pokaż wszystkie (N)”. Liczba z nagłówka listy nie powtarza się w chipie „Wszyscy N”. Na telefonie nazwa i meta zawijają się na całą szerokość, a stan i akcja stoją pod nimi w jednej linii.
+
+Strona idzie w kolejności pracy: najpierw kolejka dnia (karta „Dostawcy na dziś”, potem „Brak na stanie” i „Prośby handlowców”), a praca, która może poczekać, ma osobną kartę pod nią („Zamów wcześniej”: dostawcy poza planem, bez nagłówka grupy i bez odznaki źródła, bo każdy wiersz ma to samo źródło). Jej stan jest w tonie Uwaga, nie Błąd — czerwień zostaje dla pilnych. Nad listami stoi Status Panel ze zdaniem „N spraw do zrobienia dziś” i postępem dnia, bez spisu sekcji: rozbicie niosą nagłówki sekcji, a otwarta zakładka „Dziś” nie powtarza liczby ze zdania.
 
 ### Status Panel
 
@@ -491,7 +493,8 @@ Karta stanu na górze ekranu pracy: zdanie stanu z liczbą („433 pozycje czeka
 
 ### Ikony
 
-- **Zestaw:** `StrokeIcons` (`src/components/icons/StrokeIcons.tsx`): obrys 2, `currentColor`, siatka 24, domyślnie 20px, `aria-hidden`. Menu ma `NavIcon`, nagłówki sekcji `SectionHeadingIcon`. Nowej ikony nie bierz z innej biblioteki; dopisz ją do `StrokeIcons` w tym samym stylu.
+- **Zestaw:** `StrokeIcons` (`src/components/icons/StrokeIcons.tsx`): obrys 2, `currentColor`, siatka 24, domyślnie 20px, `aria-hidden`. Nagłówki sekcji mają `SectionHeadingIcon`, przełączniki obszaru i pas Serwisu `NavIcon`. Nowej ikony nie bierz z innej biblioteki; dopisz ją do `StrokeIcons` w tym samym stylu.
+- **Wyjątek — menu:** pozycje nawigacji (menu boczne, także zwinięte, dolny pasek i „Więcej” na telefonie) mają ilustrację 3D w białym kafelku (`NavIconTile`, 28px; 24px przy pozycji wciętej, 32px w „Więcej”). Pliki: `public/nav-icons/<klucz>.png`, 96×96, sam obiekt na białym tle — kafel, obwódkę i stan aktywny (obrys 2px Petrol) rysuje `.nav-icon-tile`; jest biały w obu motywach. Styl: „flat 3D clay”, Petrol `#0f7380` + jasny Petrol, biel, szarość, beż kartonu, jeden obiekt bez napisów; generowane lokalnie w ComfyUI (Z-Image Turbo). Każda pozycja menu ma własny klucz i własną ilustrację — dwie różne strony nie dzielą ikony (pilnuje `nav-icons-3d.test.ts`). Nowa pozycja menu = nowy klucz w `NavIconKey`, wpis w `NAV_ICONS_3D` i plik PNG; poza menu ilustracji 3D nie używaj.
 - **Kolor:** ikona przy tekście ma kolor tekstu albo `slate-400` (pomocnicza); ikona stanu ma kolor sygnału stanu.
 - **Ikona bez tekstu** (przycisk z samą ikoną) ma `aria-label` i pole dotyku min. 44px na telefonie.
 - **Emoji** tylko w treści użytkownika (reakcje w `EmojiPicker`). Stanu nie pokazuje znak ✓ ani ⚠ w tekście, tylko ikona z `StrokeIcons`.

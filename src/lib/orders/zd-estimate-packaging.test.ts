@@ -3,9 +3,11 @@ import {
   mapZdEstimateLineToManual,
   type ManualZdEstimateLine,
 } from "./zd-estimate-manual";
+import { unitPricePerPiece } from "@/lib/stock-watch/analysis";
 import {
   assertOrderMultiple,
   assertPackagingUnits,
+  buildZdPackagingLookup,
   computeZdPackOrderQty,
   effectiveZdDocumentUnits,
   filterOrderableLinesWithPackaging,
@@ -27,6 +29,22 @@ import {
   formatZdPackDialogPreview,
   parsePalletInput,
 } from "./zd-estimate-packaging";
+
+describe("buildZdPackagingLookup", () => {
+  it("cenę dzieli tylko para (karta paczki); reguła opakowania zostawia cenę karty", () => {
+    const lookup = buildZdPackagingLookup(
+      [
+        { subiektTwId: 166, unitsPerPackage: 2, packageLabel: "zbiorcze", documentUnitMode: "packages", orderMultiple: null },
+        { subiektTwId: 7, unitsPerPackage: 10, packageLabel: "karton", documentUnitMode: "packages", orderMultiple: 3 },
+      ],
+      [{ packTwId: 7, unitsPerPack: 48 }]
+    );
+    expect(unitPricePerPiece(101.76, lookup.get(166) ?? null)).toBe(101.76);
+    // Para wygrywa z regułą, etykieta i dobicie zostają z reguły.
+    expect(lookup.get(7)).toMatchObject({ unitsPerPackage: 48, packageLabel: "karton", orderMultiple: 3, pricePerPackage: true });
+    expect(unitPricePerPiece(96, lookup.get(7) ?? null)).toBe(2);
+  });
+});
 
 describe("formatZdPackCompactLabel", () => {
   it("skraca preset zbiorcze / karton / paczka", () => {

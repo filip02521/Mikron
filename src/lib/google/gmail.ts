@@ -2,7 +2,8 @@
  * Gmail użytkownika (OAuth, aplikacja „Internal” w Google Workspace Mikranu).
  * `gmail.send` — wysyłka (ląduje w „Wysłanych” nadawcy); `gmail.readonly` — odczyt maili od adresów /
  * domen z kart dostawców i zwrotów (Poczta dostawców, `supplier-mail/sync.ts`) oraz wątków wysłanych ZD.
- * Reszty skrzynki OnTime nie przegląda.
+ * Handlowiec łączy skrzynkę tylko do odczytu (cel `read`): lista maili z ostatnich dni na „ZK z maila”, treść
+ * otwieranego maila. Nic nie wysyła i niczego nie zapisuje w skrzynce.
  *
  * Env: GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_TOKEN_KEY
  * (32 bajty base64 — klucz AES do refresh tokenów w bazie: `openssl rand -base64 32`).
@@ -16,7 +17,12 @@ import { getAppUrl } from "@/lib/env/app-config";
 
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 export const GMAIL_READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
-const SCOPES = ["openid", "email", GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE];
+/** `send` — zakupy (wysyłka ZD, odprawy, odczyt odpowiedzi); `read` — handlowiec (ZK z maila). */
+export type GmailConnectPurpose = "send" | "read";
+const SCOPES: Record<GmailConnectPurpose, string[]> = {
+  send: ["openid", "email", GMAIL_SEND_SCOPE, GMAIL_READ_SCOPE],
+  read: ["openid", "email", GMAIL_READ_SCOPE],
+};
 const API_URL = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 /** Połączenie sprzed odczytu odpowiedzi (albo bez tej zgody) — trzeba połączyć ponownie. */
@@ -80,13 +86,18 @@ export function decryptToken(key: Buffer, enc: string): string {
 
 // ─── OAuth ────────────────────────────────────────────────────────────────
 
-export function buildGmailAuthUrl(cfg: GmailOAuthConfig, state: string, loginHint?: string): string {
+export function buildGmailAuthUrl(
+  cfg: GmailOAuthConfig,
+  state: string,
+  loginHint?: string,
+  purpose: GmailConnectPurpose = "send"
+): string {
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
     response_type: "code",
-    scope: SCOPES.join(" "),
+    scope: SCOPES[purpose].join(" "),
     // offline + consent: Google zawsze oddaje refresh token (także przy ponownym łączeniu).
     access_type: "offline",
     prompt: "consent",
@@ -126,7 +137,8 @@ async function postForm(url: string, body: Record<string, string>): Promise<Resp
 
 export async function exchangeGmailCode(
   cfg: GmailOAuthConfig,
-  code: string
+  code: string,
+  purpose: GmailConnectPurpose = "send"
 ): Promise<{ refreshToken: string; email: string; scope: string }> {
   const res = await postForm(TOKEN_URL, {
     code,
@@ -145,8 +157,11 @@ export async function exchangeGmailCode(
   const email = emailFromIdToken(json.id_token);
   const scope = json.scope ?? "";
   if (!json.refresh_token || !email) throw new Error("Google nie zwrócił danych konta — spróbuj ponownie.");
-  if (!scope.split(" ").includes(GMAIL_SEND_SCOPE)) {
+  if (purpose === "send" && !scope.split(" ").includes(GMAIL_SEND_SCOPE)) {
     throw new Error("Bez zgody na wysyłanie e-maili OnTime nie może wysyłać z Gmaila. Połącz ponownie i zaznacz zgodę.");
+  }
+  if (purpose === "read" && !scope.split(" ").includes(GMAIL_READ_SCOPE)) {
+    throw new Error("Bez zgody na odczyt poczty OnTime nie pokaże Twoich maili. Połącz ponownie i zaznacz zgodę.");
   }
   return { refreshToken: json.refresh_token, email, scope };
 }
@@ -725,6 +740,12 @@ export function messagePlainText(payload: GmailPart | undefined): string {
   return html ? htmlToText(decodeBase64Url(html.body!.data!, partCharset(html))) : (plainText ?? "");
 }
 
+/** Część text/html wiadomości (tabele zamówień: wiersze i komórki). null = wiadomość bez HTML. */
+export function messageHtml(payload: GmailPart | undefined): string | null {
+  const html = findPart(payload, "text/html");
+  return html?.body?.data ? decodeBase64Url(html.body.data, partCharset(html)) : null;
+}
+
 /** Linia otwierająca cytat: „Dnia … napisał(a):”, „On … wrote:”, „Am … schrieb”, Outlook „-----Original Message-----” / „From:”. */
 const QUOTE_START_LINE = new RegExp(
   `^\\s*(?:${QUOTE_LEAD}.{0,160}?(?:napisał|wrote|schrieb|a écrit)|-{2,}\\s*(?:Original Message|Oryginalna wiadomość|Ursprüngliche Nachricht|Wiadomość oryginalna)|(?:From|Od|Von|De):\\s.+)`,
@@ -881,6 +902,24 @@ export async function getGmailThreadId(accessToken: string, messageId: string): 
     `/messages/${encodeURIComponent(messageId)}?format=minimal&fields=threadId`
   );
   return m?.threadId ?? null;
+}
+
+/** Treść i HTML wiadomości jednym zapytaniem — ZK z maila czyta tabele z HTML. null = brak wiadomości. */
+export async function getGmailMessageTextAndHtml(accessToken: string, id: string): Promise<{ text: string; html: string | null } | null> {
+  const part = "filename,mimeType,headers,body/data";
+  const fields = `payload(${part},parts(${part},parts(${part},parts(${part}))))`;
+  const m = await gmailGet<GmailThreadMessage>(
+    accessToken,
+    `/messages/${encodeURIComponent(id)}?format=full&fields=${encodeURIComponent(fields)}`
+  );
+  if (!m) return null;
+  return { text: messagePlainText(m.payload), html: messageHtml(m.payload) };
+}
+
+/** Cała wiadomość jako plik .eml (MIME z załącznikami) — korpus testu wstecznego „ZK z maila”. null = brak wiadomości. */
+export async function getGmailMessageRaw(accessToken: string, id: string): Promise<Buffer | null> {
+  const m = await gmailGet<{ raw?: string }>(accessToken, `/messages/${encodeURIComponent(id)}?format=raw`);
+  return m?.raw ? Buffer.from(m.raw, "base64url") : null;
 }
 
 /** Pełna treść wiadomości bez cytatu (do podglądu w Poczcie dostawców). */

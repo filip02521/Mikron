@@ -15,7 +15,7 @@ import {
 import { useOperationsUpdates } from "@/components/operations/OperationsUpdatesContext";
 import { useTeethUpdates } from "@/components/zeby/TeethUpdatesContext";
 import { cn } from "@/lib/cn";
-import { NavIcon, navIconTileActiveClassForTone, navIconTileClassForTone } from "@/components/icons/NavIcon";
+import { NavIconTile } from "@/components/icons/NavIcon";
 import { MobileNavOverflowSheet } from "@/components/layout/MobileNavOverflowSheet";
 import {
   mobileNavAttentionIdleClass,
@@ -124,16 +124,7 @@ export function MobileOperationsNav({
                 title={item.description ?? item.label}
               >
                 <span className="relative flex flex-col items-center gap-0.5">
-                  <span
-                    className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-md",
-                      active
-                        ? navIconTileActiveClassForTone(item.tone)
-                        : navIconTileClassForTone(item.tone)
-                    )}
-                  >
-                    <NavIcon navKey={item.icon} size={18} />
-                  </span>
+                  <NavIconTile navKey={item.icon} size={28} active={active} />
                   {attentionBadge > 0 && !active ? (
                     <span
                       className={cn(

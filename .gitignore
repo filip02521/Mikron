@@ -70,3 +70,6 @@ scripts/backtest-zd-pl/out-*.txt
 # Impeccable: zrzuty przeglądu i strona wyboru — lokalne, nie do repo
 .impeccable/review/
 .impeccable/questions/
+
+# Podgląd maili systemowych (npm run email:preview)
+/tmp/email-previews/

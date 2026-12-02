@@ -5,6 +5,7 @@ import {
   collectProsbaAlreadyOrderedTwIds,
   computeFreeIncoming,
   zkLineIncomingCover,
+  sortIncomingDocs,
   sortProsbaOwnRequests,
   type ProsbaAlreadyOrderedInfo,
   type ProsbaIncoming,
@@ -116,6 +117,22 @@ describe("buildProsbaAlreadyOrderedView", () => {
     expect(view.details[1]).toBe("ZD 7/09 · 5 szt. · termin 03.09 minął - dostawa spóźniona");
     expect(view.details[2]).toBe("+45 szt. w innych otwartych ZD");
     expect(view.suggestNotify).toBe(true);
+    expect(view.confirmOnSubmit).toBe(false);
+  });
+
+  it("ZD braki z terminem w przód: „w brakach u dostawcy”, bez obietnicy terminu i bez pytania", () => {
+    const view = buildProsbaAlreadyOrderedView(
+      info({
+        incoming: incoming({
+          docs: [{ dokNr: "ZD 18/M/10/2026", issued: "2026-10-02", deadline: "2026-10-30", qty: 50, backorderOf: "ZD 34/M/08/2026" }],
+        }),
+      }),
+      { ...TODAY, requestedQty: 2 }
+    )!;
+    expect(view.tone).toBe("uncertain");
+    expect(view.badge).toBe("W brakach u dostawcy");
+    expect(view.details[1]).toBe("ZD 18/M/10/2026 · 50 szt. · z 02.10 · braki z ZD 34/M/08/2026 - termin niepewny");
+    expect(view.details.join(" ")).not.toMatch(/termin 30\.10/);
     expect(view.confirmOnSubmit).toBe(false);
   });
 
@@ -276,5 +293,19 @@ describe("pozycje z ZK — własne ZK nie zabiera dostawy samemu sobie", () => {
     // ZD z terminem, ale bez ilości — nic nie obiecuje.
     const noQty = incoming({ incoming: 20, available: 0, zkWaiting: 5, docs: [{ dokNr: "D", issued: null, deadline: "2026-10-20", qty: null }] });
     expect(zkLineIncomingCover(noQty, 5, "2026-10-12")).toMatchObject({ certain: false });
+  });
+});
+
+describe("sortIncomingDocs", () => {
+  it("ZD braki na końcu — dwa braki z wcześniejszym terminem nie wypychają prawdziwej dostawy", () => {
+    const braki1 = { dokNr: "ZD 5/M/09/2026", issued: null, deadline: "2026-10-14", qty: 4, backorderOf: "ZD 1/M/09/2026" };
+    const braki2 = { dokNr: "ZD 6/M/09/2026", issued: null, deadline: "2026-10-15", qty: 4, backorderOf: "ZD 2/M/09/2026" };
+    const real = { dokNr: "ZD 40/M/10/2026", issued: null, deadline: "2026-10-20", qty: 4 };
+    const late = { dokNr: "ZD 30/M/09/2026", issued: null, deadline: "2026-10-01", qty: 4 };
+    expect(sortIncomingDocs([braki1, braki2, late, real], "2026-10-12").map((d) => d.dokNr)).toEqual([
+      "ZD 40/M/10/2026",
+      "ZD 30/M/09/2026",
+    ]);
+    expect(sortIncomingDocs([braki2, braki1], "2026-10-12").map((d) => d.dokNr)).toEqual(["ZD 5/M/09/2026", "ZD 6/M/09/2026"]);
   });
 });

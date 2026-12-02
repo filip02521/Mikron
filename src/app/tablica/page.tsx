@@ -16,6 +16,7 @@ import {
   fetchSalesBoardAttentionSnapshot,
 } from "@/lib/data/department-board";
 import { Alert } from "@/components/ui/Alert";
+import { countPendingSurveysForSales } from "@/lib/data/sales-surveys";
 import { SalesAccountLinkRequired } from "@/components/sales/SalesAccountLinkRequired";
 import { SalesPreviewPageChrome } from "@/components/sales/SalesPreviewPageChrome";
 import {
@@ -165,6 +166,16 @@ export default async function SalesBoardPage({
     loadError = userFacingErrorText(e, "Nie udało się załadować tablicy.");
   }
 
+  // Zakładka „Ankiety” tylko na własnej tablicy (w podglądzie zespołu nie ma czego wypełniać);
+  // kierownik bez karty handlowca też ją ma — tam tworzy własne ankiety.
+  const surveysCount = readOnlyPreview
+    ? null
+    : salesPersonId
+      ? await countPendingSurveysForSales({ salesPersonId, profileId: user.id }).catch(() => null)
+      : isSalesManager(user.role)
+        ? 0
+        : null;
+
   const pageTitle =
     isTeamPreview && salesPersonName
       ? `Tablica: ${salesPersonName}`
@@ -188,6 +199,7 @@ export default async function SalesBoardPage({
       }
       currentSalesPersonId={salesPersonId}
       currentUserId={boardProfileId}
+      surveysCount={surveysCount}
     />
   );
 

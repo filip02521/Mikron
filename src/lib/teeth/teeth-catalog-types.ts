@@ -19,6 +19,8 @@ export type TeethProductLine =
   | "ivoclar_phonares_ii"
   | "ivoclar_vivodent_dcl"
   | "ivoclar_orthotyp_dcl"
+  | "ivoclar_vivodent_pe"
+  | "ivoclar_orthotyp_pe"
   | "major_super_lux"
   | "major_composite"
   | "major_dent"

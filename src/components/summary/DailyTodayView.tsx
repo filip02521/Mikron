@@ -32,6 +32,7 @@ export function DailyTodayView({
   etaQuantilesBySupplierId = {},
   automat,
   supplierList,
+  laterSupplierList,
 }: {
   workspace: SummaryWorkspaceData;
   verificationCount: number;
@@ -58,6 +59,8 @@ export function DailyTodayView({
   automat?: React.ReactNode;
   /** Lista „Dostawcy na dziś” — jeden wiersz na dostawcę. */
   supplierList?: React.ReactNode;
+  /** „Zamów wcześniej” — praca poza planem dnia, pod całą kolejką (także pod prośbami). */
+  laterSupplierList?: React.ReactNode;
 }) {
   const hasCancelled = workspace.salesCancelledNotices.length > 0;
   const showEmpty = !hasTodayWork && verificationCount === 0 && !hasCancelled;
@@ -99,6 +102,7 @@ export function DailyTodayView({
             <ForSomeoneRequests variant="stockOut" groups={workspace.stockOutLeft} sectionId="kolejka-brak-na-stanie" {...requestProps} />
           ) : null}
           {hasForSomeone ? <ForSomeoneRequests groups={workspace.forSomeoneLeft} {...requestProps} /> : null}
+          {laterSupplierList}
         </div>
       ) : (
         <>

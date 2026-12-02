@@ -75,6 +75,37 @@ html[data-sidebar="collapsed"] .sb-link .sb-link-icon {
   margin-top: 0;
 }
 
+/* Kafel ilustracji 3D w menu (NavIconTile). Celowo biały w obu motywach: ilustracja ma białe tło,
+   a biały kafel na ciemnym menu czyta się jak ikona aplikacji. Obwódka i stan aktywny z motywu. */
+.nav-icon-tile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 2px rgb(21 25 32 / 0.12),
+    0 0 0 1px var(--nav-icon-tile-ring);
+  --nav-icon-tile-ring: #e1e4e9;
+}
+.nav-icon-tile > img {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+.nav-icon-tile[data-active] {
+  box-shadow: 0 0 0 2px var(--color-indigo-600);
+}
+html[data-theme="dark"] .nav-icon-tile {
+  --nav-icon-tile-ring: #2c333d;
+  box-shadow: 0 0 0 1px var(--nav-icon-tile-ring);
+}
+html[data-theme="dark"] .nav-icon-tile[data-active] {
+  box-shadow: 0 0 0 2px #2aa3b0;
+}
+
 :root {
   /* Marka OnTime — grafit + jeden akcent petrol (#0f7380). */
   --brand-indigo: #0f7380;
@@ -2842,80 +2873,12 @@ main:has([data-zd-estimate-viewport]) [data-zd-estimate-viewport] {
   }
 }
 
-/* Tło logowania: tarcza OnTime „chodzi” — wskazówki i przerywany pierścień obracają się
-   bardzo wolno wokół środka tarczy (grupy są przesunięte translate() na środek, więc
-   origin 0 0 = oś zegara). Ruch ciągły = linear; tylko transform. */
-.auth-dial-hand,
-.auth-dial-orbit,
-.auth-dial-sweep {
-  transform-box: view-box;
-  transform-origin: 0 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .auth-dial-hand--minute {
-    animation: auth-dial-spin 90s linear infinite;
-  }
-  .auth-dial-hand--hour {
-    animation: auth-dial-spin 1080s linear infinite;
-  }
-  .auth-dial-orbit {
-    animation: auth-dial-spin 160s linear infinite;
-  }
-  .auth-dial-sweep {
-    animation: auth-dial-spin 40s linear infinite;
-  }
-}
-
-/* Bez ruchu: smuga sekundnika znika, tarcza zostaje statyczna. */
-@media (prefers-reduced-motion: reduce) {
-  .auth-dial-sweep {
-    display: none;
-  }
-}
-
-@keyframes auth-dial-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .auth-enter {
   animation: auth-enter 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .auth-card-enter {
   animation: auth-card-enter 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
-}
-
-@keyframes auth-quote-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes auth-quote-fade-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-.auth-quote-enter {
-  animation: auth-quote-fade-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.auth-quote-exit {
-  animation: auth-quote-fade-out 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes fadeIn {
@@ -2926,23 +2889,6 @@ main:has([data-zd-estimate-viewport]) [data-zd-estimate-viewport] {
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-/** Falista prawa krawędź ciemnego panelu logowania (desktop). */
-@media (min-width: 1024px) {
-  .auth-aside-bg {
-    clip-path: polygon(
-      0 0,
-      100% 0,
-      100% 14%,
-      91% 28%,
-      100% 46%,
-      89% 64%,
-      100% 80%,
-      100% 100%,
-      0 100%
-    );
   }
 }
 

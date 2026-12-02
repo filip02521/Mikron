@@ -19,6 +19,7 @@ import { DelegateModeBackground } from "@/components/moje/DelegatePreviewContext
 import { SalesAccountLinkRequired } from "@/components/sales/SalesAccountLinkRequired";
 import { SalesPageAlerts } from "@/components/sales/SalesPageAlerts";
 import { SystemNotice } from "@/components/ui/SystemNotice";
+import { MojeSurveysStrip } from "@/components/surveys/MojeSurveysStrip";
 import { canAccessOperations, isAdmin, isSalesAccount } from "@/lib/auth-roles";
 import {
   resolveMojePageContext,
@@ -238,6 +239,10 @@ export default async function MojePage({
 
       {loadError ? (
         <Alert tone="error">{loadError}</Alert>
+      ) : null}
+
+      {viewingOwnPanel && !isTeamPreview && !isDelegatePreview && salesPersonId && sessionUserId ? (
+        <MojeSurveysStrip salesPersonId={salesPersonId} profileId={sessionUserId} />
       ) : null}
 
       {viewingOwnPanel && !isTeamPreview && !isDelegatePreview ? (

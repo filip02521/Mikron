@@ -4,6 +4,10 @@
  */
 
 import type { ZdEstimateRunMode } from "@/lib/orders/zd-estimate-scope";
+import {
+  parseSalesWindowParam,
+  type ZdEstimateSalesWindow,
+} from "@/lib/orders/zd-estimate-sales-window";
 
 export type ZdEstimateScopeCandidate = {
   mode: ZdEstimateRunMode;
@@ -274,6 +278,11 @@ export type ZdEstimateLaunchQuery = {
   cechaId?: string | null;
   /** „1” = start z opcją „Do kolejnej dostawy”. */
   horizon?: string | null;
+  /** Okno sprzedaży do zachowania (wybór dostawcy w Kreatorze). */
+  od?: string | null;
+  do?: string | null;
+  /** „reczne” = okno ustawione ręcznie przez „Zmień”. */
+  okno?: string | null;
 };
 
 export type ZdEstimateLaunchParsed = {
@@ -284,6 +293,7 @@ export type ZdEstimateLaunchParsed = {
   grupaId: number | null;
   cechaId: number | null;
   leadTimeHorizon: boolean;
+  salesWindow: (ZdEstimateSalesWindow & { manual: boolean }) | null;
 };
 
 export function parseZdEstimateLaunchQuery(
@@ -301,6 +311,7 @@ export function parseZdEstimateLaunchQuery(
 
   const grupaId = Math.trunc(Number(q.grupaId));
   const cechaId = Math.trunc(Number(q.cechaId));
+  const window = parseSalesWindowParam(q.od, q.do);
 
   return {
     fromDaily,
@@ -310,6 +321,9 @@ export function parseZdEstimateLaunchQuery(
     grupaId: Number.isFinite(grupaId) && grupaId > 0 ? grupaId : null,
     cechaId: Number.isFinite(cechaId) && cechaId > 0 ? cechaId : null,
     leadTimeHorizon: String(q.horizon ?? "").trim() === "1",
+    salesWindow: window
+      ? { ...window, manual: String(q.okno ?? "").trim() === "reczne" }
+      : null,
   };
 }
 
@@ -319,11 +333,18 @@ export function parseZdEstimateLaunchQuery(
  */
 export function buildZdEstimateLaunchHref(
   supplierId: string,
-  opts?: { leadTimeHorizon?: boolean }
+  opts?: {
+    leadTimeHorizon?: boolean;
+    /** Tylko z Kreatora: zmiana dostawcy liczy się na tym samym oknie sprzedaży. */
+    salesWindow?: (ZdEstimateSalesWindow & { manual: boolean }) | null;
+  }
 ): string {
-  const base = `/zakupy/szacunek?from=daily&supplierId=${encodeURIComponent(supplierId)}&autorun=1`;
+  let href = `/zakupy/szacunek?from=daily&supplierId=${encodeURIComponent(supplierId)}&autorun=1`;
   // Kreator startuje z zaznaczoną opcją „Do kolejnej dostawy”.
-  return opts?.leadTimeHorizon ? `${base}&horizon=1` : base;
+  if (opts?.leadTimeHorizon) href += "&horizon=1";
+  const w = opts?.salesWindow;
+  if (w) href += `&od=${w.dataOd}&do=${w.dataDo}${w.manual ? "&okno=reczne" : ""}`;
+  return href;
 }
 
 /** Powiązanie dostawcy z grupą albo cechą Subiekta — do wyświetlenia (np. szuflada dostawcy). */

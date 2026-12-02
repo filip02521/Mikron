@@ -560,6 +560,8 @@ export type MyOrderZdFulfillmentSlot = {
   count: number;
   /** Termin z dnia złożenia — czekamy na korektę działu dostaw. */
   pendingConfirmation?: boolean;
+  /** ZD „braki” — numer poprzedniego ZD; termin niepewny (pendingConfirmation też true). */
+  backorderOf?: string | null;
 };
 
 export type MyOrderZdFulfillment = {
@@ -573,6 +575,11 @@ export type MyOrderZdFulfillment = {
   deadlineChange?: ZdFulfillmentDeadlineChangeDisplay | null;
   /** Termin ZD = dzień złożenia u dostawcy, jeszcze bez potwierdzenia. */
   pendingConfirmation?: boolean;
+  /**
+   * ZD „braki” (reszta, której dostawca nie przysłał) — numer poprzedniego ZD. Termin jest przepisany
+   * z formularza, więc pendingConfirmation też jest true: żadnych alarmów „spóźnione” ani obietnicy daty.
+   */
+  backorderOf?: string | null;
 };
 
 function hasStoredZdFulfillmentDeadline(
@@ -593,6 +600,7 @@ export function resolveZdFulfillmentFromOrder(
     | "zd_fulfillment_previous_deadline"
     | "zd_fulfillment_deadline_changed_at"
     | "zd_fulfillment_deadline_change_seen_at"
+    | "zd_fulfillment_backorder_of"
     | "ordered_at"
     | "action_at"
     | "status"
@@ -604,7 +612,8 @@ export function resolveZdFulfillmentFromOrder(
   if (!deadline || !parseDateOnly(deadline)) return null;
   const dokNr = order.zd_fulfillment_dok_nr?.trim();
   const deadlineChange = resolveZdFulfillmentDeadlineChangeDisplay(order, at);
-  const pendingConfirmation = resolvePlaceholderZdFulfillmentDeadlineFromOrder(order);
+  const backorderOf = order.zd_fulfillment_backorder_of?.trim() || null;
+  const pendingConfirmation = Boolean(backorderOf) || resolvePlaceholderZdFulfillmentDeadlineFromOrder(order);
   return {
     deadline,
     dokNr: dokNr || "ZD",
@@ -612,6 +621,7 @@ export function resolveZdFulfillmentFromOrder(
     source: "zd",
     deadlineChange,
     pendingConfirmation,
+    ...(backorderOf ? { backorderOf } : {}),
   };
 }
 
@@ -714,6 +724,7 @@ export function aggregateGroupZdEtaState(
         dokNr: f.dokNr,
         count: 1,
         pendingConfirmation: f.pendingConfirmation ?? false,
+        ...(f.backorderOf ? { backorderOf: f.backorderOf } : {}),
       });
     }
   }
@@ -745,6 +756,7 @@ export function aggregateGroupZdEtaState(
       slots: slots.length > 1 ? slots : undefined,
       deadlineChange,
       pendingConfirmation,
+      ...(primary.backorderOf ? { backorderOf: primary.backorderOf } : {}),
     },
     zdEtaPending: anyPending,
     zdEtaNoMatch: anyNoMatch,

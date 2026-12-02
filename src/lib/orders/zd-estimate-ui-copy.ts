@@ -896,6 +896,8 @@ export const ZD_ESTIMATE_UI = {
     "Koniec okna sprzedaży (zwykle ostatni dzień z faktur). Ręczna zmiana blokuje automatyczne daty z karty dostawcy.",
   advancedSalesWindowManualNote:
     "Okno sprzedaży ustawione ręcznie - daty nie nadpiszą się automatycznie z zapasu dostawcy ani z nazwy grupy.",
+  advancedSalesWindowKeptNote:
+    "Okno inne niż z karty tego dostawcy (np. zostało po zmianie zakresu).",
   boostPowerLabel: "Podbicie Do ZD",
   boostPowerAriaLabel:
     "Jak mocno tempo sprzedaży podnosi ilość w kolumnie Do ZD",
@@ -1008,6 +1010,10 @@ export const ZD_ESTIMATE_UI = {
   pairsModalHint:
     "Łączysz SKU paczki (kupowane na ZD) ze SKU sztuk (sprzedawane). Kreator scala sprzedaż i stany w sztukach, a na dokument zamawia wyłącznie paczkę. Przydatne, gdy w Subiekcie masz osobny towar „karton” i „sztuka”.",
   pairsIntroTitle: "1 paczka = N sztuk (demontaż)",
+  pairsAssembledKitTitle: "Zestaw składany u nas?",
+  pairsAssembledKitBody:
+    "Np. promocja „×3” ze sztuk, które dostawca sprzedaje pojedynczo - ustaw Skład, nie parę: zestaw nie pójdzie na ZD, a jego sprzedaż doliczy się do sztuk.",
+  pairsAssembledKitCta: "Ustaw jako Skład",
   pairsIntroBodySeed:
     "Wskaż, który towar to cała paczka (kupowana na ZD), a który pozycja na sztuki - oraz ile sztuk jest w paczce.",
   pairsIntroBodyManual:

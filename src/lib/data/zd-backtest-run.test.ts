@@ -43,15 +43,19 @@ describe("ocena przebiegu — szuka ustawień i zapisuje je jako params", () => 
     explodedBoms: 0,
     skipped: { excluded: 0, onRequest: 0 },
   };
-  it("wynik v3: params = najlepsze z siatki, warianty przy nich, postęp szukania do końca", async () => {
+  it("wynik v4: params = najlepsze z siatki, warianty przy nich z brakami i wielkością ZD, postęp szukania do końca", async () => {
     const progress: Array<{ phase: string; done: number; total: number }> = [];
     const r = await evaluateZdBacktest(input, ctx, async (p) => void progress.push(p));
-    expect(r.version).toBe(3);
+    expect(r.version).toBe(4);
     expect(r.params).not.toBeNull();
     expect(r.params).toEqual({ cycleDays: r.recommended!.cycleDays, targetDays: r.recommended!.targetDays });
     expect(r.variants.map((v) => v.key)).toEqual(["kreator", "automat", "pessimistic"]);
     expect(r.variants[1]!.settings).toBe(`${r.params!.cycleDays === 1 ? "codziennie" : `co ${r.params!.cycleDays} dni`}, cel ${r.params!.targetDays} dni`);
     expect(r.searched!.points).toBe(r.grid.length);
+    const a = r.variants[1]!.metrics;
+    expect(a.sizes!.orders).toBe(a.orders);
+    expect(a.sizes!.attempts).toBe(a.sizes!.orders + a.sizes!.nothing + a.sizes!.held + a.sizes!.deferred);
+    expect(a.stockouts).toBeDefined();
     const last = progress.at(-1)!;
     expect(last.phase).toBe("search");
     expect(last.done).toBe(last.total);

@@ -28,6 +28,9 @@ export default async function ZdEstimatePage({
     grupaId?: string;
     cechaId?: string;
     horizon?: string;
+    od?: string;
+    do?: string;
+    okno?: string;
   }>;
 }) {
   await requireZdEstimateAdmin("read");
@@ -52,6 +55,7 @@ export default async function ZdEstimatePage({
       resolveMessage: null,
       launchKey: null,
       leadTimeHorizon: parsed.leadTimeHorizon,
+      salesWindow: parsed.salesWindow,
     };
 
     if (parsed.supplierId) {

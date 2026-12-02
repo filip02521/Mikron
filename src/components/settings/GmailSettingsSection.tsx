@@ -19,6 +19,8 @@ export function GmailSettingsSection({
   canReadReplies = false,
   signature: savedSignature,
   unavailable = false,
+  purpose = "send",
+  shadowLearning = false,
 }: {
   connectedEmail: string | null;
   /** Połączenie ze zgodą na odczyt odpowiedzi dostawców (gmail.readonly). */
@@ -26,7 +28,12 @@ export function GmailSettingsSection({
   signature: string;
   /** Nie udało się odczytać połączenia z bazy — karta z komunikatem zamiast przycisków. */
   unavailable?: boolean;
+  /** `read` — handlowiec: tylko odczyt maili do „Nowe ZK z maila”, bez wysyłki i podpisu. */
+  purpose?: "send" | "read";
+  /** Skrzynka w pilotażu trybu cienia — OnTime sam czyta nowe maile z zamówieniami (sekcja 13 planu ZK z maila). */
+  shadowLearning?: boolean;
 }) {
+  const readOnly = purpose === "read";
   const router = useRouter();
   const signatureId = useId();
   const [pending, start] = useTransition();
@@ -69,7 +76,13 @@ export function GmailSettingsSection({
       <CardHeader
         inset
         title="Gmail"
-        description="Wysyłanie zamówień i odpowiedzi do dostawców z Twojej skrzynki. OnTime czyta tylko maile od adresów i domen z kart dostawców (Poczta dostawców w Asystencie) - reszty poczty nie przegląda."
+        description={
+          readOnly && shadowLearning
+            ? "Maile z zamówieniami klientów na ekranie „Nowe ZK z maila”. W pilotażu OnTime co 2 godziny sam czyta nowe maile wyglądające na zamówienie i porównuje je z Twoimi ZK, żeby lepiej rozpoznawać klientów i towary. Zapisuje tylko nadawcę, temat i odczytane pozycje, na 90 dni. Nic nie wysyła i niczego nie zmienia w skrzynce."
+            : readOnly
+            ? "Maile z zamówieniami klientów na ekranie „Nowe ZK z maila”. OnTime pokazuje maile z ostatnich 14 dni i czyta tylko ten, który otworzysz. Nic nie wysyła i niczego nie zmienia w skrzynce."
+            : "Wysyłanie zamówień i odpowiedzi do dostawców z Twojej skrzynki. OnTime czyta tylko maile od adresów i domen z kart dostawców (Poczta dostawców w Asystencie) - reszty poczty nie przegląda."
+        }
       />
       {unavailable ? (
         <p className={cn(settingCardInsetClass, "text-sm text-red-700")} role="alert">
@@ -80,11 +93,13 @@ export function GmailSettingsSection({
           {connectedEmail ? (
             <>
               <p className="text-sm text-slate-700">
-                Połączono: <span className="font-medium text-slate-900">{connectedEmail}</span>. Wysłane maile
-                zobaczysz w „Wysłanych” w Gmailu.
+                Połączono: <span className="font-medium text-slate-900">{connectedEmail}</span>.
+                {readOnly ? null : " Wysłane maile zobaczysz w „Wysłanych” w Gmailu."}
                 {!canReadReplies ? (
                   <span className="mt-1 block text-amber-800">
-                    Połącz ponownie i zgódź się na odczyt, żeby widzieć odpowiedzi dostawców w Poczcie dostawców (Asystent).
+                    {readOnly
+                      ? "Połącz ponownie i zgódź się na odczyt poczty, żeby wybierać maile z zamówieniami."
+                      : "Połącz ponownie i zgódź się na odczyt, żeby widzieć odpowiedzi dostawców w Poczcie dostawców (Asystent)."}
                   </span>
                 ) : null}
               </p>
@@ -108,7 +123,9 @@ export function GmailSettingsSection({
           ) : (
             <>
               <p className="text-sm text-slate-700">
-                Połącz swoje konto, żeby po utworzeniu ZD wysyłać zamówienie jednym kliknięciem.
+                {readOnly
+                  ? "Połącz swoje konto, żeby wybierać maile z zamówieniami klientów zamiast je wklejać."
+                  : "Połącz swoje konto, żeby po utworzeniu ZD wysyłać zamówienie jednym kliknięciem."}
               </p>
               <a
                 href="/api/google/connect?returnTo=/ustawienia"
@@ -129,7 +146,7 @@ export function GmailSettingsSection({
           {error}
         </p>
       ) : null}
-      {connectedEmail ? (
+      {connectedEmail && !readOnly ? (
         <div className={cn(settingCardInsetClass, "space-y-2 border-t border-slate-100")}>
           <label htmlFor={signatureId} className="text-sm font-medium text-slate-900">
             Podpis w mailach z OnTime

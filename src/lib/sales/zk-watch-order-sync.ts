@@ -73,6 +73,7 @@ export function individualOrderToZkLinkableOrder(
     zd_fulfillment_deadline_changed_at: order.zd_fulfillment_deadline_changed_at ?? null,
     zd_fulfillment_deadline_change_seen_at:
       order.zd_fulfillment_deadline_change_seen_at ?? null,
+    zd_fulfillment_backorder_of: order.zd_fulfillment_backorder_of ?? null,
     is_teeth: order.is_teeth ?? null,
     informacja_stock_out_reorder: order.informacja_stock_out_reorder ?? null,
     sales_acknowledged_at: order.sales_acknowledged_at ?? null,

@@ -20,6 +20,42 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  // ═══ 2026-11-30 — ANKIETY KIEROWNIKÓW ═══
+  {
+    id: "2026-11-30-manager-surveys",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "new",
+    audience: "sales",
+    title: "Kierownicy tworzą własne ankiety",
+    description:
+      "Kierownik handlowców ma na Tablicy w zakładce „Ankiety” przycisk „Nowa ankieta”. Przy tworzeniu wybiera odbiorców: „Mój zespół” (handlowcy z grup, którymi kieruje) albo „Cały dział”. Ankietę zespołu widzą, wypełniają i oglądają w wynikach tylko handlowcy z tego zespołu. Autor widzi odpowiedzi na bieżąco, a dział zakupów widzi wszystkie ankiety. Przy każdej ankiecie widać, kto pyta.",
+    link: { href: "/tablica/ankiety", label: "Otwórz ankiety" },
+  },
+  // ═══ 2026-11-30 — ZK: TOWAR W BRAKACH U DOSTAWCY ═══
+  {
+    id: "2026-11-30-zk-backorder-not-in-transit",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "fix",
+    audience: "sales",
+    title: "Towar w brakach u dostawcy nie udaje już „w drodze”",
+    description:
+      "Gdy dostawca przysłał tylko część zamówienia, Subiekt zapisuje resztę jako osobne ZD „braki”, z terminem przepisanym z pierwszego zamówienia. OnTime pokazywał to jako „W drodze · do …”. Teraz przy pozycji ZK, w formularzu prośby, w „Kiedy będzie?” i przy prośbie w Moje zobaczysz „W brakach u dostawcy” i informację, że termin nie jest pewny. Takiej pozycji nie podepniemy też pod dostawę bez prośby. Dostawa po terminie ma osobny stan „Spóźnione”.",
+    link: { href: "/zk", label: "Otwórz ZK czekające" },
+  },
+  // ═══ 2026-11-30 — PANEL DZIENNY: KOLEJNOŚĆ PRACY ═══
+  {
+    id: "2026-11-30-daily-panel-work-order",
+    version: "2026-11-30",
+    date: "2026-11-30",
+    category: "improvement",
+    audience: "operations",
+    title: "Panel dzienny: od góry w kolejności pracy",
+    description:
+      "Na górze jedno zdanie, ile spraw zostało na dziś, i pasek postępu. Pod nim dostawcy na dziś, a zaraz po nich prośby handlowców. Dostawcy poza planem („Zamów wcześniej”) mają własną kartę na samym dole, więc nie rozdzielają już kolejki dnia. Wiersz dostawcy mieści się w jednej linii, a grupy mają wyraźne paski z liczbą.",
+    link: { href: "/podsumowanie", label: "Otwórz panel dzienny" },
+  },
   // ═══ 2026-11-12 — ZK CZEKAJĄCE: DO ZROBIENIA NA GÓRZE ═══
   {
     id: "2026-11-12-zk-todo-group",

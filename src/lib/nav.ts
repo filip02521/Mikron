@@ -36,7 +36,20 @@ export type NavIconKey =
   | "zdCreator"
   | "stockWatch"
   | "customs"
-  | "mail";
+  | "mail"
+  // Każda pozycja menu ma własną ikonę (ilustracja 3D w menu) — bez wspólnej paczki / koperty dla kilku pozycji.
+  | "automat"
+  | "assistant"
+  | "priceList"
+  | "teethVerification"
+  | "teethShortage"
+  | "teethProducts"
+  | "shipments"
+  | "mailLearning"
+  | "serviceOrders"
+  | "serviceParts"
+  | "serviceLoaners"
+  | "serviceModels";
 
 export type NavTone = "indigo" | "amber" | "orange" | "emerald" | "sky" | "slate" | "violet";
 
@@ -75,8 +88,8 @@ export type NavGroup = {
 export const NAV_SECTION_TODAY = "Dziś";
 /** Zakupy / admin: przygotowanie i złożenie zamówień (Kreator ZD, grupowe, historia). */
 export const NAV_SECTION_ORDERING = "Zamawianie";
-/** Zakupy / admin: import i logistyka (odprawy, magazyn zewnętrzny, kurierzy). */
-export const NAV_SECTION_LOGISTICS = "Import i logistyka";
+/** Zakupy / admin: dostawcy, przyjęcie i import (karty, poczta, cenniki, magazyny, odprawy, kurierzy). */
+export const NAV_SECTION_SUPPLIERS_IMPORT = "Dostawcy i import";
 /** Admin: ludzie i dostęp (hub, konta, handlowcy, grupy, zgłoszenia). */
 export const NAV_SECTION_ADMIN = "Administracja";
 export const NAV_SECTION_TEAM = "Zespół";
@@ -213,6 +226,8 @@ export type NavBadges = {
   salesZkDue?: number;
   salesNotesDue?: number;
   salesTablica?: number;
+  /** Ankiety do wypełnienia — osobno, bo `salesTablica` nadpisuje na żywo licznik odpowiedzi tablicy. */
+  salesSurveys?: number;
   operationsNotatki?: number;
   departmentBoardQuestions?: number;
   serviceOverdueLoaners?: number;
@@ -249,7 +264,7 @@ function teethTodayNavItems(
       label: "Weryfikacja",
       mobileLabel: "Weryfikacja",
       description: "Listy zębów ze zdjęć - sprawdź i zatwierdź",
-      icon: "teeth",
+      icon: "teethVerification",
       tone: "indigo",
       tier: "primary",
       mobileSlot: "primary",
@@ -287,7 +302,7 @@ function teethSuppliersNavItems(): NavItem[] {
       label: "Braki",
       mobileLabel: "Braki",
       description: "Niedostępne warianty u dostawcy - ostrzeżenie przy prośbie",
-      icon: "catalog",
+      icon: "teethShortage",
       tone: "slate",
       tier: "compact",
       mobileSlot: "overflow",
@@ -357,10 +372,15 @@ export function teethNavGroups(badges: NavBadges = {}): NavGroup[] {
   return groups;
 }
 
-function operationsTodayItems(
-  badges: Pick<NavBadges, "nowe" | "weryfikacja" | "realizacja">
+/**
+ * „Codziennie”: to, co dział otwiera prawie każdego dnia (wejścia z produkcji, XI 2026: panel 443, Kreator 298,
+ * tablica 73, notatki 33, weryfikacja 25 na 30 dni). Przyjęcie towaru to praca magazynu — jest w „Dostawcy i import”.
+ */
+function operationsDailyItems(
+  role: UserRole,
+  badges: Pick<NavBadges, "nowe" | "weryfikacja" | "operationsNotatki" | "departmentBoardQuestions">
 ): NavItem[] {
-  return [
+  const items: NavItem[] = [
     {
       href: "/podsumowanie",
       label: "Panel dzienny",
@@ -372,6 +392,31 @@ function operationsTodayItems(
       highlight: true,
       mobileSlot: "primary",
       badge: badges.nowe,
+    },
+  ];
+  if (role === "admin" || role === "zakupy") {
+    items.push({
+      href: "/zakupy/szacunek",
+      label: "Kreator ZD",
+      mobileLabel: "Kreator",
+      description: "Lista do zamówienia z grupy",
+      icon: "zdCreator",
+      tone: "violet",
+      tier: "primary",
+      mobileSlot: "overflow",
+    });
+  }
+  items.push(
+    {
+      href: DEPARTMENT_BOARD_PROCUREMENT_PATH,
+      label: "Tablica",
+      mobileLabel: "Tablica",
+      description: "Ogłoszenia i pytania handlowców",
+      icon: "board",
+      tone: "indigo",
+      tier: "primary",
+      mobileSlot: "primary",
+      badge: badges.departmentBoardQuestions,
     },
     {
       href: "/weryfikacja",
@@ -385,33 +430,49 @@ function operationsTodayItems(
       badge: badges.weryfikacja,
     },
     {
-      href: "/kolejka",
-      label: "Przyjęcie towaru",
-      mobileLabel: "Magazyn",
-      description: "Przyjęcie i dziennik dostaw",
-      icon: "warehouse",
-      tone: "emerald",
-      tier: "primary",
-      mobileSlot: "primary",
-      badge: badges.realizacja,
-    },
-  ];
-}
-
-/** Zamawianie: Kreator ZD, braki i automat (admin + zakupy), formularz grupowy i archiwum zamówień. */
-function operationsOrderingItems(role: UserRole): NavItem[] {
-  const items: NavItem[] = [];
-  if (role === "admin" || role === "zakupy") {
-    items.push({
-      href: "/zakupy/szacunek",
-      label: "Kreator ZD",
-      mobileLabel: "Kreator",
-      description: "Lista do zamówienia z grupy",
-      icon: "zdCreator",
-      tone: "violet",
+      href: OPERATIONS_NOTATKI_PATH,
+      label: "Notatki",
+      mobileLabel: "Notatki",
+      description: "Notatki zespołu zakupów",
+      icon: "notepad",
+      tone: "indigo",
       tier: "primary",
       mobileSlot: "overflow",
-    });
+      badge: badges.operationsNotatki,
+    }
+  );
+  return items;
+}
+
+/** Przyjęcie towaru — praca magazynu; zakupy zaglądają tu rzadko, więc stoi w „Dostawcy i import”. */
+const receivingNavItem = (badges: Pick<NavBadges, "realizacja">): NavItem => ({
+  href: "/kolejka",
+  label: "Przyjęcie towaru",
+  mobileLabel: "Magazyn",
+  description: "Przyjęcie i dziennik dostaw",
+  icon: "warehouse",
+  tone: "emerald",
+  tier: "compact",
+  // Dolny pasek na telefonie bez zmian (Panel, Tablica, Weryfikacja, Magazyn) — mobileSlot nie zależy od grupy.
+  mobileSlot: "primary",
+  badge: badges.realizacja,
+});
+
+/** Zamawianie: historia, braki i automat (admin + zakupy) i formularz grupowy — Kreator ZD jest w „Codziennie”. */
+function operationsOrderingItems(role: UserRole): NavItem[] {
+  const items: NavItem[] = [
+    {
+      href: "/historia",
+      label: "Historia zamówień",
+      mobileLabel: "Historia",
+      description: "Archiwum zamówień",
+      icon: "history",
+      tone: "slate",
+      tier: "compact",
+      mobileSlot: "overflow",
+    },
+  ];
+  if (role === "admin" || role === "zakupy") {
     items.push({
       href: "/zakupy/braki",
       label: "Braki i zamówienia",
@@ -426,64 +487,28 @@ function operationsOrderingItems(role: UserRole): NavItem[] {
       href: "/zakupy/automat",
       label: "Automat ZD",
       description: "Rytm, backtest i KPI dostawców",
-      icon: "chartTrend",
+      icon: "automat",
       tone: "violet",
       tier: "compact",
       mobileSlot: "overflow",
     });
   }
-  items.push(
-    {
-      href: "/zamowienia/nowe",
-      label: "Zamówienie grupowe",
-      mobileLabel: "Grupowe",
-      description: "Formularz zbiorczy",
-      icon: "groupOrder",
-      tone: "slate",
-      tier: "compact",
-      mobileSlot: "overflow",
-    },
-    {
-      href: "/historia",
-      label: "Historia zamówień",
-      mobileLabel: "Historia",
-      description: "Archiwum zamówień",
-      icon: "history",
-      tone: "slate",
-      tier: "compact",
-      mobileSlot: "overflow",
-    }
-  );
+  items.push({
+    href: "/zamowienia/nowe",
+    label: "Zamówienie grupowe",
+    mobileLabel: "Grupowe",
+    description: "Formularz zbiorczy",
+    icon: "groupOrder",
+    tone: "slate",
+    tier: "compact",
+    mobileSlot: "overflow",
+  });
   return items;
 }
 
-function operationsTeamItems(badges: {
-  operationsNotatki?: number;
-  departmentBoardQuestions?: number;
-}): NavItem[] {
+/** Zespół (zwinięty): urlopy działu i — na początku miesiąca — podsumowanie; tablica i notatki są w „Codziennie”. */
+function operationsTeamItems(): NavItem[] {
   return [
-    {
-      href: DEPARTMENT_BOARD_PROCUREMENT_PATH,
-      label: "Tablica",
-      mobileLabel: "Tablica",
-      description: "Ogłoszenia i pytania handlowców",
-      icon: "board",
-      tone: "indigo",
-      tier: "primary",
-      mobileSlot: "primary",
-      badge: badges.departmentBoardQuestions,
-    },
-    {
-      href: OPERATIONS_NOTATKI_PATH,
-      label: "Notatki",
-      mobileLabel: "Notatki",
-      description: "Notatki zespołu zakupów",
-      icon: "notepad",
-      tone: "indigo",
-      tier: "primary",
-      mobileSlot: "overflow",
-      badge: badges.operationsNotatki,
-    },
     {
       href: "/urlopy",
       label: "Urlopy działu",
@@ -526,7 +551,7 @@ function supplierHubItemsForRole(role: UserRole, badges: Pick<NavBadges, "suppli
         href: "/zakupy/cenniki",
         label: "Cenniki",
         description: "Ceny z cennika dostawcy do Subiekta",
-        icon: "catalog",
+        icon: "priceList",
         tone: "violet",
         ...compact,
       },
@@ -535,7 +560,7 @@ function supplierHubItemsForRole(role: UserRole, badges: Pick<NavBadges, "suppli
         label: "Asystent",
         mobileLabel: "Asystent",
         description: "Poczta dostawców, przegląd skrzynki i kontrola potwierdzeń OC",
-        icon: "mail",
+        icon: "assistant",
         tone: "slate",
         // Asystent to hub: poczta dostawców + zgłoszenia ROL (każda sekcja ma swój licznik w zakładce).
         badge:
@@ -679,7 +704,7 @@ function adminCatalogMailItems(): NavItem[] {
       href: "/admin/produkty/zeby",
       label: "Produkty zębne",
       description: "Wyjątek od kontroli stanu",
-      icon: "catalog",
+      icon: "teethProducts",
       tone: "violet",
       ...compact,
     },
@@ -687,7 +712,15 @@ function adminCatalogMailItems(): NavItem[] {
       href: "/admin/wysylki",
       label: "Wysyłki OnTime",
       description: "Maile transakcyjne (dostawy, informacja, OTP)",
-      icon: "mail",
+      icon: "shipments",
+      tone: "violet",
+      ...compact,
+    },
+    {
+      href: "/admin/zk-z-maila",
+      label: "ZK z maila: nauka",
+      description: "Tryb cienia: czy gotowe na pilot",
+      icon: "mailLearning",
       tone: "violet",
       ...compact,
     },
@@ -696,24 +729,25 @@ function adminCatalogMailItems(): NavItem[] {
 }
 
 /**
- * Menu zakupów i admina — od codziennej pracy do konfiguracji:
- * Dziś → Zamawianie → Zespół → Dostawcy → Import i logistyka → (admin) Administracja → Katalog i poczta.
- * Codzienne sekcje stałe, rzadziej używane — zwijane.
+ * Menu zakupów i admina — kolejność z wejść na produkcji (XI 2026), od codziennej pracy do konfiguracji:
+ * Codziennie → Zamawianie → Dostawcy i import → Zespół (zwinięty) → (admin) Administracja → Katalog i poczta.
+ * „Codziennie” i „Zamawianie” stałe, reszta zwijana.
  */
 function operationsNavGroups(role: UserRole, badges: NavBadges): NavGroup[] {
   const groups: NavGroup[] = [
-    { title: NAV_SECTION_TODAY, items: operationsTodayItems(badges) },
+    { title: NAV_SECTION_DAILY, items: operationsDailyItems(role, badges) },
     { title: NAV_SECTION_ORDERING, items: operationsOrderingItems(role) },
-    { title: NAV_SECTION_TEAM, items: operationsTeamItems(badges) },
     {
-      title: NAV_SECTION_SUPPLIERS,
-      items: supplierHubItemsForRole(role, badges),
+      // Jeden temat: wszystko o dostawcy i o tym, jak towar do nas trafia (dawniej „Dostawcy” + „Import i logistyka”).
+      title: NAV_SECTION_SUPPLIERS_IMPORT,
+      items: [...supplierHubItemsForRole(role, badges), receivingNavItem(badges), ...logisticsItems(badges)],
       collapsible: true,
     },
     {
-      title: NAV_SECTION_LOGISTICS,
-      items: logisticsItems(badges),
+      title: NAV_SECTION_TEAM,
+      items: operationsTeamItems(),
       collapsible: true,
+      defaultCollapsed: true,
     },
   ];
 
@@ -831,7 +865,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Zlecenia",
       mobileLabel: "Zlecenia",
       description: "Sprzęt klientów w naprawie",
-      icon: "verification",
+      icon: "serviceOrders",
       tone: "sky",
       tier,
       highlight: true,
@@ -842,7 +876,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Części serwisowe",
       mobileLabel: "Części",
       description: "Stany części i zgłoszone braki",
-      icon: "warehouse",
+      icon: "serviceParts",
       tone: "sky",
       tier,
       mobileSlot,
@@ -852,7 +886,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Sprzęt zastępczy",
       mobileLabel: "Zamienniki",
       description: "Kto ma który egzemplarz i od ilu dni",
-      icon: "truck",
+      icon: "serviceLoaners",
       tone: "sky",
       tier,
       badge: badges.serviceOverdueLoaners,
@@ -863,7 +897,7 @@ function serviceNavItems(badges: NavBadges): NavItem[] {
       label: "Katalog modeli",
       mobileLabel: "Modele",
       description: "Części do naprawy danego modelu",
-      icon: "catalog",
+      icon: "serviceModels",
       tone: "sky",
       tier,
       mobileSlot,
@@ -1023,12 +1057,12 @@ export function navForRole(
       href: "/tablica",
       label: "Tablica",
       mobileLabel: "Tablica",
-      description: "Pytania i odpowiedzi z działem zakupów",
+      description: "Pytania do zakupów i ankiety",
       icon: "board",
       tone: "indigo",
       tier: "primary",
       mobileSlot: "primary",
-      badge: badges.salesTablica,
+      badge: (badges.salesTablica ?? 0) + (badges.salesSurveys ?? 0),
     },
   ];
 
@@ -1175,6 +1209,7 @@ export function pageTitle(pathname: string): string {
     if (pathname.startsWith("/admin/zgloszenia")) return "Zgłoszenia";
     if (pathname.startsWith("/admin/handlowcy")) return "Handlowcy";
     if (pathname.startsWith("/admin/wysylki")) return "Wysyłki OnTime";
+    if (pathname.startsWith("/admin/zk-z-maila")) return "ZK z maila: nauka";
     if (pathname.startsWith("/admin/mail")) return "Wysyłki Ivoclar";
     if (pathname.startsWith("/admin/produkty/zeby")) return "Produkty zębne";
     if (pathname.startsWith("/admin/produkty")) return "Katalog produktów";

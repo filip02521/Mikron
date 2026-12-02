@@ -23,7 +23,7 @@ test.describe("Login auth API contracts", () => {
     await page.goto("/login", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("option").first()).toBeVisible();
     await page.getByRole("option").first().click();
-    await page.getByLabel("Hasło").fill("test-haslo");
+    await page.getByLabel("Hasło", { exact: true }).fill("test-haslo");
     await page.getByRole("button", { name: "Zaloguj się" }).click();
 
     await expect.poll(() => loginBody).not.toBeNull();

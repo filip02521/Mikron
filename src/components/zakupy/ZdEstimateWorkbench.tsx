@@ -231,7 +231,7 @@ import {
 import {
   nextDataOdAfterDataDoChange,
   resolveLaunchDniZapasu,
-  shouldApplyStockSalesWindow,
+  salesWindowForScopePick,
   type ZdEstimateSalesWindowSource,
 } from "@/lib/orders/zd-estimate-sales-window";
 import { isZdEstimatePendingReview } from "@/lib/orders/zd-estimate-confidence-ui";
@@ -497,6 +497,8 @@ export type ZdEstimateLaunchProps = {
   launchKey: string | null;
   /** Start z zaznaczoną opcją „Do kolejnej dostawy” (link z panelu Braki). */
   leadTimeHorizon?: boolean;
+  /** Okno sprzedaży zachowane przy wyborze dostawcy w Kreatorze (zamiast okna z karty). */
+  salesWindow?: { dataOd: string; dataDo: string; manual: boolean } | null;
 };
 
 function launchHasRunnableScope(launch: ZdEstimateLaunchProps | null | undefined) {
@@ -979,6 +981,10 @@ export function ZdEstimateWorkbench({
           )
         : prepFormSession?.selectedCecha ?? null
   );
+  /** Na stronie był już zakres → zmiana zakresu nie rusza okna sprzedaży (salesWindowForScopePick). */
+  const [scopeWasPicked, setScopeWasPicked] = useState(
+    () => selectedGroup != null || selectedCecha != null
+  );
   const [supplierId, setSupplierId] = useState<string | null>(() => {
     if (launch) {
       if (launch.mode === "grupa") {
@@ -1081,6 +1087,7 @@ export function ZdEstimateWorkbench({
     );
   });
   const [dataOd, setDataOd] = useState(() => {
+    if (launch?.salesWindow) return launch.salesWindow.dataOd;
     if (!launch && prepFormSession?.dataOd) {
       return prepFormSession.dataOd;
     }
@@ -1103,9 +1110,10 @@ export function ZdEstimateWorkbench({
     });
     return salesWindowFromDniZapasu(n, bootstrap.salesEndKey).dataOd;
   });
-  const [dataDo, setDataDo] = useState(
-    () =>
-      !launch && prepFormSession?.dataDo
+  const [dataDo, setDataDo] = useState(() =>
+    launch?.salesWindow
+      ? launch.salesWindow.dataDo
+      : !launch && prepFormSession?.dataDo
         ? prepFormSession.dataDo
         : bootstrap.defaultWindow.dataDo
   );
@@ -1114,9 +1122,12 @@ export function ZdEstimateWorkbench({
    * Zmiana „Dni zapasu” wraca do stock (świadome przeliczenie okna).
    */
   const [salesWindowSource, setSalesWindowSource] =
-    useState<ZdEstimateSalesWindowSource>(
-      () =>
-        !launch && prepFormSession?.salesWindowSource
+    useState<ZdEstimateSalesWindowSource>(() =>
+      launch?.salesWindow
+        ? launch.salesWindow.manual
+          ? "manual"
+          : "stock"
+        : !launch && prepFormSession?.salesWindowSource
           ? prepFormSession.salesWindowSource
           : "stock"
     );
@@ -1457,6 +1468,8 @@ export function ZdEstimateWorkbench({
   const [settingsLiveMessage, setSettingsLiveMessage] = useState<string | null>(
     null
   );
+  /** Nieudany zapis preferencji — ten sam toast, ale ostrzeżenie zamiast „Lista na bieżąco”. */
+  const [settingsLiveFailed, setSettingsLiveFailed] = useState(false);
   const [paramInfo, setParamInfo] = useState<Record<string, unknown> | null>(null);
   const [meta, setMeta] = useState<RunMeta | null>(null);
   const {
@@ -1729,7 +1742,8 @@ export function ZdEstimateWorkbench({
   // Pochodna zamiast effect — errorTitle żyje tylko gdy errorMessage żyje.
   const effectiveErrorTitle = errorMessage ? errorTitle : null;
 
-  const flashSettingsLive = useCallback((message: string) => {
+  const flashSettingsLive = useCallback((message: string, failed = false) => {
+    setSettingsLiveFailed(failed);
     setSettingsLiveMessage(message);
   }, []);
 
@@ -1824,8 +1838,11 @@ export function ZdEstimateWorkbench({
     void actionSaveZdEstimateUiPrefs({ patch }).then((res) => {
       if (!res.ok) {
         prefsDirtyRef.current = true;
+        // Surowy błąd bazy (np. „could not load library…”) tylko w konsoli — użytkownikowi skutek.
+        console.warn("[zd-estimate] zapis preferencji", res.message);
         flashSettingsLive(
-          res.message || "Nie udało się zapisać preferencji kreatora."
+          "Nie zapisano ustawień widoku (kolumny, sortowanie, zapas). Lista liczy się normalnie.",
+          true
         );
         return;
       }
@@ -3216,6 +3233,7 @@ export function ZdEstimateWorkbench({
       setScopeMode(payload.scopeMode);
       setSelectedGroup(payload.selectedGroup ?? null);
       setSelectedCecha(payload.selectedCecha ?? null);
+      if (payload.selectedGroup || payload.selectedCecha) setScopeWasPicked(true);
       setGroupQuery(payload.groupQuery ?? payload.selectedGroup?.grt_Nazwa ?? "");
       setCechaQuery(payload.cechaQuery ?? payload.selectedCecha?.ctw_Nazwa ?? "");
       setSupplierId(payload.supplierId ?? null);
@@ -3523,6 +3541,8 @@ export function ZdEstimateWorkbench({
     if (mode === scopeMode) return;
     requestScopeChangeWithSessionGuard(() => {
       void endExternalSession();
+      // grupa ↔ cecha czyści wybór; okno ma przetrwać kolejny wybór zakresu.
+      if (scopeSelected) setScopeWasPicked(true);
       setScopeMode(mode);
       setFeedback(null);
       setErrorMessage(null);
@@ -3574,10 +3594,15 @@ export function ZdEstimateWorkbench({
           scopeLabel: group.grt_Nazwa,
         })
       );
-      if (shouldApplyStockSalesWindow(salesWindowSource)) {
-        setDataOd(applied.dataOd);
-        setDataDo(applied.dataDo);
-      }
+      const nextWindow = salesWindowForScopePick({
+        source: salesWindowSource,
+        hadScope: scopeWasPicked || scopeSelected,
+        current: { dataOd, dataDo },
+        card: applied,
+      });
+      setDataOd(nextWindow.dataOd);
+      setDataDo(nextWindow.dataDo);
+      setScopeWasPicked(true);
       requestAnimationFrame(() => {
         scrollZdEstimateIntoView(ZD_ESTIMATE_POLICZ_CTA_ID, {
           behavior: "smooth",
@@ -3632,10 +3657,15 @@ export function ZdEstimateWorkbench({
           scopeLabel: cecha.ctw_Nazwa,
         })
       );
-      if (shouldApplyStockSalesWindow(salesWindowSource)) {
-        setDataOd(applied.dataOd);
-        setDataDo(applied.dataDo);
-      }
+      const nextWindow = salesWindowForScopePick({
+        source: salesWindowSource,
+        hadScope: scopeWasPicked || scopeSelected,
+        current: { dataOd, dataDo },
+        card: applied,
+      });
+      setDataOd(nextWindow.dataOd);
+      setDataDo(nextWindow.dataDo);
+      setScopeWasPicked(true);
       requestAnimationFrame(() => {
         scrollZdEstimateIntoView(ZD_ESTIMATE_POLICZ_CTA_ID, {
           behavior: "smooth",
@@ -3732,10 +3762,7 @@ export function ZdEstimateWorkbench({
             scopeLabel: next.grt_Nazwa,
           })
         );
-        if (shouldApplyStockSalesWindow(salesWindowSource)) {
-          setDataOd(applied.dataOd);
-          setDataDo(applied.dataDo);
-        }
+        // Ten sam zakres z innym dostawcą: okno sprzedaży zostaje (salesWindowForScopePick, hadScope).
         return;
       }
 
@@ -3769,10 +3796,6 @@ export function ZdEstimateWorkbench({
             scopeLabel: next.ctw_Nazwa,
           })
         );
-        if (shouldApplyStockSalesWindow(salesWindowSource)) {
-          setDataOd(applied.dataOd);
-          setDataDo(applied.dataDo);
-        }
       }
     },
     // clearEstimateResult jest stabilne (tylko stabilne settery) — pomijane w deps.
@@ -3782,7 +3805,6 @@ export function ZdEstimateWorkbench({
       bootstrap.suppliers,
       bootstrap.todayKey,
       lines,
-      salesWindowSource,
       scopeMode,
       selectedCecha,
       selectedGroup,
@@ -3810,14 +3832,14 @@ export function ZdEstimateWorkbench({
       }
       if (!s?.dniZapasu) return;
       setDniZapasu(String(s.dniZapasu));
-      if (shouldApplyStockSalesWindow(salesWindowSource)) {
-        setDataOd(
-          salesWindowFromDniZapasu(
-            s.dniZapasu,
-            dataDo || bootstrap.salesEndKey
-          ).dataOd
-        );
-      }
+      setDataOd(
+        salesWindowForScopePick({
+          source: salesWindowSource,
+          hadScope: scopeWasPicked || scopeSelected,
+          current: { dataOd, dataDo },
+          card: salesWindowFromDniZapasu(s.dniZapasu, dataDo || bootstrap.salesEndKey),
+        }).dataOd
+      );
     };
 
     if (!affectsScope) {
@@ -3831,11 +3853,18 @@ export function ZdEstimateWorkbench({
     });
   };
 
+  // Okno z karty dostawcy (jak po pierwszym wyborze zakresu), nie z pola zapasu.
+  const cardSalesWindow = salesWindowFromDniZapasu(
+    selectedSupplier?.dniZapasu ?? DEFAULT_DNI_ZAPASU,
+    bootstrap.salesEndKey
+  );
+  const salesWindowDiffersFromCard =
+    scopeSelected &&
+    selectedSupplier != null &&
+    (dataOd !== cardSalesWindow.dataOd || dataDo !== cardSalesWindow.dataDo);
+
   const restoreSalesWindowFromStock = () => {
-    // Okno z karty dostawcy (jak po wyborze zakresu), nie z pola zapasu.
-    const days = selectedSupplier?.dniZapasu ?? DEFAULT_DNI_ZAPASU;
-    const end = bootstrap.salesEndKey;
-    const window = salesWindowFromDniZapasu(days, end);
+    const window = cardSalesWindow;
     const affectsScope =
       lines != null &&
       (salesWindowSource !== "stock" ||
@@ -4878,8 +4907,10 @@ export function ZdEstimateWorkbench({
     markZdEstimateLaunchAutorunDone(pending.launchKey);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("autorun")) {
-        url.searchParams.delete("autorun");
+      // Jednorazowe: autorun i okno sprzedaży z wyboru dostawcy (od/do/okno) — reload nie wraca do starych dat.
+      const oneShot = ["autorun", "od", "do", "okno"].filter((k) => url.searchParams.has(k));
+      if (oneShot.length > 0) {
+        for (const k of oneShot) url.searchParams.delete(k);
         const qs = url.searchParams.toString();
         window.history.replaceState(
           {},
@@ -5010,8 +5041,10 @@ export function ZdEstimateWorkbench({
     launchedRef.current = true;
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("autorun")) {
-        url.searchParams.delete("autorun");
+      // Jednorazowe: autorun i okno sprzedaży z wyboru dostawcy (od/do/okno) — reload nie wraca do starych dat.
+      const oneShot = ["autorun", "od", "do", "okno"].filter((k) => url.searchParams.has(k));
+      if (oneShot.length > 0) {
+        for (const k of oneShot) url.searchParams.delete(k);
         const qs = url.searchParams.toString();
         window.history.replaceState(
           {},
@@ -6877,8 +6910,8 @@ export function ZdEstimateWorkbench({
       {settingsLiveMessage ? (
         <Toast
           key={`live:${settingsLiveMessage}`}
-          tone="success"
-          title="Lista na bieżąco"
+          tone={settingsLiveFailed ? "warning" : "success"}
+          title={settingsLiveFailed ? "Nie zapisano ustawień" : "Lista na bieżąco"}
           description={settingsLiveMessage}
           durationMs={3200}
           onDismiss={() => setSettingsLiveMessage(null)}
@@ -7581,6 +7614,7 @@ export function ZdEstimateWorkbench({
           onManualDataOdChange={onManualDataOdChange}
           onManualDataDoChange={onManualDataDoChange}
           salesWindowSource={salesWindowSource}
+          salesWindowDiffersFromCard={salesWindowDiffersFromCard}
           onRestoreSalesWindowFromStock={restoreSalesWindowFromStock}
           showAdvanced={showAdvanced}
           onToggleAdvanced={() => setShowAdvanced((v) => !v)}
@@ -7596,6 +7630,11 @@ export function ZdEstimateWorkbench({
               suppliers={pickerSuppliers}
               signals={bootstrap.stockSignalBySupplierId ?? {}}
               disabled={busy || !bootstrap.configured}
+              salesWindow={
+                scopeWasPicked || scopeSelected || salesWindowSource === "manual"
+                  ? { dataOd, dataDo, manual: salesWindowSource === "manual" }
+                  : null
+              }
             />
           }
           leadTimeHorizon={leadTimeHorizon}
@@ -7762,8 +7801,10 @@ export function ZdEstimateWorkbench({
 
       <div
         className={cn(
-          "flex min-h-0 flex-col gap-1.5",
-          (Boolean(lines) || lastEstimateFailed) && "flex-1"
+          "flex flex-col gap-1.5",
+          // Pusty stan nie kurczy się poniżej treści: przy wysokim formularzu ściśnięta karta
+          // wylewała ikonę na „Policz listę” i przechwytywała kliknięcie.
+          lines ? "min-h-0 flex-1" : lastEstimateFailed && "flex-1 shrink-0"
         )}
       >
       {!lines &&
@@ -7773,7 +7814,7 @@ export function ZdEstimateWorkbench({
         <Card
           padding={false}
           className={cn(
-            "flex min-h-0 flex-1 flex-col justify-center",
+            "flex flex-1 flex-col justify-center",
             zdEstimateCardSurfaceClass
           )}
         >
@@ -8200,7 +8241,7 @@ export function ZdEstimateWorkbench({
                                 key={col}
                                 className={cn("zd-estimate-num-col zd-estimate-value-col", sectionCls)}
                                 scope="col"
-                                title="Wartość pozycji: sztuki po dostawie × ostatnia cena z ZD (netto)."
+                                title="Wartość zamówienia w tej pozycji: sztuki z tego ZD × ostatnia cena z ZD (netto)."
                               >
                                 Wartość
                               </th>
@@ -8610,7 +8651,7 @@ export function ZdEstimateWorkbench({
                 {orderSummary.count > 0 ? (
                   <span
                     className="ml-1 inline-flex min-w-0 flex-wrap items-center gap-1 border-l border-slate-200 pl-2.5 text-[12px] tabular-nums text-slate-600 sm:flex-nowrap sm:whitespace-nowrap"
-                    title="Suma pozycji „Do ZD” z Twoimi zmianami ilości; wartość = sztuki po dostawie × ostatnia cena z ZD (netto)"
+                    title="Suma pozycji „Do ZD” z Twoimi zmianami ilości; wartość = sztuki z tego ZD × ostatnia cena z ZD (netto)"
                     role="status"
                   >
                     <strong className="font-semibold text-slate-900">{orderSummary.count}</strong>
@@ -9137,6 +9178,13 @@ export function ZdEstimateWorkbench({
           }}
           onPairsChange={applyPairsMutation}
           onError={reportError}
+          onUseBom={() => {
+            setPairsOpen(false);
+            setPairSeed(null);
+            setBomSeed(pairSeed ? [...pairSeed] : null);
+            setBomsOpen(true);
+            retryLoadBoms();
+          }}
         />
       </MountAfterOpen>
 

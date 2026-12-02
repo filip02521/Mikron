@@ -11,12 +11,20 @@ import {
   renderRequestNoteUpdateEmail,
   renderBoardQuestionReplyEmail,
 } from "@/lib/email/sales-email-templates";
+import { htmlToPlainText } from "@/lib/email/html-to-text";
+import { inlineEmailIconAttachments } from "@/lib/email/email-icon-attachments";
 import { sendMailRaw } from "@/lib/services/smtp-transport";
 import { recordTransactionalEmailLog } from "@/lib/services/transactional-email-log";
 import type { TransactionalEmailKind } from "@/types/database";
 
 const EMAIL_NOT_CONFIGURED_ERROR =
   "Brak konfiguracji SMTP / EMAIL_FROM - ustaw SMTP_HOST, SMTP_USER, SMTP_PASS oraz EMAIL_FROM lub EMAIL_DOMAIN (i zrestartuj serwer)";
+
+/** Ilustracja rodzaju maila jako obrazek inline — nie liczy się do „załączników” w logu. */
+function iconAttachmentsOrUndefined(html: string) {
+  const icons = inlineEmailIconAttachments(html);
+  return icons.length ? icons : undefined;
+}
 
 export type EmailSendResult = {
   sent: number;
@@ -60,6 +68,8 @@ export async function sendHtmlEmail(params: {
       to,
       subject,
       html: params.html,
+      text: htmlToPlainText(params.html),
+      attachments: iconAttachmentsOrUndefined(params.html),
     });
     await recordTransactionalEmailLog({
       kind,
@@ -172,7 +182,11 @@ export async function sendHtmlEmailWithAttachments(
       replyTo: params.replyTo,
       subject,
       html: params.html,
-      attachments: attachments.length ? attachments : undefined,
+      text: htmlToPlainText(params.html),
+      attachments: (() => {
+        const all = [...attachments, ...inlineEmailIconAttachments(params.html)];
+        return all.length ? all : undefined;
+      })(),
     });
     await recordTransactionalEmailLog({
       kind,

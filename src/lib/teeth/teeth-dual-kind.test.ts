@@ -520,3 +520,50 @@ describe("teeth-dual-kind Vivodent/Orthotyp", () => {
     expect(anterior?.teethDetails?.every((d) => d.jaw == null)).toBe(true);
   });
 });
+
+describe("teeth-dual-kind rejestr z PE i DCL (nazwy bez product_line)", () => {
+  const ivoclarRows: TeethRegistryEntry[] = [
+    { twId: 2, name: "Ivostar set of 6", manufacturer: "ivoclar", productLine: "ivoclar_ivostar", kind: "anterior" },
+    { twId: 13267, name: "SR Vivodent S DCL set of 6", manufacturer: "ivoclar", productLine: null, kind: "anterior" },
+    { twId: 11676, name: "Vivodent S PE set of 6", manufacturer: "ivoclar", productLine: null, kind: "anterior" },
+    { twId: 13268, name: "SR Orthotyp S DCL set of 8", manufacturer: "ivoclar", productLine: null, kind: "posterior" },
+    { twId: 11677, name: "Orthotyp S PE set 8", manufacturer: "ivoclar", productLine: null, kind: "posterior" },
+  ];
+
+  it.each([
+    ["kolejność z bazy", ivoclarRows],
+    ["odwrócona kolejność", [...ivoclarRows].reverse()],
+  ])("każda linia wskazuje własny towar: DCL, PE i Ivostar (%s)", (_label, rows) => {
+    const index = buildTeethRegistryIndex(rows);
+    expect(resolveTeethCatalogProduct(index, VIVODENT_LINE, "anterior")?.twId).toBe(13267);
+    expect(resolveTeethCatalogProduct(index, ORTHOTYP_LINE, "posterior")?.twId).toBe(13268);
+    expect(resolveTeethCatalogProduct(index, "ivoclar_vivodent_pe", "anterior")?.twId).toBe(11676);
+    expect(resolveTeethCatalogProduct(index, "ivoclar_orthotyp_pe", "posterior")?.twId).toBe(11677);
+    // Para dual PE: przody PE + boki Orthotyp PE, nie DCL.
+    expect(resolveTeethCatalogProduct(index, "ivoclar_vivodent_pe", "posterior")?.twId).toBe(11677);
+    expect(resolveTeethCatalogProduct(index, "ivoclar_ivostar", "anterior")?.twId).toBe(2);
+  });
+
+  it("PE z ręcznym mapowaniem admina na DCL nie wypiera towaru DCL", () => {
+    const rows = ivoclarRows.map((r) =>
+      r.twId === 11676 ? { ...r, productLine: VIVODENT_LINE } : r,
+    );
+    const index = buildTeethRegistryIndex([...rows, ...rows.slice().reverse()]);
+    expect(resolveTeethCatalogProduct(index, VIVODENT_LINE, "anterior")?.twId).toBe(13267);
+    expect(resolveTeethCatalogProduct(index, "ivoclar_vivodent_pe", "anterior")?.twId).toBe(11676);
+  });
+
+  it("Major PLUS nie wypiera Super Lux, nawet z product_line z admina", () => {
+    const majorRows: TeethRegistryEntry[] = [
+      { twId: 2490, name: "Major przody 6szt", manufacturer: "major", productLine: null, kind: "anterior" },
+      { twId: 12533, name: "Major PLUS przody 6szt", manufacturer: "major", productLine: "major_super_lux", kind: "anterior" },
+      { twId: 2489, name: "Major boki 8szt", manufacturer: "major", productLine: null, kind: "posterior" },
+      { twId: 12534, name: "Major PLUS boki 8szt.", manufacturer: "major", productLine: null, kind: "posterior" },
+    ];
+    for (const rows of [majorRows, [...majorRows].reverse()]) {
+      const index = buildTeethRegistryIndex(rows);
+      expect(resolveTeethCatalogProduct(index, "major_super_lux", "anterior")?.twId).toBe(2490);
+      expect(resolveTeethCatalogProduct(index, "major_super_lux", "posterior")?.twId).toBe(2489);
+    }
+  });
+});

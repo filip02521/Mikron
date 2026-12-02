@@ -1,6 +1,8 @@
 /** Jedna pozycja w mailu do handlowca — dostawa zamówienia indywidualnego. */
 export type SalesDeliveryNotificationItem = {
   kind: "delivery";
+  /** ID prośby — link w mailu otwiera i podświetla tę pozycję w /moje. */
+  orderId?: string;
   supplierName: string;
   products: string;
   symbol: string | null;
@@ -15,6 +17,7 @@ export type SalesDeliveryNotificationItem = {
 /** Jedna pozycja informacyjna (bez zamówienia u dostawcy). */
 export type SalesInformacjaNotificationItem = {
   kind: "informacja";
+  orderId?: string;
   supplierName: string;
   products: string;
   symbol: string | null;
@@ -26,6 +29,7 @@ export type SalesInformacjaNotificationItem = {
 /** Anulowanie prośby przez dział dostaw. */
 export type SalesProcurementCancelNotificationItem = {
   kind: "procurement_cancel";
+  orderId?: string;
   supplierName: string;
   products: string;
   symbol: string | null;
@@ -36,6 +40,7 @@ export type SalesProcurementCancelNotificationItem = {
 /** Zmiana uwag (`sales_request_note`) przez dział zakupów. */
 export type SalesRequestNoteUpdateNotificationItem = {
   kind: "request_note_update";
+  orderId?: string;
   supplierName: string;
   products: string;
   symbol: string | null;

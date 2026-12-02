@@ -5,7 +5,9 @@ import {
   expandTeethGroups,
   detectTeethKind,
   detectTeethProductLine,
+  isUncataloguedTeethProductName,
   manufacturerForProductLine,
+  nameOverridesStoredTeethLine,
   teethGroupsFromDetails,
   type TeethGroupDraft,
   type TeethKind,
@@ -81,18 +83,17 @@ export function enrichTeethRegistryEntry(entry: TeethRegistryEntry): TeethRegist
   if (twId <= 0) return null;
 
   const name = entry.name?.trim() ?? "";
+  // Towar bez katalogu (Major PLUS…) nie zajmuje klucza cudzej linii, nawet z product_line z admina.
+  if (isUncataloguedTeethProductName(name)) return null;
   let manufacturer = entry.manufacturer;
   let productLine = entry.productLine;
   let kind = entry.kind;
 
   if (!productLine && name) {
     productLine = detectTeethProductLine(name, { manufacturer });
-  } else if (name) {
+  } else if (productLine && name) {
     const fromName = detectTeethProductLine(name, { manufacturer });
-    if (
-      fromName === "wiedent_estetic_vita" &&
-      productLine === "wiedent_estetic"
-    ) {
+    if (nameOverridesStoredTeethLine(productLine, fromName)) {
       productLine = fromName;
     }
   }

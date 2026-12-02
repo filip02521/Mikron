@@ -4,11 +4,17 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import {
   actionZkMailAnalyze,
   actionZkMailCreate,
+  actionZkMailReadImage,
   actionZkMailSearchClients,
   actionZkMailSearchProducts,
+  type ZkMailAttachment,
   type ZkMailCreateResult,
+  type ZkMailImageInput,
 } from "@/app/actions/zk-from-mail";
-import type { MatchLevel, ZkClientOption, ZkProductOption } from "@/lib/sales/zk-from-mail/match";
+import type { MatchedZkLine, MatchLevel, ZkClientOption, ZkProductOption } from "@/lib/sales/zk-from-mail/match";
+import { zkAttachmentSource } from "@/lib/sales/zk-from-mail/attachments";
+import { compressImageFile } from "@/lib/client/compress-image";
+import { PhotoToggle, ZkMailAttachments, type AttachmentRead } from "@/components/sales/ZkMailAttachments";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { Alert } from "@/components/ui/Alert";
@@ -17,8 +23,9 @@ import { Button } from "@/components/ui/Button";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { Spinner } from "@/components/ui/Spinner";
 import { fieldControlClass } from "@/components/ui/Field";
-import { IconSearch, IconX } from "@/components/icons/StrokeIcons";
+import { IconCamera, IconSearch, IconX } from "@/components/icons/StrokeIcons";
 import { panelTypography, salesPageShellClass } from "@/lib/ui/ontime-theme";
+import { ZkMailPicker, type PickedMail } from "@/components/sales/ZkMailPicker";
 import { polishPlural } from "@/lib/email/polish-plural";
 import { cn } from "@/lib/cn";
 
@@ -33,7 +40,25 @@ type Row = {
   picked: boolean;
   candidates: ZkProductOption[];
   qty: string;
+  /** Załącznik, z którego pozycja („PDF: …”, „Zdjęcie: …”); brak = treść maila. */
+  source?: string;
+  /** Ze zdjęcia (AI): zostaje po ponownym rozpoznaniu treści. */
+  fromImage?: boolean;
 };
+
+/** Zdjęcie z telefonu → JPEG poniżej ~900 KB (serwer za proxy przyjmuje ok. 1 MB). */
+async function photoForUpload(file: File): Promise<{ dataBase64: string; dataUrl: string }> {
+  let blob = await compressImageFile(file);
+  if (blob.size > 900 * 1024) blob = await compressImageFile(file, { maxDimension: 1400, quality: 0.7 });
+  if (blob.size > 900 * 1024) throw new Error("too-big");
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  return { dataUrl, dataBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+}
 
 type ClientState = {
   level: MatchLevel;
@@ -150,7 +175,10 @@ function CandidateList<T>({
   itemLabel,
   renderItem,
   onPick,
+  highlightFirst = false,
 }: {
+  /** Pierwsza podpowiedź najbardziej prawdopodobna (klient z najświeższym dokumentem) — jej przycisk wyróżniony. */
+  highlightFirst?: boolean;
   items: T[];
   itemKey: (item: T) => number;
   /** Dla czytnika ekranu: „Wybierz: 517019 Gnathostar”, nie pięć razy „Wybierz”. */
@@ -160,10 +188,10 @@ function CandidateList<T>({
 }) {
   return (
     <ul className="space-y-1">
-      {items.map((item) => (
+      {items.map((item, i) => (
         <li key={itemKey(item)} className="flex items-start justify-between gap-2">
           <span className="min-w-0">{renderItem(item)}</span>
-          <Button size="sm" variant="secondary" onClick={() => onPick(item)} aria-label={`Wybierz: ${itemLabel(item)}`}>
+          <Button size="sm" variant={highlightFirst && i === 0 ? "primary" : "secondary"} onClick={() => onPick(item)} aria-label={`Wybierz: ${itemLabel(item)}`}>
             Wybierz
           </Button>
         </li>
@@ -172,8 +200,15 @@ function CandidateList<T>({
   );
 }
 
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y}`;
+}
+
 function ClientLabel({ c }: { c: ZkClientOption }) {
-  const meta = [c.nip ? `NIP ${c.nip}` : "", c.miejscowosc, c.email].filter(Boolean).join(" · ");
+  // Ostatni zakup odróżnia kartę używaną od starej (ten sam NIP albo domena na kilku kartach).
+  const activity = c.lastDocDate === undefined ? "" : c.lastDocDate ? `ostatni dokument ${shortDate(c.lastDocDate)}` : "bez dokumentów od roku";
+  const meta = [c.skrot ?? "", c.nip ? `NIP ${c.nip}` : "", c.miejscowosc, c.email, activity].filter(Boolean).join(" · ");
   return (
     <span className="block">
       <span className={panelTypography.rowTitle}>{c.nazwa || `Klient ${c.khId}`}</span>
@@ -182,14 +217,56 @@ function ClientLabel({ c }: { c: ZkClientOption }) {
   );
 }
 
-export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
+/** Zdjęcia wgrane z dysku i stan ich odczytu — jeden wiersz na plik. */
+function ZkUploads({ uploads }: { uploads: Array<[string, AttachmentRead]> }) {
+  return (
+    <ul aria-label="Wgrane zdjęcia" className="space-y-1 border-t border-slate-100 pt-3">
+      {uploads.map(([key, read]) => (
+        <li key={key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.8125rem]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-slate-700">
+            <IconCamera className="h-4 w-4 shrink-0 text-slate-500" />
+            <span className="break-all">{key.replace(/^Wgrane: /, "")}</span>
+          </span>
+          {read.state === "reading" ? (
+            <span role="status" className={cn("inline-flex items-center gap-1.5", panelTypography.rowMeta)}>
+              <Spinner className="h-3.5 w-3.5" /> Czytam zdjęcie, do pół minuty…
+            </span>
+          ) : read.state === "done" ? (
+            <span className="inline-flex flex-wrap items-center gap-x-3">
+              <span className={panelTypography.rowMeta}>
+                {read.count ? `Dodano ${polishPlural(read.count, "pozycję", "pozycje", "pozycji")} do sprawdzenia` : "Nie znaleziono pozycji, wpisz je ręcznie"}
+              </span>
+              {read.preview ? <PhotoToggle src={read.preview} /> : null}
+            </span>
+          ) : (
+            <span className="text-red-700">{read.message}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ZkFromMailClient({
+  hostError,
+  gmail = null,
+}: {
+  hostError: string | null;
+  /** null = Gmail nie jest skonfigurowany na serwerze (tylko wklejanie). */
+  gmail?: { connected: boolean } | null;
+}) {
   const [mail, setMail] = useState("");
+  /** Mail wybrany z Gmaila — jego treść jest w polu poniżej i to ją rozpoznajemy. */
+  const [picked, setPicked] = useState<PickedMail | null>(null);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
   const [client, setClient] = useState<ClientState | null>(null);
   const [changingClient, setChangingClient] = useState(false);
   /** Pole szukania klienta, gdy są podpowiedzi — schowane za linkiem, żeby nie dublować wyboru. */
   const [clientSearchOpen, setClientSearchOpen] = useState(false);
   const [rows, setRows] = useState<Row[] | null>(null);
+  /** Treść (mail / wklejony tekst) była już rozpoznana — samo zdjęcie tego nie ustawia. */
+  const [textAnalyzed, setTextAnalyzed] = useState(false);
   const [searchingRow, setSearchingRow] = useState<string | null>(null);
   const [uwagi, setUwagi] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -201,12 +278,37 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
   const [analyzing, startAnalyze] = useTransition();
   const [creating, startCreate] = useTransition();
   const rowSeq = useRef(0);
+  /** Odczyt zdjęć i skanów przez AI, po nazwie pliku (wgrane z dysku pod „Wgrane: nazwa”). */
+  const [reads, setReads] = useState<Record<string, AttachmentRead>>({});
+  const photoInput = useRef<HTMLInputElement>(null);
 
-  const analyze = () =>
+  const toRow = (l: MatchedZkLine): Row => ({
+    key: `r${rowSeq.current++}`,
+    text: l.text,
+    group: l.level,
+    reason: l.reason,
+    chosen: l.chosen,
+    picked: false,
+    candidates: l.candidates,
+    qty: l.quantity == null ? "" : String(l.quantity),
+    ...(l.source ? { source: l.source } : {}),
+    ...(l.fromImage ? { fromImage: true } : {}),
+  });
+
+  /** Tekst PDF-ów z wybranego maila — idzie do rozpoznania razem z treścią. */
+  const documentsOf = (m: PickedMail | null) =>
+    (m?.attachments ?? []).filter((a) => a.kind === "pdf" && a.pdfText).map((a) => ({ label: zkAttachmentSource("pdf", a.filename), text: a.pdfText! }));
+
+  /** HTML (tabela zamówienia) tylko dla niezmienionej treści wybranego maila — po edycji liczy się tekst. */
+  const analyze = (
+    text: string = mail,
+    html: string | null = picked && picked.text === text ? picked.html : null,
+    documents = documentsOf(picked)
+  ) =>
     startAnalyze(async () => {
       setAnalyzeError(null);
       setSubmitError(null);
-      const res = await actionZkMailAnalyze(mail);
+      const res = await actionZkMailAnalyze(text, html, documents);
       if (!res.ok) {
         setAnalyzeError(res.message);
         return;
@@ -216,18 +318,9 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
       setClientSearchOpen(false);
       setSearchingRow(null);
       setSkippedLines(res.skippedLines);
-      setRows(
-        res.lines.map((l) => ({
-          key: `r${rowSeq.current++}`,
-          text: l.text,
-          group: l.level,
-          reason: l.reason,
-          chosen: l.chosen,
-          picked: false,
-          candidates: l.candidates,
-          qty: l.quantity == null ? "" : String(l.quantity),
-        }))
-      );
+      setTextAnalyzed(true);
+      // Pozycje odczytane ze zdjęć zostają — ponowne rozpoznanie dotyczy treści maila i PDF-ów.
+      setRows((prev) => [...res.lines.map((l) => toRow(l)), ...(prev ?? []).filter((r) => r.fromImage)]);
       setUwagi(`Z maila${res.senderEmail ? ` od ${res.senderEmail}` : ""}, ${todayLabel()}`);
     });
 
@@ -288,7 +381,60 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
     });
   };
 
+  const pickMail = (m: PickedMail) => {
+    setPicked(m);
+    setMail(m.text);
+    setCreated(null);
+    setUncertain(null);
+    setReads({});
+    setRows(null);
+    analyze(m.text, m.html, documentsOf(m));
+  };
+
+  /** Odczyt zdjęcia (z maila albo wgranego) przez AI — pozycje dochodzą na koniec listy, zawsze do sprawdzenia. */
+  const readImage = async (key: string, input: ZkMailImageInput, localPreview: string | null) => {
+    setReads((r) => ({ ...r, [key]: { state: "reading" } }));
+    const res = await actionZkMailReadImage(input);
+    if (!res.ok) {
+      setReads((r) => ({ ...r, [key]: { state: "error", message: res.message } }));
+      return;
+    }
+    setReads((r) => ({ ...r, [key]: { state: "done", count: res.lines.length, preview: res.preview ?? localPreview } }));
+    if (!res.lines.length) return;
+    setRows((prev) => [...(prev ?? []), ...res.lines.map((l) => toRow(l))]);
+    // Samo zdjęcie (bez maila): klienta trzeba wybrać ręcznie.
+    setClient((c) => c ?? { level: "brak", reason: "zdjęcie nie wskazuje klienta", chosen: null, candidates: [], picked: false });
+  };
+
+  const readAttachment = (a: ZkMailAttachment) => {
+    if (!picked) return;
+    void readImage(a.filename, { kind: "gmail", messageId: picked.id, filename: a.filename }, null);
+  };
+
+  const uploadPhoto = async (file: File) => {
+    const key = `Wgrane: ${file.name}`;
+    let photo;
+    try {
+      photo = await photoForUpload(file);
+    } catch {
+      setReads((r) => ({ ...r, [key]: { state: "error", message: "Nie da się otworzyć tego zdjęcia. Zapisz je jako JPG i wgraj ponownie." } }));
+      return;
+    }
+    await readImage(key, { kind: "upload", filename: file.name, mimeType: "image/jpeg", dataBase64: photo.dataBase64 }, photo.dataUrl);
+  };
+
+  const pdfCounts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const a of picked?.attachments ?? []) out[a.filename] = (rows ?? []).filter((r) => r.source === zkAttachmentSource("pdf", a.filename) && !r.fromImage).length;
+    return out;
+  }, [picked, rows]);
+  const uploads = Object.entries(reads).filter(([k]) => k.startsWith("Wgrane: "));
+  const textRowCount = (rows ?? []).filter((r) => !r.fromImage).length;
+
   const reset = () => {
+    setReads({});
+    setTextAnalyzed(false);
+    setPicked(null);
     setMail("");
     setClient(null);
     setRows(null);
@@ -300,6 +446,8 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
   };
 
   const locked = Boolean(created) || Boolean(uncertain) || creating;
+  // Lista maili tylko gdy jest Gmail i host ZK — bez hosta analiza i tak nie ruszy, więc zostaje samo pole na treść.
+  const pickerShown = Boolean(gmail) && !hostError;
   const lineCount = rows?.length ?? 0;
 
   return (
@@ -307,7 +455,11 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
       <PageHeader
         back={{ href: "/zk", label: "ZK czekające" }}
         title="Nowe ZK z maila"
-        description="Wklej mail klienta. OnTime podpowie klienta i towary, Ty je sprawdzasz, a ZK powstaje w Subiekcie dopiero po kliknięciu „Utwórz”."
+        description={
+          pickerShown
+            ? "Wybierz mail z zamówieniem, wklej jego treść albo wgraj zdjęcie. OnTime podpowie klienta i towary, Ty je sprawdzasz, a ZK powstaje w Subiekcie dopiero po kliknięciu „Utwórz”."
+            : "Wklej mail klienta albo wgraj zdjęcie zamówienia. OnTime podpowie klienta i towary, Ty je sprawdzasz, a ZK powstaje w Subiekcie dopiero po kliknięciu „Utwórz”."
+        }
       />
 
       {hostError ? (
@@ -320,9 +472,47 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
         </Alert>
       )}
 
+      {pickerShown && gmail ? (
+        <ZkMailPicker connected={gmail.connected} selectedId={picked?.id ?? null} disabled={locked || analyzing} onPicked={pickMail} />
+      ) : null}
+
+      <input
+        ref={photoInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void uploadPhoto(file);
+        }}
+      />
+
+      {pickerShown && !picked && !pasteOpen && !rows ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button
+            type="button"
+            className="text-[0.8125rem] font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-800"
+            onClick={() => setPasteOpen(true)}
+          >
+            {gmail?.connected ? "Nie ma maila na liście? Wklej treść" : "Albo wklej treść maila"}
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-800"
+            onClick={() => photoInput.current?.click()}
+          >
+            <IconCamera className="h-4 w-4" /> Wgraj zdjęcie zamówienia
+          </button>
+        </div>
+      ) : (
       <Card className="space-y-3">
         <label className="block space-y-1.5">
-          <span className="text-xs font-semibold text-slate-600">Treść maila</span>
+          <span className="text-xs font-semibold text-slate-600">
+            {picked ? `Treść maila z Gmaila: ${picked.subject || "(bez tematu)"}` : "Treść maila"}
+          </span>
           <textarea
             className={fieldControlClass("default", "min-h-40 sm:min-h-48 font-mono text-[0.8125rem] sm:text-[0.8125rem]")}
             placeholder={"Od: klient@firma.pl\n\n- symbol albo nazwa towaru – ilość"}
@@ -332,16 +522,28 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
           />
         </label>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={analyze} disabled={analyzing || locked || Boolean(hostError)}>
+          <Button variant="outline" onClick={() => analyze()} disabled={analyzing || locked || Boolean(hostError)}>
             {analyzing ? <Spinner className="h-4 w-4" /> : null}
-            {analyzing ? "Szukam w Subiekcie…" : rows ? "Rozpoznaj jeszcze raz" : "Rozpoznaj klienta i towary"}
+            {analyzing ? "Szukam w Subiekcie…" : textAnalyzed ? "Rozpoznaj jeszcze raz" : "Rozpoznaj klienta i towary"}
           </Button>
-          {rows && !analyzing ? (
+          <Button variant="outline" onClick={() => photoInput.current?.click()} disabled={locked || Boolean(hostError)}>
+            <IconCamera className="h-4 w-4" />
+            Wgraj zdjęcie zamówienia
+          </Button>
+          {textAnalyzed && !analyzing ? (
             <span className={panelTypography.rowMeta}>
-              {rows.length ? `Rozpoznano ${polishPlural(rows.length, "pozycję", "pozycje", "pozycji")} z maila` : "W mailu nie ma linii z ilością ani symbolem"}
+              {textRowCount
+                ? `Rozpoznano ${polishPlural(textRowCount, "pozycję", "pozycje", "pozycji")} z maila`
+                : picked?.attachments.length
+                  ? "W treści maila nie ma pozycji, sprawdź załączniki"
+                  : "W mailu nie ma linii z ilością ani symbolem"}
             </span>
           ) : null}
         </div>
+        {picked ? (
+          <ZkMailAttachments attachments={picked.attachments} pdfCounts={pdfCounts} reads={reads} disabled={locked || Boolean(hostError)} onRead={readAttachment} />
+        ) : null}
+        {uploads.length ? <ZkUploads uploads={uploads} /> : null}
         {analyzing ? (
           <div role="status" className="flex items-center gap-2 text-[0.8125rem] text-slate-600">
             <BrandLoader size="sm" tile={false} />
@@ -351,10 +553,11 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
         {analyzeError ? <Alert tone="error">{analyzeError}</Alert> : null}
         {skippedLines > 0 && !analyzing ? (
           <Alert tone="warning" title={`Pominięto ${polishPlural(skippedLines, "linię", "linie", "linii")} z maila`}>
-            OnTime czyta najwyżej 30 pozycji naraz. Brakujące dodaj przyciskiem „Dodaj pozycję” albo wklej resztę maila w kolejnym ZK.
+            OnTime czyta najwyżej 80 pozycji naraz. Brakujące dodaj przyciskiem „Dodaj pozycję” albo wklej resztę maila w kolejnym ZK.
           </Alert>
         ) : null}
       </Card>
+      )}
 
       {client ? (
         <Card className="space-y-3">
@@ -390,6 +593,7 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
               </div>
               {client.candidates.length ? (
                 <CandidateList
+                  highlightFirst
                   items={client.candidates}
                   itemKey={(c) => c.khId}
                   itemLabel={(c) => c.nazwa}
@@ -447,11 +651,21 @@ export function ZkFromMailClient({ hostError }: { hostError: string | null }) {
                   {groupRows.map((r) => (
                     <li key={r.key} className="space-y-2 py-3">
                       <div className="flex items-start justify-between gap-3">
-                        <p className="min-w-0 text-[0.8125rem] italic text-slate-600 break-words">„{r.text}”</p>
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-[0.8125rem] italic text-slate-600 break-words">„{r.text}”</p>
+                          {r.source ? <p className={panelTypography.rowMeta}>{r.source.startsWith("PDF") ? "Z pliku" : "Ze zdjęcia"} {r.source.replace(/^(PDF|Zdjęcie): /, "")}</p> : null}
+                        </div>
                         <span className="shrink-0 whitespace-nowrap">
                           <StatusBadge group={r.group} chosen={r.chosen} picked={r.picked} />
                         </span>
                       </div>
+                      {/* Dlaczego nie „pewne” (kod wskazuje inny towar, inny wariant) — znika po wyborze towaru. */}
+                      {r.group !== "pewne" && !r.picked && r.reason ? (
+                        <p className="text-[0.8125rem] leading-snug text-slate-500">
+                          {r.reason[0]!.toUpperCase()}
+                          {r.reason.slice(1)}.
+                        </p>
+                      ) : null}
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
                         <div className="min-w-0 flex-1 space-y-1.5">
                           {r.chosen && searchingRow !== r.key ? (

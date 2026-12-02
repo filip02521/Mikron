@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   nextDataOdAfterDataDoChange,
+  parseSalesWindowParam,
   resolveLaunchDniZapasu,
+  salesWindowForScopePick,
   shouldApplyStockSalesWindow,
 } from "./zd-estimate-sales-window";
 
@@ -9,6 +11,48 @@ describe("shouldApplyStockSalesWindow", () => {
   it("stock - tak, manual - nie", () => {
     expect(shouldApplyStockSalesWindow("stock")).toBe(true);
     expect(shouldApplyStockSalesWindow("manual")).toBe(false);
+  });
+});
+
+describe("salesWindowForScopePick", () => {
+  const current = { dataOd: "2026-09-30", dataDo: "2026-11-28" };
+  const card = { dataOd: "2026-10-29", dataDo: "2026-11-28" };
+
+  it("pierwszy wybór zakresu - okno z karty dostawcy", () => {
+    expect(
+      salesWindowForScopePick({ source: "stock", hadScope: false, current, card })
+    ).toEqual(card);
+  });
+
+  it("zmiana zakresu - okno zostaje, także gdy było z karty", () => {
+    expect(
+      salesWindowForScopePick({ source: "stock", hadScope: true, current, card })
+    ).toEqual(current);
+  });
+
+  it("ręczne okno zostaje zawsze, także przy pierwszym wyborze", () => {
+    expect(
+      salesWindowForScopePick({ source: "manual", hadScope: false, current, card })
+    ).toEqual(current);
+    expect(
+      salesWindowForScopePick({ source: "manual", hadScope: true, current, card })
+    ).toEqual(current);
+  });
+});
+
+describe("parseSalesWindowParam", () => {
+  it("przyjmuje poprawne okno", () => {
+    expect(parseSalesWindowParam("2026-09-30", "2026-11-28")).toEqual({
+      dataOd: "2026-09-30",
+      dataDo: "2026-11-28",
+    });
+  });
+
+  it("odrzuca brak, zły format i odwrócone daty", () => {
+    expect(parseSalesWindowParam(null, "2026-11-28")).toBeNull();
+    expect(parseSalesWindowParam("30.09.2026", "2026-11-28")).toBeNull();
+    expect(parseSalesWindowParam("2026-11-28", "2026-09-30")).toBeNull();
+    expect(parseSalesWindowParam("2026-13-45", "2026-11-28")).toBeNull();
   });
 });
 

@@ -7,9 +7,18 @@ describe("resolveZdEstimateUnitPrices", () => {
     const out = resolveZdEstimateUnitPrices(
       { 10: 459.99 },
       { 10: 459.99 },
-      new Map([[10, { unitsPerPackage: 150, documentUnitMode: "packages" as const }]])
+      new Map([[10, { unitsPerPackage: 150, documentUnitMode: "packages" as const, pricePerPackage: true }]])
     );
     expect(out[10]).toBeCloseTo(3.0666, 4);
+  });
+
+  it("reguła opakowania bez pary: cena z ZD za sztukę karty, bez dzielenia", () => {
+    const out = resolveZdEstimateUnitPrices(
+      { 166: 101.76 },
+      { 166: 50.88 },
+      new Map([[166, { unitsPerPackage: 2, documentUnitMode: "packages" as const }]])
+    );
+    expect(out[166]).toBe(101.76);
   });
 
   it("bez opakowania cena ZD jest już za sztukę", () => {

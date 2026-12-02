@@ -71,7 +71,7 @@ export const zkWatchInformacjaRowRingClass = "ring-1 ring-inset ring-sky-300/70"
 
 /**
  * Wiersz z sygnałem uwagi: stan niesie tło wiersza i tag przy numerze ZK, bez paska z boku
- * (DESIGN.md → Shapes). Tła odpowiadają próbkom w `ZkWatchRowColorLegend`.
+ * (DESIGN.md → Shapes). Lista /zk od 30.11.2026 nie barwi wierszy — stan niesie `ZkWatchRowStatusBadge`.
  */
 const SIGNAL_ROW_BASE = "flex min-h-[2.625rem] transition-colors duration-150";
 

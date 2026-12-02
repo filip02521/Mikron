@@ -13,7 +13,7 @@ import {
 } from "@/lib/nav";
 import { useSalesUpdates } from "@/components/sales/SalesUpdatesContext";
 import { cn } from "@/lib/cn";
-import { NavIcon } from "@/components/icons/NavIcon";
+import { NavIconTile } from "@/components/icons/NavIcon";
 import { MobileNavOverflowSheet } from "@/components/layout/MobileNavOverflowSheet";
 import {
   mobileNavAttentionIdleClass,
@@ -41,6 +41,7 @@ export function MobileSalesNav({
     salesZkDue?: number;
     salesNotesDue?: number;
     salesTablica?: number;
+    salesSurveys?: number;
   };
   role?: UserRole;
   realRole?: UserRole | null;
@@ -98,9 +99,7 @@ export function MobileSalesNav({
           const inner = (
             <>
               <span className="relative">
-                <span className="flex h-7 w-7 items-center justify-center rounded-md">
-                  <NavIcon navKey={item.icon} size={18} className="text-current" />
-                </span>
+                <NavIconTile navKey={item.icon} size={28} active={active} />
                 {attentionBadge > 0 ? (
                   <span
                     className={cn(

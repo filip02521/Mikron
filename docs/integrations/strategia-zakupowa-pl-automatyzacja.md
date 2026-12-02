@@ -145,6 +145,15 @@ Po policzeniu wszystkich linii dostawcy:
    - z liniami pilnymi → wysłać mimo minimum/progu, powód w logu.
    Linia bez ceny → propozycji nie odkładamy i nie dopełniamy (wartość nieznana).
 
+**Mini-ZD (2026-11-28).** Przed minimum, także u dostawcy bez minimum i progu: nocna propozycja z jednym
+towarem × 1 szt. (sztuki, które przyjadą — 1 paczka po 10 szt. to nie mini-ZD) bez linii pilnej (prośba albo
+pilność jak w p. 2) **nie powstaje** (`zdProposalHoldReason`). Wiersza nie ma, więc termin cyklu się nie
+przesuwa: kolejnej nocy automat liczy jeszcze raz i towar wchodzi do następnej propozycji (wynik próby
+`nothing_to_order` z powodem w `last_attempt_detail`). Towar bez sprzedaży, bez stanu i bez ZD w drodze (minimum
+stanów) jest pilny. Pusta propozycja nie powstawała już wcześniej („nic do zamówienia”). „Przygotuj teraz”
+i przeliczenie w panelu idą zawsze. Backtest liczy to samo (`zdBacktestGate`, wynik v4): próby jak worker (po pustej / wstrzymanej
+kolejnej nocy, po utworzonej lub odłożonej po cyklu), rozkład wielkości ZD i epizody braku.
+
 ### 3.5. Bezpieczniki
 
 | Bezpiecznik | Reguła | Skutek |
@@ -602,7 +611,7 @@ Teraz:
 - **Górny panel = zamówienia automatu na dziś** (do 10.11.2026; potem wiersze listy „Dostawcy na dziś”, patrz niżej) (`zdAutomatTodayOrders`): zdanie „N zamówień
   czeka na Ciebie · X z Y gotowe”, pod nim wiersz na zamówienie z etapem (sprawdzenie → ZD w Subiekcie → wysłane) i jedną
   akcją: „Sprawdź i wyślij” albo „Wyślij mail” (ZD jest, zamówienie nie poszło — panel otwiera się od razu na wysyłce).
-- **Karta kolejki u góry panelu** (`DailyPanelStatusBand`): „automat X/Y” w postępie dnia (`withAutomatDayProgress`). Od 10.11.2026 kroki kolejki to grupy listy „Dostawcy na dziś” („Do wysłania (N)” przewija do grupy, kotwica `kolejka-dostawcy-send`).
+- **Karta stanu u góry panelu** (`DailyPanelStatusBand`): zdanie „N spraw do zrobienia dziś” i „automat X/Y” w postępie dnia (`withAutomatDayProgress`). Od 30.11.2026 bez kroków kolejki: strona idzie w kolejności pracy (Dostawcy na dziś → Brak na stanie → Prośby handlowców → osobna karta „Zamów wcześniej”), grupy mają kotwice `kolejka-dostawcy-<grupa>`.
 - **Od 10.11.2026 zamówienia automatu są wierszami listy „Dostawcy na dziś”** (`DailySupplierList`, model `buildDailySupplierRows`; plan: `docs/plans/panel-dzienny-lista-dostawcow.md`): grupa „Do wysłania”, akcja wiersza zamiast osobnej sekcji. Sekcja automatu pokazuje już tylko linię problemu (brak nocnego przebiegu, automat stoi) z linkiem do pulpitu; opis „Górny panel” powyżej jest historyczny.
 - **Etap „wysłane”** (§4.2, migracja `200_zd_auto_proposal_sent.sql`): mail z Gmaila OnTime widać w
   `supplier_order_emails`; „Wysłałem ręcznie” zapisuje `sent_at`/`sent_via = manual` na propozycji.

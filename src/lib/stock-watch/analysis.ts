@@ -11,7 +11,6 @@
 import { addDays } from "date-fns";
 import { formatDateString, parseDateOnly } from "@/lib/orders/dates";
 import {
-  isPackagingPackagesMode,
   normalizeUnitsPerPackage,
   type ZdPackagingDocumentUnitMode,
 } from "@/lib/orders/zd-estimate-units";
@@ -57,6 +56,8 @@ export type StockWatchStatus =
 export type StockWatchPackaging = {
   unitsPerPackage: number;
   documentUnitMode?: ZdPackagingDocumentUnitMode | null;
+  /** Cena z ZD dotyczy paczki — tylko para paczka↔sztuka (osobna karta paczki w Subiekcie). */
+  pricePerPackage?: boolean;
 };
 
 export type StockWatchInput = {
@@ -98,7 +99,13 @@ function round(value: number, digits: number): number {
   return Math.round(value * p) / p;
 }
 
-/** Cena za sztukę z ceny ZD (przy opakowaniach ZD cena dotyczy paczki). */
+/**
+ * Cena za sztukę z ceny ZD. Cena z ZD jest za jednostkę karty Subiekta — Kreator tworzy ZD bez ceny,
+ * więc Subiekt bierze cenę z kartoteki (sprawdzone 28.11.2026: 33 z 36 towarów z regułą „paczki” ma tę
+ * samą cenę przed regułą i po niej). Reguła opakowania zmienia tylko ilość na ZD, nie cenę.
+ * Dzielimy tylko przy parze (karta paczki ma cenę paczki); ręcznie wpisaną cenę paczki
+ * normalizuje `loadProductPurchasePrices`.
+ */
 export function unitPricePerPiece(
   priceNet: number | null | undefined,
   packaging: StockWatchPackaging | null
@@ -106,10 +113,27 @@ export function unitPricePerPiece(
   const price = Number(priceNet);
   if (!Number.isFinite(price) || price <= 0) return null;
   const units = normalizeUnitsPerPackage(packaging?.unitsPerPackage);
-  if (units > 1 && isPackagingPackagesMode(packaging?.documentUnitMode)) {
+  if (units > 1 && packaging?.pricePerPackage === true) {
     return round(price / units, 4);
   }
   return round(price, 4);
+}
+
+/**
+ * Cena z ostatniego ZD → cena jednostki karty. Zwykle bez zmian (Subiekt wpisuje cenę z kartoteki).
+ * Wyjątek: ktoś ręcznie wpisał cenę paczki (Łyżka wyciskowa nr 2: 4,45 zł/szt przed regułą 20 szt., 89 zł po niej).
+ * Rozpoznajemy go po cenie ≥ √N × mediana cen ZD sprzed założenia reguły; bez cen sprzed reguły — bez zmian.
+ * shortcut: gdy cen paczki było przed regułą tyle co cen sztuki, mediana ich nie odróżni (28.11.2026 na dev:
+ * 2 Łyżki z 329 reguł) — pewne rozróżnienie dałaby cena z FZ (zawsze za sztukę), gdyby była zbierana.
+ */
+export function zdPriceToCardUnit(
+  priceNet: number,
+  rule: { unitsPerPackage: number; documentUnitMode?: ZdPackagingDocumentUnitMode | null; preRuleMedianPrice: number | null } | null
+): number {
+  const units = normalizeUnitsPerPackage(rule?.unitsPerPackage);
+  const ref = Number(rule?.preRuleMedianPrice);
+  if (!rule || units <= 1 || rule.documentUnitMode !== "packages" || !(ref > 0) || !(priceNet > 0)) return priceNet;
+  return priceNet >= ref * Math.sqrt(units) ? round(priceNet / units, 4) : priceNet;
 }
 
 export function analyzeStockWatchItem(input: StockWatchInput): StockWatchResult {

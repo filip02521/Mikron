@@ -118,6 +118,16 @@ export function IconAvailability(props: StrokeIconProps) {
   );
 }
 
+/** Zablokowane — funkcja w przygotowaniu */
+export function IconLock(props: StrokeIconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 018 0v4" />
+    </Svg>
+  );
+}
+
 /** W toku / oczekiwanie */
 export function IconClock(props: StrokeIconProps) {
   return (
@@ -784,6 +794,24 @@ export function IconPlus(props: StrokeIconProps) {
   return (
     <Svg {...props}>
       <path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+/** Strzałka w górę — przesuwanie pozycji na liście (inna niż chevron rozwijania). */
+export function IconArrowUp(props: StrokeIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </Svg>
+  );
+}
+
+/** Strzałka w dół — przesuwanie pozycji na liście. */
+export function IconArrowDown(props: StrokeIconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
     </Svg>
   );
 }

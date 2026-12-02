@@ -35,7 +35,7 @@ import {
 import type { UserRole, Workspace } from "@/types/database";
 import { cn } from "@/lib/cn";
 import { signOutToLogin } from "@/lib/auth/sign-out-client";
-import { NavIcon, navIconTileActiveClassForTone, navIconTileClassForTone } from "@/components/icons/NavIcon";
+import { NavIcon, NavIconTile } from "@/components/icons/NavIcon";
 import {
   IconChevronRight,
   IconLogOut,
@@ -131,7 +131,8 @@ function NavLink({
 
   const className = cn(
     "sb-link group block rounded-md",
-    "px-2.5 py-1.5",
+    // Kafel ikony 28 px + py-1 = ta sama wysokość wiersza co dawniej (ikona 24 px + py-1.5).
+    "px-2 py-1",
     indented && "ml-5",
     sidebarFocusClass,
     active
@@ -156,25 +157,11 @@ function NavLink({
           <span className="sb-link-icon relative flex shrink-0 items-center">
             <span className="sb-full absolute -left-3 top-1/2 h-px w-3 bg-slate-300" />
             <span className="sb-full absolute -left-3 -top-2 bottom-1/2 w-px bg-slate-200" />
-            <span
-              className={cn(
-                "flex h-6 w-6 items-center justify-center",
-                active ? "text-indigo-700" : "text-slate-400 group-hover:text-slate-600"
-              )}
-            >
-              <NavIcon navKey={item.icon} size={item.icon === "teeth" ? 18 : 15} />
-            </span>
+            <NavIconTile navKey={item.icon} size={24} active={active} />
           </span>
         ) : (
-          <span
-            className={cn(
-              "sb-link-icon flex h-6 w-6 shrink-0 items-center justify-center",
-              active
-                ? navIconTileActiveClassForTone(item.iconTone ?? item.tone)
-                : navIconTileClassForTone(item.iconTone ?? displayTone)
-            )}
-          >
-            <NavIcon navKey={item.icon} size={item.icon === "teeth" ? 18 : 16} />
+          <span className="sb-link-icon flex shrink-0 items-center justify-center">
+            <NavIconTile navKey={item.icon} size={28} active={active} />
           </span>
         )}
         <span className="sb-full min-w-0 flex-1">
@@ -488,6 +475,7 @@ export function Sidebar({
     salesZkDue?: number;
     salesNotesDue?: number;
     salesTablica?: number;
+    salesSurveys?: number;
     adminBugReports?: number;
     operationsNotatki?: number;
     departmentBoardQuestions?: number;

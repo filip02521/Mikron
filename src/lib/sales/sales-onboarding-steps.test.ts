@@ -102,11 +102,11 @@ describe("sales onboarding steps", () => {
     const notatnik = getSalesOnboardingSteps("sales").find((s) => s.id === "notatnik");
     expect(notatnik?.title).toBe("ZK czekające");
     expect(notatnik?.navLabel).toBe("ZK czekające");
-    expect(notatnik?.bullets[0]).toMatch(/Do zrobienia dziś/i);
+    expect(notatnik?.bullets[0]).toMatch(/Grupa „Do zrobienia”/i);
     expect(notatnik?.bullets[1]).toMatch(/Zakładka „ZK”/i);
     expect(notatnik?.bullets[3]).toMatch(/Zakończone/i);
     expect(notatnik?.bullets[5]).toMatch(/Notatnik/i);
-    expect(notatnik?.tip).toMatch(/Rozumiem/i);
+    expect(notatnik?.tip).toMatch(/Co znaczą statusy\?/i);
   });
 
   it("plan step describes open requests before procurement calendar", () => {

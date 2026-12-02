@@ -37,7 +37,8 @@ describe("parseCustomerMail", () => {
 
   it("linia bez ilości z symbolem zostaje, ilość pusta", () => {
     const parsed = parseCustomerMail("Proszę jeszcze AB-1234");
-    expect(parsed.lines).toEqual([{ text: "Proszę jeszcze AB-1234", quantity: null, symbols: ["AB-1234"], nameStems: [], hints: [] }]);
+    expect(parsed.lines).toHaveLength(1);
+    expect(parsed.lines[0]).toMatchObject({ text: "Proszę jeszcze AB-1234", quantity: null, symbols: ["AB-1234"], nameStems: [], hints: [] });
   });
 
   it("zatrzymuje się na cytacie poprzedniej wiadomości", () => {
@@ -46,7 +47,7 @@ describe("parseCustomerMail", () => {
   });
 
   it("przekazany łańcuch: klient z najgłębszego Od:, zamówienie z cytatu, bez kodu pocztowego", () => {
-    const fwd = `Zosiu, zrealizuj proszę
+    const fwd = `Dzień dobry, zrealizuj proszę
 --
 Jan Wymyślony
 ------ Wiadomość przekazana dalej ------
@@ -123,7 +124,7 @@ Pozdrawiam`;
   });
 
   it("pusty tekst = brak linii", () => {
-    expect(parseCustomerMail("")).toEqual({ senderEmail: null, onlyOwnSender: false, nip: null, lines: [] });
+    expect(parseCustomerMail("")).toEqual({ senderEmail: null, onlyOwnSender: false, nip: null, lines: [], nameHints: [] });
   });
 });
 
@@ -151,5 +152,49 @@ describe("looksLikeSymbol / wordStem", () => {
   it("rdzeń ucina końcówkę odmiany", () => {
     expect(wordStem("kompozytu")).toBe("kompoz");
     expect(wordStem("gips")).toBe("gips");
+  });
+});
+
+describe("NIP klienta — nie Mikranu", () => {
+  it("stopka naszej odpowiedzi w wątku (NIP Mikranu) nie jest NIP-em klienta; NIP klienta dalej w treści zostaje", () => {
+    expect(parseCustomerMail("Mikran sp. z o.o.\nNIP: PL7831008373\n\nWorki strunowe 12x18cm kod 747 x 4").nip).toBeNull();
+    expect(parseCustomerMail("NIP: 783-100-83-73\nZamawiający NIP 5213984106\nWorki strunowe 12x18cm kod 747 x 4").nip).toBe("5213984106");
+  });
+});
+
+describe("wątek odpowiedzi — najnowsza wiadomość klienta z pozycjami", () => {
+  it("przekazana nasza odpowiedź: zamówienie klienta z najgłębszego cytatu, nie „wykreślić 805” ani nasza odpowiedź", () => {
+    const mail = [
+      "---------- Forwarded message ---------",
+      "Od: Handlowiec <handlowiec@mikran.com>",
+      "Date: pon., 16 lis 2026, 11:22",
+      "",
+      "jasne, dziś wyjedzie",
+      "",
+      "pon., 16 lis 2026 o 11:18 Jan Testowy <jan@pracownia-wymyslona.example>",
+      "napisał(a):",
+      "> Na razie proszę wykreślić te 805.",
+      ">",
+      "> pon., 16 lis 2026 o 11:16 Handlowiec <handlowiec@mikran.com> napisał(a):",
+      ">> Niestety tej 805 nie będzie.",
+      ">>",
+      ">> niedz., 15 lis 2026 o 23:59 Jan Testowy <",
+      ">> jan@pracownia-wymyslona.example> napisał(a):",
+      ">>> Chciałbym złożyć zamówienie:",
+      ">>> *969* - 10szt",
+      ">>> *1527* - uchwyt do gumek ołówkowych 2szt",
+    ].join("\n");
+    const p = parseCustomerMail(mail);
+    expect(p.senderEmail).toBe("jan@pracownia-wymyslona.example");
+    expect(p.lines.map((l) => [l.codes?.[0], l.quantity])).toEqual([
+      ["969", 10],
+      ["1527", 2],
+    ]);
+  });
+});
+
+describe("linie, które nie są pozycjami", () => {
+  it("sam numer zamówienia klienta nie jest towarem; pogrubienie z Gmaila nie psuje kodu", () => {
+    expect(parseCustomerMail("ZAM/2026/10/01771\nPO105406\n*1877* - Elite HD+ Putty Normal *2opk*").lines.map((l) => [l.codes?.[0], l.quantity])).toEqual([["1877", 2]]);
   });
 });

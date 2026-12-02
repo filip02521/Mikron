@@ -1,9 +1,11 @@
 "use client";
 
-import { Suspense, useCallback, useLayoutEffect, useState } from "react";
+import { Suspense, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { LoginDirectoryAccountPublic } from "@/lib/auth/login-directory-public";
 import {
+  LOGIN_NO_ACCOUNT_HINT,
+  LOGIN_OTHER_ACCOUNT_LABEL,
   LOGIN_SUBTITLE_PICKER,
   loginSubtitleForMode,
   loginTitleForMode,
@@ -12,11 +14,10 @@ import {
 import { resolveClientLoginSubtitleMode } from "@/lib/auth/login-client-subtitle";
 import { resolveInitialManualEmailLogin } from "@/lib/auth/login-initial-mode";
 import { AuthScreenLayout } from "@/components/auth/AuthScreenLayout";
-import { LoginForm } from "./LoginForm";
+import { LoginForm, loginAltLinkClass } from "./LoginForm";
 
 function LoginPageClientInner({ accounts }: { accounts: LoginDirectoryAccountPublic[] }) {
   const searchParams = useSearchParams();
-  const reason = searchParams.get("reason");
   const modeParam = searchParams.get("mode");
   const initialSubtitleMode: LoginSubtitleMode = resolveInitialManualEmailLogin({
     preloadedAccountCount: accounts.length,
@@ -25,31 +26,46 @@ function LoginPageClientInner({ accounts }: { accounts: LoginDirectoryAccountPub
     ? "manual"
     : "picker";
   const [subtitleMode, setSubtitleMode] = useState<LoginSubtitleMode>(initialSubtitleMode);
-  const [subtitle, setSubtitle] = useState(loginSubtitleForMode(initialSubtitleMode));
+  const [greetingName, setGreetingName] = useState<string | null>(null);
+  const otherAccountRef = useRef<(() => void) | null>(null);
 
   /* eslint-disable react-hooks/set-state-in-effect -- subtitle z localStorage przed paint */
   useLayoutEffect(() => {
-    const clientMode = resolveClientLoginSubtitleMode({
-      preloadedAccountCount: accounts.length,
-      modeParam,
-    });
-    setSubtitleMode(clientMode);
-    setSubtitle(loginSubtitleForMode(clientMode));
+    setSubtitleMode(
+      resolveClientLoginSubtitleMode({ preloadedAccountCount: accounts.length, modeParam })
+    );
   }, [accounts.length, modeParam]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const handleSubtitleModeChange = useCallback((mode: LoginSubtitleMode) => {
+  const handleHeaderChange = useCallback((mode: LoginSubtitleMode, displayName: string | null) => {
     setSubtitleMode(mode);
-    setSubtitle(loginSubtitleForMode(mode));
+    setGreetingName(displayName);
   }, []);
+
+  const greeting = subtitleMode === "quick" && greetingName ? greetingName : null;
 
   return (
     <AuthScreenLayout
-      title={loginTitleForMode(subtitleMode)}
-      subtitle={subtitle}
-      hideCompactQuote={reason === "session"}
+      title={loginTitleForMode(subtitleMode, greeting)}
+      subtitle={loginSubtitleForMode(subtitleMode)}
+      headerAction={
+        greeting ? (
+          <button
+            type="button"
+            className={loginAltLinkClass}
+            onClick={() => otherAccountRef.current?.()}
+          >
+            {LOGIN_OTHER_ACCOUNT_LABEL}
+          </button>
+        ) : null
+      }
+      footer={subtitleMode === "reset" ? null : <p>{LOGIN_NO_ACCOUNT_HINT}</p>}
     >
-      <LoginForm accounts={accounts} onSubtitleModeChange={handleSubtitleModeChange} />
+      <LoginForm
+        accounts={accounts}
+        onHeaderChange={handleHeaderChange}
+        otherAccountRef={otherAccountRef}
+      />
     </AuthScreenLayout>
   );
 }

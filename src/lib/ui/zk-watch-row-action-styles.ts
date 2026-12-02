@@ -1,13 +1,12 @@
 import { cn } from "@/lib/cn";
-import { buttonPrimaryClass, panelToolbarIconButtonClass, salesTypography } from "@/lib/ui/ontime-theme";
+import { panelToolbarIconButtonClass, salesTypography } from "@/lib/ui/ontime-theme";
 
 /** Stała wysokość wszystkich kontrolek w pasku akcji wiersza ZK. */
 export const zkWatchRowActionHeightClass = "h-8";
 
 /** Kontener akcji po prawej stronie wiersza ZK. */
-// Stała szerokość od lg (najszerszy zestaw akcji ma 290 px): treść wierszy kończy się w jednej linii.
-// Poniżej lg pasek ma naturalną szerokość, bo tam każdy piksel treści jest ważniejszy niż równa krawędź.
-export const zkWatchRowActionBarClass = "flex items-center justify-end gap-1.5 lg:w-[18.5rem]";
+// Naturalna szerokość: pasek stoi w linii numeru ZK (ZkWatchCard), pola pod nim mają całą szerokość karty.
+export const zkWatchRowActionBarClass = "flex items-center justify-end gap-1.5";
 
 // hit-target: pole dotyku 44 px przy palcu bez zmiany wyglądu gęstego wiersza (DESIGN.md → Ikony).
 const zkWatchRowActionTextBaseClass = cn(
@@ -19,11 +18,13 @@ const zkWatchRowActionTextBaseClass = cn(
   "px-2.5"
 );
 
-/** Główne CTA prośby (Utwórz / Uzupełnij). */
+/**
+ * Akcja wiersza, która wymaga ruchu (Zgłoś prośbę, Uzupełnij, Zamknij ZK): Outline, nie pełny Petrol —
+ * pełny Petrol to jedna akcja strony (DESIGN.md → Lista pracy na dziś). Odróżnia się od białych „Zobacz prośbę”.
+ */
 export const zkWatchRowActionPrimaryClass = cn(
   zkWatchRowActionTextBaseClass,
-  buttonPrimaryClass,
-  "shadow-sm"
+  "border border-indigo-200/90 bg-[var(--primary-muted)]/60 text-indigo-800 hover:border-indigo-300 hover:bg-[var(--primary-muted)]"
 );
 
 /** Drugorzędne CTA (Otwórz prośbę, uzupełnij zęby). */
