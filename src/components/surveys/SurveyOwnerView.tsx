@@ -3,11 +3,14 @@ import { Alert } from "@/components/ui/Alert";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SurveyEditor } from "@/components/surveys/SurveyEditor";
 import { SurveyAsSalesPreview } from "@/components/surveys/SurveyAsSalesPreview";
+import { SurveyLinkCard } from "@/components/surveys/SurveyLinkCard";
 import { SurveyManagePanel } from "@/components/surveys/SurveyManagePanel";
 import { SurveyResults } from "@/components/surveys/SurveyResults";
 import { surveyDayText, surveyDeadlineText } from "@/components/surveys/survey-ui";
 import { fetchSurveyEditorContext, fetchSurveyResults, type SalesSurveyRow } from "@/lib/data/sales-surveys";
-import { audienceChoiceOf } from "@/lib/surveys/access";
+import { audienceChoiceOf, surveyAccessOf } from "@/lib/surveys/access";
+import { publicSurveyPath } from "@/lib/surveys/public-link";
+import { resolveAppUrl } from "@/lib/env/resolve-app-url.server";
 import { surveyDeadlineKeyFromClosesAt, surveyEndedAtIso } from "@/lib/surveys/model";
 import { adminPageShellClass, panelPageShellClass } from "@/lib/ui/ontime-theme";
 
@@ -61,20 +64,23 @@ export async function SurveyOwnerView({
             questions: row.questions,
             // Kierownik bez grup nie ma wyboru „Mój zespół” — szkic zapisuje się jako cały dział.
             audience: managedGroupIds !== null && managedGroupIds.length === 0 ? "all" : audienceChoiceOf(row),
+            access: surveyAccessOf(row),
           }}
         />
       </div>
     );
   }
 
-  const results = await fetchSurveyResults(row.id, { kind: "owner" });
+  const [results, appUrl] = await Promise.all([fetchSurveyResults(row.id, { kind: "owner" }), resolveAppUrl()]);
   if (!results) notFound();
+  const publicUrl = row.public_token ? `${appUrl}${publicSurveyPath(row.public_token)}` : null;
   const deadline = surveyDeadlineText(row.closes_at);
   const isOpen = results.status === "open";
   const who = forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy";
+  const resultsAfter = row.link_only ? "" : ` ${forTeam ? "Handlowcy z zespołu" : "Handlowcy"} zobaczą wyniki po zakończeniu.`;
   const statusSentence = isOpen
-    ? `Trwa, ${deadline ? `odpowiedzi ${deadline}` : "bez terminu"}. ${forTeam ? "Handlowcy z zespołu" : "Handlowcy"} zobaczą wyniki po zakończeniu.`
-    : `Zakończona ${surveyDayText(surveyEndedAtIso(row))}. Wyniki widzą ${who}.`;
+    ? `Trwa, ${deadline ? `odpowiedzi ${deadline}` : "bez terminu"}.${resultsAfter}`
+    : `Zakończona ${surveyDayText(surveyEndedAtIso(row))}.${row.link_only ? "" : ` Wyniki widzą ${who}.`}`;
 
   return (
     <div className={panelPageShellClass}>
@@ -91,13 +97,16 @@ export async function SurveyOwnerView({
       />
       {justPublished && isOpen ? (
         <Alert tone="success" title="Ankieta opublikowana">
-          {forTeam ? "Handlowcy z zespołu" : "Handlowcy"} widzą ją na Tablicy i w „Moje”. Odpowiedzi pojawią się poniżej na bieżąco.
+          {row.link_only
+            ? "Skopiuj link poniżej i wyślij go np. na Slacku. Odpowiedzi pojawią się niżej na bieżąco."
+            : `${forTeam ? "Handlowcy z zespołu" : "Handlowcy"} widzą ją na Tablicy i w „Moje”.${publicUrl ? " Link dla osób spoza OnTime jest poniżej." : ""} Odpowiedzi pojawią się niżej na bieżąco.`}
         </Alert>
       ) : null}
       <SurveyManagePanel
         surveyId={row.id}
         basePath={basePath}
         forTeam={forTeam}
+        linkOnly={row.link_only}
         statusSentence={statusSentence}
         canChangeDeadline={row.status === "open"}
         endedByDeadline={!isOpen && row.status === "open"}
@@ -105,13 +114,28 @@ export async function SurveyOwnerView({
         deadlineKey={surveyDeadlineKeyFromClosesAt(row.closes_at)}
         responseCount={results.responseCount}
       />
-      <SurveyAsSalesPreview intro={row.intro} anonymous={row.anonymous} questions={row.questions} authorName={results.authorName} />
+      <SurveyLinkCard
+        // Po zakończeniu ankiety stary komunikat karty („Link gotowy”) znika.
+        key={isOpen ? "open" : "closed"}
+        surveyId={row.id}
+        publicUrl={publicUrl}
+        linkOnly={row.link_only}
+        isOpen={isOpen}
+      />
+      <SurveyAsSalesPreview
+        intro={row.intro}
+        anonymous={row.anonymous}
+        questions={row.questions}
+        authorName={results.authorName}
+        linkOnly={row.link_only}
+      />
       <SurveyResults
         title={row.title}
         questions={row.questions}
         summary={results.summary}
         responses={results.responses}
         responseCount={results.responseCount}
+        linkResponseCount={results.linkResponseCount}
         respondentCount={results.respondentCount}
         missing={results.missing}
         showsNames={results.showsNames}

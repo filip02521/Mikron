@@ -40,7 +40,13 @@ export function SurveyFillForm({
   onSubmit,
   draftStorageKey,
   authorName = null,
+  privacyText,
+  beforeQuestions = null,
 }: {
+  /** Zdanie o tym, kto zobaczy odpowiedzi; domyślnie wersja dla handlowca. */
+  privacyText?: string;
+  /** Np. pole „Imię i nazwisko” na stronie linku — między wstępem a pytaniami. */
+  beforeQuestions?: React.ReactNode;
   intro: string;
   anonymous: boolean;
   /** Kierownik-autor (null = dział zakupów) — kto zobaczy imię przy odpowiedziach. */
@@ -165,6 +171,8 @@ export function SurveyFillForm({
         </Card>
       ) : null}
 
+      {beforeQuestions}
+
       {questions.length === 0 ? (
         <Card>
           <p className="text-[0.9375rem] text-slate-600">Ankieta nie ma jeszcze pytań. Dodaj pierwsze pytanie po lewej.</p>
@@ -249,7 +257,7 @@ export function SurveyFillForm({
 
           <p className="flex items-start gap-2 text-[0.8125rem] leading-relaxed text-slate-600">
             <IconLock size={16} className="mt-0.5 text-slate-500" />
-            <span>{surveyPrivacyText(anonymous, "sales", authorName)}</span>
+            <span>{privacyText ?? surveyPrivacyText(anonymous, "sales", authorName)}</span>
           </p>
 
           {notice ? (

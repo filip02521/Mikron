@@ -106,6 +106,7 @@ export default async function SalesSurveyPage({
         summary={results.summary}
         responses={results.responses}
         responseCount={results.responseCount}
+        linkResponseCount={results.linkResponseCount}
         respondentCount={results.respondentCount}
         missing={null}
         showsNames={false}

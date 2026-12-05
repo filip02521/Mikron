@@ -68,6 +68,7 @@ describe("ZdEstimateProductCard", () => {
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
+    vi.useRealTimers();
   });
   beforeEach(() =>
     historyMock.mockResolvedValue({ sales: { ok: true, rows: [], truncated: false }, purchases: { ok: true, rows: [] } })
@@ -115,6 +116,9 @@ describe("ZdEstimateProductCard", () => {
   });
 
   it("pokazuje nasze zakupy, kto kupuje i ostatnie sprzedaże", async () => {
+    // „W drodze” liczy się 60 dni od daty ZD — bez stałej daty test psuł się sam, gdy ZD z 05.10 się zestarzał.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-20T10:00:00Z"));
     historyMock.mockResolvedValueOnce({
       sales: {
         ok: true,

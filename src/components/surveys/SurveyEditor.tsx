@@ -197,7 +197,7 @@ export function SurveyEditor({
       } else {
         rememberSavedId(result.id);
         setAutosave({ state: "saved", at: new Date().toISOString() });
-        setNotice({ tone: "success", text: "Szkic zapisany. Handlowcy zobaczą ankietę dopiero po publikacji." });
+        setNotice({ tone: "success", text: "Szkic zapisany. Ankieta trafi do odpowiadających dopiero po publikacji." });
       }
     } finally {
       setPending(null);
@@ -224,7 +224,9 @@ export function SurveyEditor({
   const deadlineIssue = surveyIssues.find((i) => i.field === "deadline");
   const questionsIssue = surveyIssues.find((i) => i.field === "questions");
   const deadlineLabel = draft.deadlineKey ? formatAutomatDay(draft.deadlineKey, todayKey) : null;
-  const forTeam = draft.audience === "team" && respondentCounts.team !== null;
+  const access = draft.access ?? "app";
+  const viaApp = access !== "link";
+  const forTeam = viaApp && draft.audience === "team" && respondentCounts.team !== null;
   const respondentCount = forTeam ? (respondentCounts.team ?? 0) : respondentCounts.all;
   const handlowcowText = (n: number) => `${n} ${polishPluralWord(n, "handlowca", "handlowców", "handlowców")}`;
 
@@ -242,7 +244,7 @@ export function SurveyEditor({
               onChange={(e) => update({ title: e.target.value })}
             />
           </Field>
-          <Field label="Wstęp dla handlowców (opcjonalny)" hint="Po co ta ankieta i co zrobicie z wynikami.">
+          <Field label={viaApp ? "Wstęp dla handlowców (opcjonalny)" : "Wstęp (opcjonalny)"} hint="Po co ta ankieta i co zrobicie z wynikami.">
             <textarea
               rows={3}
               maxLength={SURVEY_LIMITS.intro}
@@ -253,9 +255,31 @@ export function SurveyEditor({
             />
           </Field>
 
-          {audienceChoice ? (
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-600">Kto odpowiada</p>
+            <SegmentedControl
+              ariaLabel="Kto odpowiada na ankietę"
+              value={access}
+              onChange={(v) => update({ access: v })}
+              touchFriendly
+              options={[
+                { value: "app", label: "Handlowcy w OnTime" },
+                { value: "app_link", label: "OnTime i link" },
+                { value: "link", label: "Tylko link" },
+              ]}
+            />
+            <p className="text-[0.8125rem] leading-snug text-slate-600">
+              {access === "app"
+                ? "Ankieta trafi do handlowców na Tablicę i do „Moje”."
+                : access === "app_link"
+                  ? "Handlowcy dostaną ją w OnTime, a link (np. na Slacka) otworzy każdy, także bez konta. Link dostaniesz po publikacji."
+                  : "Nikt nie dostanie jej w OnTime. Odpowie każdy, kto otworzy link, także bez konta. Link dostaniesz po publikacji."}
+            </p>
+          </div>
+
+          {audienceChoice && viaApp ? (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-600">Do kogo</p>
+              <p className="text-xs font-semibold text-slate-600">Którzy handlowcy</p>
               {respondentCounts.team !== null ? (
                 <>
                   <SegmentedControl
@@ -309,8 +333,8 @@ export function SurveyEditor({
             <p className={cn("text-[0.8125rem] leading-snug", deadlineIssue ? "text-red-700" : "text-slate-600")}>
               {deadlineIssue?.message ??
                 (deadlineLabel
-                  ? `Odpowiedzi do końca dnia: ${deadlineLabel}. Potem ankieta zamyka się sama i ${forTeam ? "handlowcy z zespołu widzą" : "wszyscy widzą"} wyniki.`
-                  : `Bez terminu: ankietę zakończysz ręcznie, wtedy ${forTeam ? "handlowcy z zespołu zobaczą" : "wszyscy zobaczą"} wyniki.`)}
+                  ? `Odpowiedzi do końca dnia: ${deadlineLabel}. Potem ankieta zamyka się sama${viaApp ? ` i ${forTeam ? "handlowcy z zespołu widzą" : "wszyscy handlowcy widzą"} wyniki` : ""}.`
+                  : `Bez terminu: ankietę zakończysz ręcznie${viaApp ? `, wtedy ${forTeam ? "handlowcy z zespołu zobaczą" : "wszyscy handlowcy zobaczą"} wyniki` : ""}.`)}
             </p>
           </div>
 
@@ -326,7 +350,9 @@ export function SurveyEditor({
                 { value: "anon", label: "Anonimowa" },
               ]}
             />
-            <p className="text-[0.8125rem] leading-snug text-slate-600">{surveyPrivacyText(draft.anonymous, "owner", authorName)}</p>
+            <p className="text-[0.8125rem] leading-snug text-slate-600">
+              {viaApp ? surveyPrivacyText(draft.anonymous, "owner", authorName) : surveyPrivacyText(draft.anonymous, "public", authorName)}
+            </p>
           </div>
         </div>
       </Card>
@@ -406,7 +432,7 @@ export function SurveyEditor({
   const preview = (
     <div className="space-y-3">
       <div className="rounded-md bg-slate-100 px-3.5 py-2.5 text-[0.8125rem] leading-snug text-slate-700">
-        Podgląd: tak handlowiec zobaczy ankietę. Możesz klikać odpowiedzi, nic się nie zapisze.
+        {viaApp ? "Podgląd: tak handlowiec zobaczy ankietę." : "Podgląd: tak zobaczy ankietę osoba z linku."} Możesz klikać odpowiedzi, nic się nie zapisze.
       </div>
       <div>
         <p className="mb-3 break-words text-lg font-semibold leading-tight text-slate-900">
@@ -417,6 +443,7 @@ export function SurveyEditor({
           intro={draft.intro}
           anonymous={draft.anonymous}
           authorName={authorName}
+          privacyText={viaApp ? undefined : surveyPrivacyText(draft.anonymous, "public", authorName)}
           questions={previewQuestions}
           mode="preview"
           submitLabel="Wyślij odpowiedzi"
@@ -425,7 +452,16 @@ export function SurveyEditor({
     </div>
   );
 
-  const publishLabel = `Opublikuj dla ${handlowcowText(respondentCount)}`;
+  const publishLabel =
+    access === "link"
+      ? "Opublikuj i utwórz link"
+      : `Opublikuj dla ${handlowcowText(respondentCount)}${access === "app_link" ? " i link" : ""}`;
+  const publishWhere =
+    access === "link"
+      ? "Dostaniesz link do wklejenia np. na Slacku — odpowie każdy, kto go otworzy, także bez konta."
+      : `Ankieta trafi do ${handlowcowText(respondentCount)}${forTeam ? " z Twojego zespołu" : ""} na Tablicę i do „Moje”.${
+          access === "app_link" ? " Dostaniesz też link dla osób spoza OnTime." : ""
+        }`;
 
   return (
     <div className="space-y-4">
@@ -437,7 +473,7 @@ export function SurveyEditor({
           touchFriendly
           options={[
             { value: "edit", label: "Edycja" },
-            { value: "preview", label: "Podgląd dla handlowca" },
+            { value: "preview", label: viaApp ? "Podgląd dla handlowca" : "Podgląd" },
           ]}
         />
       </div>
@@ -445,7 +481,7 @@ export function SurveyEditor({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className={cn(view === "preview" && "max-xl:hidden")}>{editor}</div>
         <aside
-          aria-label="Podgląd dla handlowca"
+          aria-label={viaApp ? "Podgląd dla handlowca" : "Podgląd"}
           className={cn("xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:self-start xl:overflow-y-auto xl:pb-4", view === "edit" && "max-xl:hidden")}
         >
           {preview}
@@ -458,8 +494,7 @@ export function SurveyEditor({
             {draft.questions.length === 0 ? "Ankieta nie ma jeszcze pytań" : `Ankieta ma ${surveyQuestionsText(draft.questions.length)}`}
           </p>
           <p className="text-[0.8125rem] leading-relaxed text-slate-600">
-            Szkic widzisz tylko Ty i dział zakupów. Po publikacji ankieta trafi do handlowców na Tablicę i do „Moje”, a pytań nie
-            da się już zmienić.
+            Szkic widzisz tylko Ty i dział zakupów. {publishWhere} Po publikacji pytań nie da się już zmienić.
           </p>
         </div>
         <p className={cn("text-[0.8125rem]", autosave.state === "error" ? "text-red-700" : "text-slate-600")} role="status">
@@ -504,9 +539,11 @@ export function SurveyEditor({
         title="Opublikować ankietę?"
         summary={`${draft.title || "Ankieta bez tytułu"} · ${surveyQuestionsText(draft.questions.length)}`}
         summaryTone="neutral"
-        message={`Ankieta trafi do ${handlowcowText(respondentCount)}${forTeam ? " z Twojego zespołu" : ""} na Tablicę i do „Moje”. ${
+        message={`${publishWhere} ${
           deadlineLabel ? `Odpowiedzi do końca dnia: ${deadlineLabel}.` : "Bez terminu: zakończysz ją ręcznie."
-        } Po publikacji pytań nie można zmienić. Po zakończeniu wyniki zobaczą ${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"} i dział zakupów.`}
+        } Po publikacji pytań nie można zmienić. Po zakończeniu wyniki zobaczą ${
+          viaApp ? `${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"} i dział zakupów` : "tylko prowadzący ankietę i dział zakupów"
+        }.`}
         confirmLabel="Opublikuj"
         pending={pending === "publish"}
         onCancel={() => setConfirm(null)}

@@ -9,6 +9,13 @@ export type SurveyQuestionKind = (typeof SURVEY_QUESTION_KINDS)[number];
 
 export type SurveyStatus = "draft" | "open" | "closed";
 
+/**
+ * Kto odpowiada: tylko w OnTime (handlowcy), w OnTime i przez link, albo tylko przez link
+ * (każdy z linkiem, bez konta — np. link wklejony na Slacku).
+ */
+export const SURVEY_ACCESS = ["app", "app_link", "link"] as const;
+export type SurveyAccess = (typeof SURVEY_ACCESS)[number];
+
 export type SurveyOption = { id: string; label: string };
 
 export type SurveyQuestion = {
@@ -58,6 +65,8 @@ export type SurveyDraftInput = {
   questions: SurveyQuestion[];
   /** Tylko ankieta kierownika: „Mój zespół” albo „Cały dział handlowy” (grupy liczy serwer). */
   audience?: "all" | "team";
+  /** Brak = „app” (tylko w OnTime). */
+  access?: SurveyAccess;
 };
 
 export const SURVEY_LIMITS = {
@@ -72,6 +81,7 @@ export const SURVEY_LIMITS = {
   textShort: 300,
   textLong: 4000,
   other: 300,
+  respondentName: 120,
 } as const;
 
 export const SURVEY_SCALE_MAX_RANGE = { min: 3, max: 10 } as const;
