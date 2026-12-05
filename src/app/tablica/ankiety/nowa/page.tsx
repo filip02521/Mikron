@@ -6,7 +6,7 @@ import { SURVEYS_SALES_PATH } from "@/components/surveys/survey-ui";
 import { getSessionUser } from "@/lib/auth";
 import { isSalesManager } from "@/lib/auth-roles";
 import { getManagedGroupIdsForUser } from "@/lib/data/sales-group-access";
-import { fetchSurveyEditorContext } from "@/lib/data/sales-surveys";
+import { fetchSurveyEditorContext, surveyLinkSchema } from "@/lib/data/sales-surveys";
 import { newSurveyQuestion } from "@/lib/surveys/model";
 import { pageMetadataFor } from "@/lib/ui/page-metadata";
 import { adminPageShellClass } from "@/lib/ui/ontime-theme";
@@ -25,6 +25,7 @@ export default async function NewManagerSurveyPage() {
     managedGroupIds
   ).catch(() => ({ respondentCounts: { all: 0, team: null }, authorName: null }));
 
+  const schema = await surveyLinkSchema().catch(() => ({ link: false, results: false }));
   return (
     <div className={adminPageShellClass}>
       <PageHeader
@@ -38,6 +39,8 @@ export default async function NewManagerSurveyPage() {
         audienceChoice
         authorName={authorName ?? "Kierownik"}
         basePath={SURVEYS_SALES_PATH}
+        linkAvailable={schema.link}
+        linkResultsAvailable={schema.results}
         initial={{
           title: "",
           intro: "",

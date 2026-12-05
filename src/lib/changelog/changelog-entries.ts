@@ -20,6 +20,18 @@ export type ChangelogEntry = {
 };
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  // ═══ 2026-12-05 — ANKIETY PRZEZ LINK ═══
+  {
+    id: "2026-12-05-survey-public-link",
+    version: "2026-12-05",
+    date: "2026-12-05",
+    category: "new",
+    audience: "all",
+    title: "Ankieta przez link — także dla osób bez konta w OnTime",
+    description:
+      "Kto tworzy ankietę (dział zakupów albo kierownik), wybiera w polu „Kto odpowiada”: handlowcy w OnTime, OnTime i link albo tylko link. Po publikacji dostaje link z przyciskami „Kopiuj link” i „Kopiuj wiadomość na Slacka”. Każdy, kto otworzy link, odpowiada bez logowania i może zmienić odpowiedź do zakończenia ankiety. Po zakończeniu osoby z linku mogą zobaczyć wyniki zbiorcze, jeśli prowadzący na to pozwoli. W wynikach widać odpowiedzi z OnTime i z linku razem albo osobno, odpowiedź-spam z linku da się usunąć, a wyniki trwającej ankiety odświeżają się same.",
+    highlight: true,
+  },
   // ═══ 2026-11-30 — ANKIETY KIEROWNIKÓW ═══
   {
     id: "2026-11-30-manager-surveys",

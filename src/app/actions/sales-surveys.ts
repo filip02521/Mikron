@@ -11,7 +11,17 @@ import {
 import { resolveSalesPersonForUser } from "@/lib/auth/sales-person";
 import { canAccessOperations, isSalesAccount, isSalesManager } from "@/lib/auth-roles";
 import { getManagedGroupIdsForUser } from "@/lib/data/sales-group-access";
-import { fetchSurveyRow, isSurveyForSalesViewer, SALES_SURVEY_SELECT, type SalesSurveyRow } from "@/lib/data/sales-surveys";
+import { query } from "@/lib/db/pool";
+import {
+  deletePublicSurveyResponse,
+  fetchSurveyRow,
+  isSurveyForSalesViewer,
+  saveSalesSurveyResponse,
+  surveyHasAnyResponse,
+  surveyLinkSchema,
+  SURVEY_LINK_MIGRATION_MESSAGE,
+  type SalesSurveyRow,
+} from "@/lib/data/sales-surveys";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   audienceGroupIdsForChoice,
@@ -107,6 +117,7 @@ async function writeDraft(
   value: SurveyDraftInput,
   audience: SurveyAudienceChoice,
   access: SurveyAccess,
+  linkResults: boolean,
   actor: Actor,
   publish: boolean
 ): Promise<string> {
@@ -115,8 +126,12 @@ async function writeDraft(
   const existing = id ? await loadManagedSurvey(actor, id) : null;
   // Odbiorców ustawia tylko kierownik we własnej ankiecie; zakupy poprawiające jego szkic ich nie zmieniają.
   const setsAudience = actor.isManager && (existing === null || existing.created_by === actor.profileId);
+  // Bez migracji 221 zapisujemy ankietę jak dawniej; wybór linku mówi wprost, czego brakuje.
+  const schema = await surveyLinkSchema();
+  if (!schema.link && access !== "app") throw new Error(SURVEY_LINK_MIGRATION_MESSAGE);
   const fields = {
-    ...linkFields(access, existing?.public_token ?? null),
+    ...(schema.link ? linkFields(access, existing?.public_token ?? null) : {}),
+    ...(schema.results ? { link_results: access !== "app" && linkResults } : {}),
     title: value.title,
     intro: value.intro,
     anonymous: value.anonymous,
@@ -151,7 +166,15 @@ export async function actionSaveSurveyDraft(id: string | null, input: SurveyDraf
     const actor = await getSurveyActor(await getSessionUser());
     const { value, issues } = validateSurveyDraft(input, { forPublish: false });
     if (issues.length) return { ok: false, error: issues[0]!.message, issues };
-    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), surveyAccessFrom(input?.access), actor, false);
+    const savedId = await writeDraft(
+      id,
+      value,
+      audienceChoiceFrom(input?.audience),
+      surveyAccessFrom(input?.access),
+      input?.linkResults === true,
+      actor,
+      false
+    );
     revalidateSurveys(savedId);
     return { ok: true, id: savedId };
   } catch (e) {
@@ -171,7 +194,15 @@ export async function actionPublishSurvey(id: string | null, input: SurveyDraftI
         issues,
       };
     }
-    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), surveyAccessFrom(input?.access), actor, true);
+    const savedId = await writeDraft(
+      id,
+      value,
+      audienceChoiceFrom(input?.audience),
+      surveyAccessFrom(input?.access),
+      input?.linkResults === true,
+      actor,
+      true
+    );
     revalidateSurveys(savedId);
     return { ok: true, id: savedId };
   } catch (e) {
@@ -239,23 +270,19 @@ export async function actionUnpublishSurvey(id: string): Promise<SurveyActionRes
     const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
     if (survey.status !== "open") throw new Error("Do szkicu można cofnąć tylko trwającą ankietę.");
-    const supabase = createAdminClient();
-    const { data: answered, error: countError } = await supabase
-      .from("sales_survey_responses")
-      .select("id")
-      .eq("survey_id", id)
-      .limit(1);
-    if (countError) throw new Error(countError.message);
-    if (answered?.length) throw new Error("Ktoś już odpowiedział — pytań nie można zmienić. Zrób kopię jako szkic.");
-    const { error } = await scopeToActor(
-      supabase
-        .from("sales_surveys")
-        .update({ status: "draft", published_at: null, updated_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("status", "open"),
-      actor
+    const answeredMessage = "Ktoś już odpowiedział — pytań nie można zmienić. Zrób kopię jako szkic.";
+    if (await surveyHasAnyResponse(id)) throw new Error(answeredMessage);
+    // Brak odpowiedzi sprawdza też sam UPDATE — odpowiedź wysłana w tej samej chwili nie zginie w szkicu.
+    const { rows } = await query<{ id: string }>(
+      `UPDATE public.sales_surveys s
+          SET status = 'draft', published_at = NULL, updated_at = now()
+        WHERE s.id = $1 AND s.status = 'open'
+          AND ($2::uuid IS NULL OR s.created_by = $2::uuid)
+          AND NOT EXISTS (SELECT 1 FROM public.sales_survey_responses r WHERE r.survey_id = s.id)
+        RETURNING s.id`,
+      [id, actor.kind === "manager" ? actor.profileId : null]
     );
-    if (error) throw new Error(error.message);
+    if (rows.length === 0) throw new Error(answeredMessage);
     revalidateSurveys(id);
     return { ok: true, id };
   } catch (e) {
@@ -268,9 +295,18 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
   try {
     const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
+    const schema = await surveyLinkSchema();
     const { data, error } = await createAdminClient()
       .from("sales_surveys")
       .insert({
+        // Kopia z linkiem dostaje własny link — stary nadal prowadzi do starej ankiety.
+        ...(schema.link
+          ? {
+              link_only: survey.link_only,
+              public_token: survey.public_token || survey.link_only ? newPublicSurveyToken() : null,
+            }
+          : {}),
+        ...(schema.results ? { link_results: survey.link_results } : {}),
         title: `${survey.title} (kopia)`.slice(0, 200),
         intro: survey.intro,
         anonymous: survey.anonymous,
@@ -279,11 +315,8 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
         created_by: actor.profileId,
         // Kopia zakupów idzie do całego działu; kierownik kopiuje swoją ankietę z tymi samymi odbiorcami.
         audience_group_ids: actor.isManager && survey.created_by === actor.profileId ? survey.audience_group_ids : null,
-        // Kopia z linkiem dostaje własny link — stary nadal prowadzi do starej ankiety.
-        link_only: survey.link_only,
-        public_token: survey.public_token || survey.link_only ? newPublicSurveyToken() : null,
       })
-      .select(SALES_SURVEY_SELECT)
+      .select("id")
       .single();
     if (error) throw new Error(error.message);
     revalidateSurveys();
@@ -300,6 +333,7 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
 export async function actionSetSurveyLink(id: string, enabled: boolean): Promise<SurveyActionResult> {
   try {
     const actor = await getSurveyActor(await getSessionUser());
+    if (!(await surveyLinkSchema()).link) throw new Error(SURVEY_LINK_MIGRATION_MESSAGE);
     const survey = await loadManagedSurvey(actor, id);
     if (survey.status === "draft") throw new Error("W szkicu link ustawiasz w polu „Kto odpowiada”.");
     if (!enabled && survey.link_only) {
@@ -317,6 +351,49 @@ export async function actionSetSurveyLink(id: string, enabled: boolean): Promise
     return { ok: true, id };
   } catch (e) {
     return fail(e, enabled ? "Nie udało się utworzyć linku." : "Nie udało się wyłączyć linku.");
+  }
+}
+
+/** Czy osoby z linku zobaczą wyniki zbiorcze (bez nazwisk) po zakończeniu ankiety — pod tym samym linkiem. */
+export async function actionSetSurveyLinkResults(id: string, visible: boolean): Promise<SurveyActionResult> {
+  try {
+    const actor = await getSurveyActor(await getSessionUser());
+    if (!(await surveyLinkSchema()).results) throw new Error(SURVEY_LINK_MIGRATION_MESSAGE);
+    const survey = await loadManagedSurvey(actor, id);
+    if (!survey.public_token && !survey.link_only) throw new Error("Najpierw włącz link.");
+    const { error } = await scopeToActor(
+      createAdminClient()
+        .from("sales_surveys")
+        .update({ link_results: visible === true, updated_at: new Date().toISOString() })
+        .eq("id", id),
+      actor
+    );
+    if (error) throw new Error(error.message);
+    revalidateSurveys(id);
+    return { ok: true, id };
+  } catch (e) {
+    return fail(e, "Nie udało się zmienić widoczności wyników.");
+  }
+}
+
+/**
+ * Usunięcie odpowiedzi z linku (spam albo próba prowadzącego). Odpowiedzi handlowców w OnTime
+ * tak nie usuniesz — to ich głos, zmieniają go sami do zakończenia ankiety.
+ */
+export async function actionDeleteLinkResponse(surveyId: string, responseId: string): Promise<SurveyActionResult> {
+  try {
+    const actor = await getSurveyActor(await getSessionUser());
+    const cleanId = String(responseId ?? "").trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId)) {
+      throw new Error("Nie znaleziono odpowiedzi.");
+    }
+    const survey = await loadManagedSurvey(actor, surveyId);
+    if (survey.anonymous) throw new Error("W ankiecie anonimowej nie usuwa się pojedynczych odpowiedzi.");
+    if (!(await deletePublicSurveyResponse(survey.id, cleanId))) throw new Error("Tej odpowiedzi już nie ma. Odśwież stronę.");
+    revalidateSurveys(survey.id);
+    return { ok: true, id: survey.id };
+  } catch (e) {
+    return fail(e, "Nie udało się usunąć odpowiedzi.");
   }
 }
 
@@ -364,19 +441,14 @@ export async function actionSubmitSurveyAnswers(
         answerErrors: errors,
       };
     }
-    const { error } = await createAdminClient()
-      .from("sales_survey_responses")
-      .upsert(
-        {
-          survey_id: surveyId,
-          sales_person_id: salesPerson.id,
-          profile_id: user.id,
-          answers,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "survey_id,sales_person_id" }
-      );
-    if (error) throw new Error(error.message);
+    const saved = await saveSalesSurveyResponse({
+      surveyId,
+      publishedAt: survey.published_at,
+      salesPersonId: salesPerson.id,
+      profileId: user.id,
+      answers,
+    });
+    if (!saved) throw new Error("Ankieta właśnie się zakończyła albo została zmieniona — odpowiedzi nie zapisano. Odśwież stronę.");
     revalidateSurveys(surveyId);
     return { ok: true, id: surveyId };
   } catch (e) {

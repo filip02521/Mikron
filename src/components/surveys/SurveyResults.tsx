@@ -1,6 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { actionDeleteLinkResponse } from "@/app/actions/sales-surveys";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FormNoticeMessage } from "@/components/ui/FormNoticeMessage";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -238,11 +242,30 @@ function PeopleCard({
   questions,
   responses,
   byManager,
+  surveyId,
 }: {
   questions: SurveyQuestion[];
   responses: SurveyResponseForResults[];
   byManager: boolean;
+  /** Prowadzący: może usunąć odpowiedź z linku (spam, próba). */
+  surveyId?: string;
 }) {
+  const router = useRouter();
+  const [toDelete, setToDelete] = useState<SurveyResponseForResults | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    if (!surveyId || !toDelete?.id) return;
+    setPending(true);
+    setError(null);
+    const result = await actionDeleteLinkResponse(surveyId, toDelete.id);
+    setPending(false);
+    setToDelete(null);
+    if (!result.ok) setError(result.error);
+    else router.refresh();
+  }
+
   return (
     <Card className="space-y-3">
       <div>
@@ -251,10 +274,23 @@ function PeopleCard({
           Rozwiń osobę, żeby zobaczyć wszystkie jej odpowiedzi. Widzi to tylko {byManager ? "autor ankiety i dział zakupów" : "dział zakupów"}.
         </p>
       </div>
+      {error ? <FormNoticeMessage message={{ tone: "error", text: error }} /> : null}
       <ul className="divide-y divide-slate-100">
         {responses.map((r) => (
-          <li key={`${r.name}-${r.submittedAt}`} className="py-1">
+          <li key={r.id ?? `${r.name}-${r.submittedAt}`} className="py-1">
             <Disclosure label={r.name ?? "Handlowiec"}>
+              {surveyId && r.source === "link" && r.id ? (
+                <div className="pb-2 pl-5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11 text-red-700 hover:bg-red-50 hover:text-red-800 sm:min-h-8"
+                    onClick={() => setToDelete(r)}
+                  >
+                    Usuń tę odpowiedź
+                  </Button>
+                </div>
+              ) : null}
               <dl className="space-y-2 pb-2 pl-5">
                 {questions.map((q, i) => (
                   <div key={q.id}>
@@ -271,6 +307,18 @@ function PeopleCard({
           </li>
         ))}
       </ul>
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Usunąć odpowiedź z linku?"
+        summary={toDelete?.name ?? null}
+        summaryTone="neutral"
+        message="Odpowiedź zniknie z wyników na stałe. Używaj przy spamie albo próbnych odpowiedziach. Tej osobie formularz otworzy się znowu pusty."
+        confirmLabel="Usuń odpowiedź"
+        danger
+        pending={pending}
+        onCancel={() => setToDelete(null)}
+        onConfirm={() => void remove()}
+      />
     </Card>
   );
 }
@@ -316,7 +364,13 @@ export function SurveyResults({
   anonymous,
   statusLine,
   authorName = null,
+  surveyId,
+  viewer = "owner",
 }: {
+  /** Tylko prowadzący: pozwala usuwać odpowiedzi z linku. */
+  surveyId?: string;
+  /** Kto ogląda — od tego zależy podpis o nazwiskach. */
+  viewer?: "owner" | "sales" | "public";
   /** Z tego odpowiedzi przez link (osoby bez konta) — liczone osobno od handlowców. */
   linkResponseCount?: number;
   /** Kierownik-autor (null = dział zakupów). */
@@ -366,7 +420,13 @@ export function SurveyResults({
             <p className="text-[0.8125rem] text-slate-600">
               {[
                 statusLine,
-                anonymous ? "anonimowa" : showsNames ? "imienna" : "imienna, nazwiska widzą tylko zakupy",
+                anonymous
+                  ? "anonimowa"
+                  : showsNames
+                    ? "imienna"
+                    : viewer === "public"
+                      ? "imienna, nazwiska widzi tylko prowadzący"
+                      : "imienna, nazwiska widzą tylko zakupy",
                 polishPlural(questions.length, "pytanie", "pytania", "pytań"),
               ]
                 .filter(Boolean)
@@ -401,7 +461,7 @@ export function SurveyResults({
         summary.questions.map((r, i) => <QuestionResultCard key={r.question.id} result={r} index={i} showWho={showsNames && showWho} />)
       )}
 
-      {showsNames && responses.length > 0 ? <PeopleCard questions={questions} responses={responses} byManager={authorName !== null} /> : null}
+      {showsNames && responses.length > 0 ? <PeopleCard questions={questions} responses={responses} byManager={authorName !== null} surveyId={surveyId} /> : null}
     </div>
   );
 }

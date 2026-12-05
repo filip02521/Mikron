@@ -25,7 +25,10 @@ export function PublicSurveyRespond({
   ownAnswers,
   ownName,
   deadlineText,
+  resultsAfterClose = false,
 }: {
+  /** Prowadzący pokaże wyniki zbiorcze pod tym linkiem po zakończeniu. */
+  resultsAfterClose?: boolean;
   token: string;
   intro: string;
   anonymous: boolean;
@@ -42,6 +45,8 @@ export function PublicSurveyRespond({
   const [name, setName] = useState(ownName ?? "");
   const [nameError, setNameError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  // Pole-pułapka dla automatów (niewidoczne, poza tabulacją) — człowiek go nie wypełni.
+  const [website, setWebsite] = useState("");
   const saved = sentAnswers ?? ownAnswers;
   const privacy = surveyPrivacyText(anonymous, "public", authorName);
 
@@ -49,7 +54,9 @@ export function PublicSurveyRespond({
     return (
       <div className="space-y-4">
         <Alert tone="success" title={justSent ? "Dziękujemy, odpowiedzi wysłane" : "Twoje odpowiedzi są zapisane"}>
-          {`Możesz je zmienić w tej przeglądarce ${deadlineText ?? "do zakończenia ankiety"}.`}
+          {`Możesz je zmienić w tej przeglądarce ${deadlineText ?? "do zakończenia ankiety"}.${
+            resultsAfterClose ? " Po zakończeniu zobaczysz tu wyniki wszystkich, bez nazwisk." : ""
+          }`}
         </Alert>
         <Card className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -65,55 +72,63 @@ export function PublicSurveyRespond({
   }
 
   return (
-    <SurveyFillForm
-      intro={intro}
-      anonymous={anonymous}
-      questions={questions}
-      initialAnswers={saved}
-      privacyText={privacy}
-      draftStorageKey={saved ? undefined : `ontime-ankieta-link:${token}`}
-      mode="live"
-      submitLabel={saved ? "Zapisz zmienione odpowiedzi" : "Wyślij odpowiedzi"}
-      beforeQuestions={
-        anonymous ? null : (
-          <Card>
-            <Field label="Imię i nazwisko" error={nameError ?? undefined}>
-              <Input
-                ref={nameRef}
-                value={name}
-                autoComplete="name"
-                maxLength={SURVEY_LIMITS.respondentName}
-                state={nameError ? "error" : "default"}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (nameError) setNameError(null);
-                }}
-              />
-            </Field>
-          </Card>
-        )
-      }
-      onSubmit={async (answers) => {
-        if (!anonymous && name.trim().length < 2) {
-          setNameError("Wpisz imię i nazwisko.");
-          nameRef.current?.focus();
-          return { ok: false, error: "Wpisz imię i nazwisko na górze ankiety." };
+    <>
+      <div aria-hidden className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          Strona internetowa
+          <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+        </label>
+      </div>
+      <SurveyFillForm
+        intro={intro}
+        anonymous={anonymous}
+        questions={questions}
+        initialAnswers={saved}
+        privacyText={privacy}
+        draftStorageKey={saved ? undefined : `ontime-ankieta-link:${token}`}
+        mode="live"
+        submitLabel={saved ? "Zapisz zmienione odpowiedzi" : "Wyślij odpowiedzi"}
+        beforeQuestions={
+          anonymous ? null : (
+            <Card>
+              <Field label="Imię i nazwisko" error={nameError ?? undefined}>
+                <Input
+                  ref={nameRef}
+                  value={name}
+                  autoComplete="name"
+                  maxLength={SURVEY_LIMITS.respondentName}
+                  state={nameError ? "error" : "default"}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
+                />
+              </Field>
+            </Card>
+          )
         }
-        const result = await actionSubmitPublicSurveyAnswers(token, answers, name);
-        if (!result.ok) {
-          if (result.nameError) {
-            setNameError(result.nameError);
+        onSubmit={async (answers) => {
+          if (!anonymous && name.trim().length < 2) {
+            setNameError("Wpisz imię i nazwisko.");
             nameRef.current?.focus();
+            return { ok: false, error: "Wpisz imię i nazwisko na górze ankiety." };
           }
-          return { ok: false, error: result.error, answerErrors: result.answerErrors };
-        }
-        setSentAnswers(answers);
-        setJustSent(true);
-        setEditing(false);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        router.refresh();
-        return { ok: true };
-      }}
-    />
+          const result = await actionSubmitPublicSurveyAnswers(token, answers, name, website);
+          if (!result.ok) {
+            if (result.nameError) {
+              setNameError(result.nameError);
+              nameRef.current?.focus();
+            }
+            return { ok: false, error: result.error, answerErrors: result.answerErrors };
+          }
+          setSentAnswers(answers);
+          setJustSent(true);
+          setEditing(false);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          router.refresh();
+          return { ok: true };
+        }}
+      />
+    </>
   );
 }

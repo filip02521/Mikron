@@ -5,7 +5,7 @@ import { SurveyEditor } from "@/components/surveys/SurveyEditor";
 import { SURVEYS_PROCUREMENT_PATH } from "@/components/surveys/survey-ui";
 import { getSessionUser } from "@/lib/auth";
 import { canAccessOperations } from "@/lib/auth-roles";
-import { fetchSurveyEditorContext } from "@/lib/data/sales-surveys";
+import { fetchSurveyEditorContext, surveyLinkSchema } from "@/lib/data/sales-surveys";
 import { newSurveyQuestion } from "@/lib/surveys/model";
 import { pageMetadataFor } from "@/lib/ui/page-metadata";
 import { adminPageShellClass } from "@/lib/ui/ontime-theme";
@@ -20,6 +20,7 @@ export default async function NewSurveyPage() {
     respondentCounts: { all: 0, team: null },
   }));
 
+  const schema = await surveyLinkSchema().catch(() => ({ link: false, results: false }));
   return (
     <div className={adminPageShellClass}>
       <PageHeader
@@ -33,6 +34,8 @@ export default async function NewSurveyPage() {
         audienceChoice={false}
         authorName={null}
         basePath={SURVEYS_PROCUREMENT_PATH}
+        linkAvailable={schema.link}
+        linkResultsAvailable={schema.results}
         initial={{ title: "", intro: "", anonymous: false, deadlineKey: "", questions: [newSurveyQuestion("single")] }}
       />
     </div>

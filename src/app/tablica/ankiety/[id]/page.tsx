@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SalesAccountLinkRequired } from "@/components/sales/SalesAccountLinkRequired";
 import { OwnAnswersList, SalesSurveyRespond } from "@/components/surveys/SalesSurveyRespond";
-import { SurveyOwnerView } from "@/components/surveys/SurveyOwnerView";
+import { SurveyOwnerView, surveyResultsSourceFromParam } from "@/components/surveys/SurveyOwnerView";
 import { SurveyResults } from "@/components/surveys/SurveyResults";
 import { SURVEYS_SALES_PATH, surveyDayText, surveyDeadlineText, surveyFromText } from "@/components/surveys/survey-ui";
 import { getSessionUser } from "@/lib/auth";
@@ -32,9 +32,9 @@ export default async function SalesSurveyPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ opublikowano?: string }>;
+  searchParams: Promise<{ opublikowano?: string; zrodlo?: string }>;
 }) {
-  const [{ id }, { opublikowano }] = await Promise.all([params, searchParams]);
+  const [{ id }, { opublikowano, zrodlo }] = await Promise.all([params, searchParams]);
   const user = await getSessionUser();
   if (!user?.role) redirect("/login");
   if (!isSalesAccount(user.role)) {
@@ -47,7 +47,15 @@ export default async function SalesSurveyPage({
   // Kierownik we własnej ankiecie: edytor szkicu albo zarządzanie i wyniki na bieżąco.
   if (isSalesManager(user.role) && canManageSurvey({ profileId: user.id, kind: "manager" }, row)) {
     const managedGroupIds = (await getManagedGroupIdsForUser(user).catch(() => [])) ?? [];
-    return <SurveyOwnerView row={row} basePath={SURVEYS_SALES_PATH} justPublished={Boolean(opublikowano)} managedGroupIds={managedGroupIds} />;
+    return (
+      <SurveyOwnerView
+        row={row}
+        basePath={SURVEYS_SALES_PATH}
+        justPublished={Boolean(opublikowano)}
+        managedGroupIds={managedGroupIds}
+        source={surveyResultsSourceFromParam(zrodlo)}
+      />
+    );
   }
 
   const salesPerson = await resolveSalesPersonForUser(user);

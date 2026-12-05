@@ -4,13 +4,9 @@
 // tylko trwająca ankieta z włączonym linkiem, zapis tylko odpowiedzi tej przeglądarki (klucz z ciasteczka httpOnly).
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
-import {
-  countPublicSurveyResponses,
-  fetchPublicSurveyAnswers,
-  fetchSurveyByPublicToken,
-} from "@/lib/data/sales-surveys";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { cookies, headers } from "next/headers";
+import { authRateLimitBucket, consumeAuthRateLimit } from "@/lib/auth/auth-rate-limit";
+import { fetchSurveyByPublicToken, savePublicSurveyResponse } from "@/lib/data/sales-surveys";
 import { effectiveSurveyStatus, validateSurveyAnswers } from "@/lib/surveys/model";
 import {
   hashPublicRespondentKey,
@@ -19,6 +15,7 @@ import {
   normalizePublicRespondentName,
   PUBLIC_SURVEY_MAX_RESPONSES,
   PUBLIC_SURVEY_PATH_PREFIX,
+  PUBLIC_SURVEY_SUBMIT_LIMIT,
   publicRespondentCookieName,
 } from "@/lib/surveys/public-link";
 import { userFacingErrorText } from "@/lib/ui/user-facing-error";
@@ -54,16 +51,43 @@ async function requirePublicSurveyLink(
   return { survey };
 }
 
-/** Odpowiedź osoby z linku: pierwszy zapis albo zmiana z tej samej przeglądarki, do zakończenia ankiety. */
+/** Adres klienta do limitu wysłań (za reverse proxy — pierwszy z X-Forwarded-For). */
+async function clientIp(): Promise<string> {
+  const h = await headers();
+  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (forwarded || h.get("x-real-ip")?.trim() || "unknown").slice(0, 64);
+}
+
+/**
+ * Odpowiedź osoby z linku: pierwszy zapis albo zmiana z tej samej przeglądarki, do zakończenia ankiety.
+ * `honeypot` — ukryte pole, które wypełnia tylko automat: udajemy sukces i nic nie zapisujemy.
+ */
 export async function actionSubmitPublicSurveyAnswers(
   token: string,
   rawAnswers: Record<string, unknown>,
-  rawName: unknown
+  rawName: unknown,
+  honeypot?: unknown
 ): Promise<PublicSurveyActionResult> {
   try {
     const link = await requirePublicSurveyLink(token);
     if ("error" in link) return { ok: false, error: link.error };
     const { survey } = link;
+    if (typeof honeypot === "string" && honeypot.trim()) return { ok: true };
+
+    // Link krąży poza OnTime: limit wysłań (także zmian) z jednego adresu do jednej ankiety.
+    const rate = await consumeAuthRateLimit({
+      bucketKey: authRateLimitBucket("survey-link", `${survey.id}:${await clientIp()}`),
+      maxEvents: PUBLIC_SURVEY_SUBMIT_LIMIT.perIp,
+      windowMs: PUBLIC_SURVEY_SUBMIT_LIMIT.windowMs,
+    });
+    if (!rate.ok) {
+      return {
+        ok: false,
+        error: rate.unavailable
+          ? "Chwilowo nie można przyjąć odpowiedzi. Spróbuj za minutę."
+          : "Z tego komputera wysłano już dużo odpowiedzi. Spróbuj ponownie za kilkanaście minut.",
+      };
+    }
 
     const { name, error: nameError } = normalizePublicRespondentName(rawName, survey.anonymous);
     const { answers, errors } = validateSurveyAnswers(survey.questions, rawAnswers);
@@ -83,27 +107,22 @@ export async function actionSubmitPublicSurveyAnswers(
     const key = isPublicRespondentKey(stored) ? stored : newPublicRespondentKey();
     const keyHash = hashPublicRespondentKey(key);
 
-    const existing = await fetchPublicSurveyAnswers(survey.id, keyHash);
-    if (!existing && (await countPublicSurveyResponses(survey.id, PUBLIC_SURVEY_MAX_RESPONSES)) >= PUBLIC_SURVEY_MAX_RESPONSES) {
+    // Ankieta trwa, link ten sam, limit odpowiedzi — sprawdza sam zapis (bez wyścigu z „Zakończ” i „Nowy link”).
+    const saved = await savePublicSurveyResponse({
+      surveyId: survey.id,
+      token: survey.public_token ?? "",
+      publishedAt: survey.published_at,
+      respondentKeyHash: keyHash,
+      respondentName: name,
+      answers,
+      maxResponses: PUBLIC_SURVEY_MAX_RESPONSES,
+    });
+    if (saved === "full") {
       return { ok: false, error: "Ankieta przyjęła już najwięcej odpowiedzi z linku. Daj znać autorowi ankiety." };
     }
-
-    const now = new Date().toISOString();
-    const { error } = await createAdminClient()
-      .from("sales_survey_responses")
-      .upsert(
-        {
-          survey_id: survey.id,
-          sales_person_id: null,
-          profile_id: null,
-          public_respondent_key: keyHash,
-          respondent_name: name,
-          answers,
-          updated_at: now,
-        },
-        { onConflict: "survey_id,public_respondent_key" }
-      );
-    if (error) throw new Error(error.message);
+    if (saved === "closed") {
+      return { ok: false, error: "Ankieta właśnie się zakończyła albo link został zmieniony — odpowiedzi nie zapisano." };
+    }
 
     jar.set(cookieName, key, respondentCookieOptions());
     revalidatePath("/zakupy/tablica/ankiety");

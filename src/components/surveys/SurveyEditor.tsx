@@ -33,7 +33,13 @@ import {
   type SurveyQuestionKind,
 } from "@/lib/surveys/types";
 import { formatWarsawDateTime, todayDateKeyInWarsaw } from "@/lib/time/warsaw";
-import { panelChoiceChipClass, panelChoiceChipIdleClass, panelChoiceChipSelectedClass, panelDashedActionClass } from "@/lib/ui/ontime-theme";
+import {
+  checkboxBrandClass,
+  panelChoiceChipClass,
+  panelChoiceChipIdleClass,
+  panelChoiceChipSelectedClass,
+  panelDashedActionClass,
+} from "@/lib/ui/ontime-theme";
 
 type Pending = null | "save" | "publish" | "delete";
 
@@ -52,7 +58,13 @@ export function SurveyEditor({
   audienceChoice,
   authorName,
   basePath,
+  linkAvailable = true,
+  linkResultsAvailable = true,
 }: {
+  /** Migracja 221 wgrana — bez niej ankieta jest tylko w OnTime. */
+  linkAvailable?: boolean;
+  /** Migracja 222 wgrana — przełącznik wyników dla osób z linku. */
+  linkResultsAvailable?: boolean;
   surveyId: string | null;
   initial: SurveyDraftInput;
   /** Ilu handlowców dostanie ankietę: cały dział albo zespół autora (null = ankieta nie ma zespołu). */
@@ -261,6 +273,7 @@ export function SurveyEditor({
               ariaLabel="Kto odpowiada na ankietę"
               value={access}
               onChange={(v) => update({ access: v })}
+              disabled={!linkAvailable}
               touchFriendly
               options={[
                 { value: "app", label: "Handlowcy w OnTime" },
@@ -269,12 +282,25 @@ export function SurveyEditor({
               ]}
             />
             <p className="text-[0.8125rem] leading-snug text-slate-600">
-              {access === "app"
+              {!linkAvailable
+                ? "Ankieta trafi do handlowców na Tablicę i do „Moje”. Link dla osób spoza OnTime zadziała po uruchomieniu migracji 221."
+                : access === "app"
                 ? "Ankieta trafi do handlowców na Tablicę i do „Moje”."
                 : access === "app_link"
                   ? "Handlowcy dostaną ją w OnTime, a link (np. na Slacka) otworzy każdy, także bez konta. Link dostaniesz po publikacji."
                   : "Nikt nie dostanie jej w OnTime. Odpowie każdy, kto otworzy link, także bez konta. Link dostaniesz po publikacji."}
             </p>
+            {access !== "app" && linkResultsAvailable ? (
+              <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[0.9375rem] leading-snug text-slate-700 sm:min-h-9">
+                <input
+                  type="checkbox"
+                  className={cn(checkboxBrandClass, "mt-0.5")}
+                  checked={draft.linkResults === true}
+                  onChange={(e) => update({ linkResults: e.target.checked })}
+                />
+                <span>Pokaż osobom z linkiem wyniki zbiorcze po zakończeniu (bez nazwisk)</span>
+              </label>
+            ) : null}
           </div>
 
           {audienceChoice && viaApp ? (
