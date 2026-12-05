@@ -67,6 +67,8 @@ export type SurveyDraftInput = {
   audience?: "all" | "team";
   /** Brak = „app” (tylko w OnTime). */
   access?: SurveyAccess;
+  /** Osoby z linku widzą wyniki zbiorcze po zakończeniu (tylko przy ankiecie z linkiem). */
+  linkResults?: boolean;
 };
 
 export const SURVEY_LIMITS = {

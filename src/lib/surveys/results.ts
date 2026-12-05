@@ -10,9 +10,13 @@ import {
  * (ankieta anonimowa albo handlowiec oglądający cudze odpowiedzi) — decyduje o tym warstwa odczytu.
  */
 export type SurveyResponseForResults = {
+  /** Id wiersza odpowiedzi — tylko u prowadzącego (np. usunięcie odpowiedzi z linku). */
+  id?: string;
   name: string | null;
   answers: SurveyAnswers;
   submittedAt: string;
+  /** Skąd odpowiedź: handlowiec w OnTime albo osoba z linku (brak = OnTime). */
+  source?: "sales" | "link";
 };
 
 export type SurveyNamedValue<T> = { value: T; name: string | null };
@@ -213,10 +217,17 @@ function csvCell(value: string): string {
  */
 export function surveyResultsCsv(questions: SurveyQuestion[], responses: SurveyResponseForResults[]): string {
   const withNames = responses.some((r) => r.name);
+  // Kolumna „Skąd” tylko wtedy, gdy są odpowiedzi z linku — w zwykłej ankiecie nic nie wnosi.
+  const withSource = withNames && responses.some((r) => r.source === "link");
   // Bez nazwisk także bez daty wysłania: godzina potrafi zdradzić autora.
-  const header = [...(withNames ? ["Handlowiec", "Wysłano"] : []), ...questions.map((q) => q.title)];
+  const header = [
+    ...(withNames ? [withSource ? "Osoba" : "Handlowiec", "Wysłano"] : []),
+    ...(withSource ? ["Skąd"] : []),
+    ...questions.map((q) => q.title),
+  ];
   const rows = responses.map((r) => [
     ...(withNames ? [r.name ?? "", r.submittedAt.slice(0, 10)] : []),
+    ...(withSource ? [r.source === "link" ? "link" : "OnTime"] : []),
     ...questions.map((q) => formatSurveyAnswer(q, r.answers[q.id])),
   ]);
   return `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n")}\r\n`;

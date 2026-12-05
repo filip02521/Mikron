@@ -53,3 +53,6 @@ export function normalizePublicRespondentName(
 
 /** Górna granica odpowiedzi z linku na ankietę — link wyciekł poza firmę i ktoś zasypuje formularz. */
 export const PUBLIC_SURVEY_MAX_RESPONSES = 2000;
+
+/** Wysłań (także zmian odpowiedzi) z jednego adresu IP do jednej ankiety w oknie — biuro za jednym NAT-em się zmieści. */
+export const PUBLIC_SURVEY_SUBMIT_LIMIT = { perIp: 60, windowMs: 15 * 60 * 1000 } as const;

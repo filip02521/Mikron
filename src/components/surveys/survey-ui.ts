@@ -92,3 +92,8 @@ export const surveyChoiceTileClass =
 export const surveyChoiceTileIdleClass = "border-slate-200 bg-card text-slate-800 hover:border-slate-300 hover:bg-slate-50";
 
 export const surveyChoiceTileSelectedClass = "border-indigo-200 bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200";
+
+/** „12 osób z linku” — liczebnik. */
+export function surveyLinkPeopleText(count: number): string {
+  return `${count} ${polishPluralWord(count, "osoba", "osoby", "osób")} z linku`;
+}

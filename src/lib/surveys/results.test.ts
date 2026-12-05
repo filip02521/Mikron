@@ -122,3 +122,25 @@ describe("surveyResultsCsv", () => {
     expect(csv).not.toMatch(/Anna|Handlowiec|2026-12-01/);
   });
 });
+
+describe("CSV z odpowiedziami z linku", () => {
+  const t = q("text", { id: "t", title: "Uwagi" });
+  it("dokłada kolumnę „Skąd”, gdy są odpowiedzi z linku", () => {
+    const csv = surveyResultsCsv(
+      [t],
+      [
+        { name: "Ewa Nowak", answers: { t: "a" }, submittedAt: "2026-12-01T10:00:00Z", source: "sales" },
+        { name: "Anna (z linku)", answers: { t: "b" }, submittedAt: "2026-12-02T10:00:00Z", source: "link" },
+      ]
+    );
+    const [header, first, second] = csv.replace(/^﻿/, "").split("\r\n");
+    expect(header).toBe("Osoba;Wysłano;Skąd;Uwagi");
+    expect(first).toBe("Ewa Nowak;2026-12-01;OnTime;a");
+    expect(second).toBe("Anna (z linku);2026-12-02;link;b");
+  });
+
+  it("bez odpowiedzi z linku zostaje dawny układ", () => {
+    const csv = surveyResultsCsv([t], [{ name: "Ewa", answers: { t: "a" }, submittedAt: "2026-12-01T10:00:00Z" }]);
+    expect(csv.replace(/^﻿/, "").split("\r\n")[0]).toBe("Handlowiec;Wysłano;Uwagi");
+  });
+});
