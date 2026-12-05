@@ -75,6 +75,24 @@ function Progress({ answered, total }: { answered: number; total: number }) {
   );
 }
 
+/** Udział handlowców; odpowiedzi z linku obok (nie mają „z ilu”), ankieta tylko przez link — sama liczba. */
+function ItemProgress({ s }: { s: SurveyListItem }) {
+  if (s.access === "link") {
+    return <span className="text-[0.9375rem] tabular-nums text-slate-700">{surveyResponsesText(s.responseCount)}</span>;
+  }
+  const app = s.responseCount - s.linkResponseCount;
+  return (
+    <span className="flex items-center gap-2.5">
+      <Progress answered={app} total={Math.max(s.respondentCount, app)} />
+      {s.linkResponseCount > 0 ? <span className="text-[0.8125rem] tabular-nums text-slate-600">+{s.linkResponseCount} z linku</span> : null}
+    </span>
+  );
+}
+
+function accessMeta(s: SurveyListItem): string | null {
+  return s.access === "link" ? "tylko przez link" : s.access === "app_link" ? "też przez link" : null;
+}
+
 function metaParts(...parts: (string | null | false | undefined)[]): string {
   return parts.filter(Boolean).join(" · ");
 }
@@ -82,7 +100,7 @@ function metaParts(...parts: (string | null | false | undefined)[]): string {
 /** Kto pyta i do kogo — przy ankietach kierowników na liście zakupów. */
 function managerMeta(s: SurveyListItem): string | null {
   if (!s.authorName) return null;
-  return metaParts(surveyFromText(s.authorName), s.audience === "team" ? "do zespołu" : "do całego działu");
+  return metaParts(surveyFromText(s.authorName), s.access === "link" ? null : s.audience === "team" ? "do zespołu" : "do całego działu");
 }
 
 /** Zakupy: trwające (z udziałem), szkice, zakończone — także ankiety kierowników. */
@@ -109,8 +127,8 @@ export function ProcurementSurveyList({ items }: { items: SurveyListItem[] }) {
             key={s.id}
             href={`${SURVEYS_PROCUREMENT_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(managerMeta(s), surveyDeadlineText(s.closesAt) ?? "bez terminu", surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
-            status={<Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />}
+            meta={metaParts(managerMeta(s), surveyDeadlineText(s.closesAt) ?? "bez terminu", accessMeta(s), surveyQuestionsText(s.questionCount), s.anonymous && "anonimowa")}
+            status={<ItemProgress s={s} />}
           />
         ))}
       </Group>
@@ -131,8 +149,8 @@ export function ProcurementSurveyList({ items }: { items: SurveyListItem[] }) {
             key={s.id}
             href={`${SURVEYS_PROCUREMENT_PATH}/${s.id}`}
             title={s.title}
-            meta={metaParts(managerMeta(s), `zakończona ${surveyDayText(s.closedAt)}`, surveyQuestionsText(s.questionCount))}
-            status={<Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />}
+            meta={metaParts(managerMeta(s), `zakończona ${surveyDayText(s.closedAt)}`, accessMeta(s), surveyQuestionsText(s.questionCount))}
+            status={<ItemProgress s={s} />}
           />
         ))}
       </Group>
@@ -159,7 +177,8 @@ export function ManagerSurveyList({ items }: { items: SurveyListItem[] }) {
               ? metaParts("szkic", surveyQuestionsText(s.questionCount), `zmieniony ${surveyDayText(s.updatedAt)}`)
               : metaParts(
                   s.status === "open" ? (surveyDeadlineText(s.closesAt) ?? "bez terminu") : `zakończona ${surveyDayText(s.closedAt)}`,
-                  s.audience === "team" ? "do zespołu" : "do całego działu",
+                  s.access === "link" ? "tylko przez link" : s.audience === "team" ? "do zespołu" : "do całego działu",
+                  s.access === "app_link" && "też przez link",
                   s.anonymous && "anonimowa"
                 )
           }
@@ -167,7 +186,7 @@ export function ManagerSurveyList({ items }: { items: SurveyListItem[] }) {
             s.status === "draft" ? (
               <span className="text-sm font-medium text-indigo-700">Dokończ</span>
             ) : (
-              <Progress answered={s.responseCount} total={Math.max(s.respondentCount, s.responseCount)} />
+              <ItemProgress s={s} />
             )
           }
         />

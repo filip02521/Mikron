@@ -179,3 +179,17 @@ describe("proxy panel serwisu", () => {
     expect(new URL((await proxy(outside)).headers.get("location")!).pathname).toBe("/serwis/zlecenia");
   });
 });
+
+describe("proxy ankieta przez link", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("wpuszcza /ankieta/<token> bez sesji (osoba bez konta)", async () => {
+    mockRefreshSupabaseSession.mockResolvedValue({ response: stubSessionResponse(), user: null });
+    const response = await proxy(new NextRequest("https://ontime.mikran.pl/ankieta/AbCdEfGhIjKlMnOpQrStUvWxYz012345"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(mockFetchProfileByUserId).not.toHaveBeenCalled();
+  });
+});

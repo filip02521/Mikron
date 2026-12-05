@@ -239,6 +239,8 @@ export function isSurveyAnswerEmpty(value: SurveyAnswerValue | undefined | null)
   if (value === undefined || value === null) return true;
   if (typeof value === "string") return value.trim() === "";
   if (typeof value === "number") return !Number.isFinite(value);
+  // Śmieci z formularza (true, tablica) to brak odpowiedzi, nie wyjątek przy `in`.
+  if (typeof value !== "object" || Array.isArray(value)) return true;
   if ("choices" in value) return value.choices.length === 0;
   if ("choice" in value) return !value.choice;
   return true;

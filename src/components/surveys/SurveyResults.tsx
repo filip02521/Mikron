@@ -309,6 +309,7 @@ export function SurveyResults({
   summary,
   responses,
   responseCount,
+  linkResponseCount = 0,
   respondentCount,
   missing,
   showsNames,
@@ -316,6 +317,8 @@ export function SurveyResults({
   statusLine,
   authorName = null,
 }: {
+  /** Z tego odpowiedzi przez link (osoby bez konta) — liczone osobno od handlowców. */
+  linkResponseCount?: number;
   /** Kierownik-autor (null = dział zakupów). */
   authorName?: string | null;
   title: string;
@@ -333,8 +336,11 @@ export function SurveyResults({
   statusLine?: string;
 }) {
   const [showWho, setShowWho] = useState(false);
-  const total = Math.max(respondentCount, responseCount);
-  const share = total > 0 ? responseCount / total : 0;
+  // Udział liczymy wśród handlowców; odpowiedzi z linku nie mają „z ilu”, więc stoją obok.
+  const appResponses = responseCount - linkResponseCount;
+  const total = Math.max(respondentCount, appResponses);
+  const share = total > 0 ? appResponses / total : 0;
+  const linkOnly = respondentCount === 0 && appResponses === 0;
 
   function downloadCsv() {
     const csv = showsNames ? surveyResultsCsv(questions, responses) : surveySummaryCsv(summary);
@@ -353,7 +359,9 @@ export function SurveyResults({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <p className="text-lg font-semibold tabular-nums text-slate-900">
-              Odpowiedziało {surveyParticipationText(responseCount, total)}
+              {linkOnly
+                ? `Odpowiedzi: ${responseCount}`
+                : `Odpowiedziało ${surveyParticipationText(appResponses, total)}${linkResponseCount > 0 ? ` · z linku: ${linkResponseCount}` : ""}`}
             </p>
             <p className="text-[0.8125rem] text-slate-600">
               {[
@@ -377,9 +385,11 @@ export function SurveyResults({
             </Button>
           </div>
         </div>
-        <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
-          <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
-        </div>
+        {linkOnly ? null : (
+          <div className="h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+            <div className="h-full rounded-full bg-primary" style={{ width: `${share * 100}%` }} />
+          </div>
+        )}
         {showsNames && missing && missing.length > 0 ? <MissingPeople missing={missing} /> : null}
       </Card>
 

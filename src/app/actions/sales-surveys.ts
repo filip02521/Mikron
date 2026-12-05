@@ -13,7 +13,14 @@ import { canAccessOperations, isSalesAccount, isSalesManager } from "@/lib/auth-
 import { getManagedGroupIdsForUser } from "@/lib/data/sales-group-access";
 import { fetchSurveyRow, isSurveyForSalesViewer, SALES_SURVEY_SELECT, type SalesSurveyRow } from "@/lib/data/sales-surveys";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { audienceGroupIdsForChoice, canManageSurvey, type SurveyActor, type SurveyAudienceChoice } from "@/lib/surveys/access";
+import {
+  audienceGroupIdsForChoice,
+  canManageSurvey,
+  surveyAccessFrom,
+  type SurveyActor,
+  type SurveyAudienceChoice,
+} from "@/lib/surveys/access";
+import { newPublicSurveyToken } from "@/lib/surveys/public-link";
 import {
   effectiveSurveyStatus,
   surveyClosesAtFromDeadlineKey,
@@ -21,7 +28,7 @@ import {
   validateSurveyDraft,
   type SurveyDraftIssue,
 } from "@/lib/surveys/model";
-import type { SurveyDraftInput } from "@/lib/surveys/types";
+import type { SurveyAccess, SurveyDraftInput } from "@/lib/surveys/types";
 import { todayDateKeyInWarsaw } from "@/lib/time/warsaw";
 import { userFacingErrorText } from "@/lib/ui/user-facing-error";
 
@@ -38,14 +45,23 @@ function revalidateSurveys(id?: string) {
   }
   revalidatePath("/tablica");
   revalidatePath("/moje");
+  revalidatePath("/ankieta/[token]", "page");
+}
+
+/** Link zostaje ten sam przy kolejnych zapisach; nowy token dopiero po wyłączeniu i ponownym włączeniu. */
+function linkFields(access: SurveyAccess, currentToken: string | null): { public_token: string | null; link_only: boolean } {
+  const withLink = access !== "app";
+  return { public_token: withLink ? (currentToken ?? newPublicSurveyToken()) : null, link_only: access === "link" };
 }
 
 /** `isManager` — kierownik handlowców (także z obszarem dostaw): we własnych ankietach wybiera odbiorców. */
 type Actor = SurveyActor & { managedGroupIds: string[]; isManager: boolean };
 
-/** Ankiety prowadzą zakupy (wszystkie) i kierownicy handlowców (tylko swoje — `loadManagedSurvey`). */
-async function getSurveyActor(): Promise<Actor> {
-  const user = await getSessionUser();
+/**
+ * Ankiety prowadzą zakupy (wszystkie) i kierownicy handlowców (tylko swoje — `loadManagedSurvey`).
+ * Sesję pobiera każda akcja sama (`getSessionUser()` w jej ciele) — widać ją w akcji i w regule CodeQL.
+ */
+async function getSurveyActor(user: Awaited<ReturnType<typeof getSessionUser>>): Promise<Actor> {
   if (!user?.id) throw new Error("Zaloguj się ponownie.");
   const isManager = isSalesManager(user.role);
   const managedGroupIds = isManager ? ((await getManagedGroupIdsForUser(user)) ?? []) : [];
@@ -90,14 +106,17 @@ async function writeDraft(
   id: string | null,
   value: SurveyDraftInput,
   audience: SurveyAudienceChoice,
+  access: SurveyAccess,
   actor: Actor,
   publish: boolean
 ): Promise<string> {
   const supabase = createAdminClient();
   const now = new Date().toISOString();
+  const existing = id ? await loadManagedSurvey(actor, id) : null;
   // Odbiorców ustawia tylko kierownik we własnej ankiecie; zakupy poprawiające jego szkic ich nie zmieniają.
-  const setsAudience = actor.isManager && (id === null || (await loadManagedSurvey(actor, id)).created_by === actor.profileId);
+  const setsAudience = actor.isManager && (existing === null || existing.created_by === actor.profileId);
   const fields = {
+    ...linkFields(access, existing?.public_token ?? null),
     title: value.title,
     intro: value.intro,
     anonymous: value.anonymous,
@@ -108,7 +127,6 @@ async function writeDraft(
     ...(publish ? { status: "open", published_at: now } : {}),
   };
   if (id) {
-    await loadManagedSurvey(actor, id);
     // Warunek status = draft w samym zapisie: dwa okna naraz nie zmienią opublikowanej ankiety.
     const { data, error } = await scopeToActor(
       supabase.from("sales_surveys").update(fields).eq("id", id).eq("status", "draft"),
@@ -130,10 +148,10 @@ async function writeDraft(
 /** Zapis szkicu (nowego albo istniejącego). Wymaga tylko tytułu. */
 export async function actionSaveSurveyDraft(id: string | null, input: SurveyDraftInput): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const { value, issues } = validateSurveyDraft(input, { forPublish: false });
     if (issues.length) return { ok: false, error: issues[0]!.message, issues };
-    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), actor, false);
+    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), surveyAccessFrom(input?.access), actor, false);
     revalidateSurveys(savedId);
     return { ok: true, id: savedId };
   } catch (e) {
@@ -144,7 +162,7 @@ export async function actionSaveSurveyDraft(id: string | null, input: SurveyDraf
 /** Publikacja: pełna walidacja, potem ankieta trafia do handlowców i pytania są zamrożone. */
 export async function actionPublishSurvey(id: string | null, input: SurveyDraftInput): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const { value, issues } = validateSurveyDraft(input, { forPublish: true });
     if (issues.length) {
       return {
@@ -153,7 +171,7 @@ export async function actionPublishSurvey(id: string | null, input: SurveyDraftI
         issues,
       };
     }
-    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), actor, true);
+    const savedId = await writeDraft(id, value, audienceChoiceFrom(input?.audience), surveyAccessFrom(input?.access), actor, true);
     revalidateSurveys(savedId);
     return { ok: true, id: savedId };
   } catch (e) {
@@ -164,7 +182,7 @@ export async function actionPublishSurvey(id: string | null, input: SurveyDraftI
 /** Zakończenie przed terminem — od tej chwili wyniki widzą handlowcy. */
 export async function actionCloseSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
     if (effectiveSurveyStatus(survey) !== "open") throw new Error("Ta ankieta jest już zakończona.");
     const now = new Date().toISOString();
@@ -190,7 +208,7 @@ export async function actionCloseSurvey(id: string): Promise<SurveyActionResult>
  */
 export async function actionChangeSurveyDeadline(id: string, deadlineKey: string): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
     if (survey.status !== "open") throw new Error("Termin można zmienić tylko w trwającej ankiecie.");
     const key = String(deadlineKey ?? "").trim();
@@ -218,7 +236,7 @@ export async function actionChangeSurveyDeadline(id: string, deadlineKey: string
  */
 export async function actionUnpublishSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
     if (survey.status !== "open") throw new Error("Do szkicu można cofnąć tylko trwającą ankietę.");
     const supabase = createAdminClient();
@@ -248,7 +266,7 @@ export async function actionUnpublishSurvey(id: string): Promise<SurveyActionRes
 /** Kopia jako nowy szkic — ankieta cykliczna to kopia poprzedniej z nowym terminem. */
 export async function actionDuplicateSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     const survey = await loadManagedSurvey(actor, id);
     const { data, error } = await createAdminClient()
       .from("sales_surveys")
@@ -261,6 +279,9 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
         created_by: actor.profileId,
         // Kopia zakupów idzie do całego działu; kierownik kopiuje swoją ankietę z tymi samymi odbiorcami.
         audience_group_ids: actor.isManager && survey.created_by === actor.profileId ? survey.audience_group_ids : null,
+        // Kopia z linkiem dostaje własny link — stary nadal prowadzi do starej ankiety.
+        link_only: survey.link_only,
+        public_token: survey.public_token || survey.link_only ? newPublicSurveyToken() : null,
       })
       .select(SALES_SURVEY_SELECT)
       .single();
@@ -272,10 +293,37 @@ export async function actionDuplicateSurvey(id: string): Promise<SurveyActionRes
   }
 }
 
+/**
+ * Link do trwającej albo zakończonej ankiety: włączenie daje nowy link (stary przestaje działać),
+ * wyłączenie zamyka drogę osobom bez konta. Odpowiedzi z linku zostają w wynikach.
+ */
+export async function actionSetSurveyLink(id: string, enabled: boolean): Promise<SurveyActionResult> {
+  try {
+    const actor = await getSurveyActor(await getSessionUser());
+    const survey = await loadManagedSurvey(actor, id);
+    if (survey.status === "draft") throw new Error("W szkicu link ustawiasz w polu „Kto odpowiada”.");
+    if (!enabled && survey.link_only) {
+      throw new Error("Ta ankieta jest tylko przez link — zamiast wyłączać link, zakończ ją.");
+    }
+    const { error } = await scopeToActor(
+      createAdminClient()
+        .from("sales_surveys")
+        .update({ public_token: enabled ? newPublicSurveyToken() : null, updated_at: new Date().toISOString() })
+        .eq("id", id),
+      actor
+    );
+    if (error) throw new Error(error.message);
+    revalidateSurveys(id);
+    return { ok: true, id };
+  } catch (e) {
+    return fail(e, enabled ? "Nie udało się utworzyć linku." : "Nie udało się wyłączyć linku.");
+  }
+}
+
 /** Usunięcie ankiety razem z odpowiedziami (po potwierdzeniu w oknie). */
 export async function actionDeleteSurvey(id: string): Promise<SurveyActionResult> {
   try {
-    const actor = await getSurveyActor();
+    const actor = await getSurveyActor(await getSessionUser());
     await loadManagedSurvey(actor, id);
     const { error } = await scopeToActor(createAdminClient().from("sales_surveys").delete().eq("id", id), actor);
     if (error) throw new Error(error.message);

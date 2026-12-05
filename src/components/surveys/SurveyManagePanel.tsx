@@ -37,7 +37,10 @@ export function SurveyManagePanel({
   responseCount,
   basePath,
   forTeam,
+  linkOnly = false,
 }: {
+  /** Tylko przez link — wyniki widzi tylko prowadzący, odpowiadają osoby z linku. */
+  linkOnly?: boolean;
   /** Ankieta zespołu kierownika — wyniki widzą tylko jego handlowcy. */
   forTeam: boolean;
   /** Lista ankiet prowadzącego: `/zakupy/tablica/ankiety` albo `/tablica/ankiety` (kierownik). */
@@ -91,7 +94,9 @@ export function SurveyManagePanel({
           tone: "success",
           text:
             kind === "close"
-              ? `Ankieta zakończona. Wyniki widzą teraz ${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"}.`
+              ? linkOnly
+                ? "Ankieta zakończona. Link pokazuje teraz, że odpowiedzi nie można już wysłać."
+                : `Ankieta zakończona. Wyniki widzą teraz ${forTeam ? "handlowcy z zespołu" : "wszyscy handlowcy"}.`
               : endedByDeadline
                 ? "Ankieta wznowiona z nowym terminem."
                 : "Termin zmieniony.",
@@ -172,7 +177,11 @@ export function SurveyManagePanel({
       <ConfirmDialog
         open={confirm === "close"}
         title="Zakończyć ankietę teraz?"
-        message={`Handlowcy nie będą mogli już odpowiadać ani zmieniać odpowiedzi. ${forTeam ? "Handlowcy z zespołu" : "Wszyscy handlowcy"} zobaczą wyniki.`}
+        message={
+          linkOnly
+            ? "Nikt nie będzie mógł już odpowiadać ani zmieniać odpowiedzi przez link."
+            : `Handlowcy nie będą mogli już odpowiadać ani zmieniać odpowiedzi. ${forTeam ? "Handlowcy z zespołu" : "Wszyscy handlowcy"} zobaczą wyniki.`
+        }
         confirmLabel="Zakończ ankietę"
         pending={busy === "close"}
         onCancel={() => setConfirm(null)}
@@ -181,7 +190,11 @@ export function SurveyManagePanel({
       <ConfirmDialog
         open={confirm === "unpublish"}
         title="Cofnąć ankietę do szkicu?"
-        message="Nikt jeszcze nie odpowiedział, więc możesz poprawić pytania. Do ponownej publikacji handlowcy nie zobaczą ankiety na Tablicy ani w „Moje”."
+        message={
+          linkOnly
+            ? "Nikt jeszcze nie odpowiedział, więc możesz poprawić pytania. Do ponownej publikacji link pokaże „Ten link nie działa”."
+            : "Nikt jeszcze nie odpowiedział, więc możesz poprawić pytania. Do ponownej publikacji handlowcy nie zobaczą ankiety na Tablicy ani w „Moje”."
+        }
         confirmLabel="Cofnij do szkicu"
         pending={busy === "unpublish"}
         onCancel={() => setConfirm(null)}

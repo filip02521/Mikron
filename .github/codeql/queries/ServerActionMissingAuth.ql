@@ -52,6 +52,8 @@ predicate isAuthFunction(string fnName) {
     "zdEstimateUiSessionUser",
     // Bootstrap action uses setup token instead of session auth
     "validateSetupToken",
+    // Ankieta przez link: token linku zamiast sesji (publiczna z założenia, decyzja właściciela 05.12.2026)
+    "requirePublicSurveyLink",
     // Delegate functions: call auth internally but CodeQL AST analysis
     // doesn't follow call graph into other function bodies
     "acknowledgeOrders",

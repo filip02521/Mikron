@@ -314,7 +314,7 @@ export function SurveyQuestionEditor({
                 Dodaj odpowiedź
               </Button>
               <Toggle checked={question.allowOther} onChange={(v) => set({ allowOther: v })}>
-                Pole „Inne”: handlowiec może wpisać własną odpowiedź
+                Pole „Inne”: można wpisać własną odpowiedź
               </Toggle>
               {question.kind === "multi" ? (
                 <label className="flex flex-wrap items-center gap-2 text-[0.9375rem] text-slate-700">

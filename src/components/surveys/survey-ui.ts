@@ -54,7 +54,17 @@ export function surveyFromText(authorName: string | null): string {
  * Zdanie o tym, kto zobaczy odpowiedzi — przed wysłaniem i przy publikacji.
  * Nazwiska widzą prowadzący ankietę: dział zakupów i (w ankiecie kierownika) jej autor.
  */
-export function surveyPrivacyText(anonymous: boolean, reader: "sales" | "owner" = "sales", authorName: string | null = null): string {
+export function surveyPrivacyText(
+  anonymous: boolean,
+  reader: "sales" | "owner" | "public" = "sales",
+  authorName: string | null = null
+): string {
+  if (reader === "public") {
+    if (anonymous) return "Ankieta anonimowa: nikt, także autor ankiety, nie zobaczy, kto co odpowiedział.";
+    return authorName
+      ? `${authorName} i dział zakupów zobaczą Twoje imię przy odpowiedziach.`
+      : "Dział zakupów zobaczy Twoje imię przy odpowiedziach.";
+  }
   if (reader === "owner") {
     if (authorName) {
       return anonymous
