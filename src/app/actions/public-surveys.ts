@@ -39,6 +39,21 @@ function respondentCookieOptions() {
   };
 }
 
+/**
+ * Strażnik linku zamiast sesji: ankieta znaleziona po tokenie, opublikowana i trwająca.
+ * Zwraca ankietę albo komunikat dla osoby z linku (nazwa na liście reguły CodeQL server-action-missing-auth).
+ */
+async function requirePublicSurveyLink(
+  token: unknown
+): Promise<{ survey: NonNullable<Awaited<ReturnType<typeof fetchSurveyByPublicToken>>> } | { error: string }> {
+  const survey = await fetchSurveyByPublicToken(String(token ?? ""));
+  if (!survey || survey.status === "draft") return { error: "Ten link już nie działa. Poproś autora ankiety o nowy." };
+  if (effectiveSurveyStatus(survey) !== "open") {
+    return { error: "Ankieta jest już zakończona — odpowiedzi nie można wysłać ani zmienić." };
+  }
+  return { survey };
+}
+
 /** Odpowiedź osoby z linku: pierwszy zapis albo zmiana z tej samej przeglądarki, do zakończenia ankiety. */
 export async function actionSubmitPublicSurveyAnswers(
   token: string,
@@ -46,13 +61,9 @@ export async function actionSubmitPublicSurveyAnswers(
   rawName: unknown
 ): Promise<PublicSurveyActionResult> {
   try {
-    const survey = await fetchSurveyByPublicToken(String(token ?? ""));
-    if (!survey || survey.status === "draft") {
-      return { ok: false, error: "Ten link już nie działa. Poproś autora ankiety o nowy." };
-    }
-    if (effectiveSurveyStatus(survey) !== "open") {
-      return { ok: false, error: "Ankieta jest już zakończona — odpowiedzi nie można wysłać ani zmienić." };
-    }
+    const link = await requirePublicSurveyLink(token);
+    if ("error" in link) return { ok: false, error: link.error };
+    const { survey } = link;
 
     const { name, error: nameError } = normalizePublicRespondentName(rawName, survey.anonymous);
     const { answers, errors } = validateSurveyAnswers(survey.questions, rawAnswers);
