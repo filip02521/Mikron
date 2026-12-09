@@ -13,8 +13,10 @@ import { countNeedsAction, loadSupplierMailView } from "@/lib/supplier-mail/data
 import { pageMetadataFor } from "@/lib/ui/page-metadata";
 import { buttonPrimaryClass } from "@/lib/ui/ontime-theme";
 import { cn } from "@/lib/cn";
-import { IconChevronRight, IconClipboardList, IconClock } from "@/components/icons/StrokeIcons";
+import { IconChevronRight, IconClipboardList, IconClock, IconExternalLink } from "@/components/icons/StrokeIcons";
 import { Alert } from "@/components/ui/Alert";
+import { buttonClass } from "@/components/ui/Button";
+import { SUPPLIER_CASES_APP_URL } from "@/lib/supplier-cases-app";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionTabNav } from "@/components/ui/SectionTabNav";
 import {
@@ -164,7 +166,26 @@ export default async function AsystentPage({
     <div data-assistant-viewport className="relative mx-auto flex w-full max-w-[min(100%,100rem)] flex-col gap-3 sm:gap-4">
       {/* Nagłówek i zakładki sekcji ciasno nad panelem pracy — panel zaczyna się jak najwyżej. */}
       <div>
-        <PageHeader title="Asystent" hint={SECTION_COPY[section].description} hintAriaLabel="O tej sekcji" className="!mb-3" />
+        <PageHeader
+          title="Asystent"
+          hint={SECTION_COPY[section].description}
+          hintAriaLabel="O tej sekcji"
+          className="!mb-3"
+          actions={
+            // Osobna aplikacja działu (braki, uszkodzenia, zły towar) — zwykły <a>, bo wychodzi poza OnTime.
+            <a
+              href={SUPPLIER_CASES_APP_URL}
+              target="_blank"
+              rel="noopener"
+              title="Braki, uszkodzenia i zły towar od dostawców — osobna aplikacja działu, otwiera się w nowej karcie"
+              className={buttonClass("secondary", "md", "min-h-11 sm:min-h-9")}
+            >
+              Sprawy z dostawcami
+              <IconExternalLink size={16} className="text-slate-400" />
+              <span className="sr-only">(otwiera się w nowej karcie)</span>
+            </a>
+          }
+        />
         <SectionTabNav
           embedded
           activeTab={section}
