@@ -43,11 +43,14 @@ export function isFreshDevLoginSession(
   return now - createdAt >= -60_000 && now - createdAt <= DEV_LOGIN_MAX_AGE_MS;
 }
 
-/** Tylko ścieżka w tej aplikacji — nigdy inny host (`//evil`, `/\evil`, `https://…`). */
+/** Tylko ścieżka w tej aplikacji — nigdy inny host (`//evil`, `/\evil`, `/\t/evil`, `https://…`). */
 export function safeInternalPath(next: string | null | undefined): string {
-  const value = next?.trim() ?? "";
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  return value;
+  const value = next ?? "";
+  // Przeglądarka usuwa tab i nowe linie przed parsowaniem (`/\t/evil` → `//evil`), `\` czyta jak `/`.
+  if (!value.startsWith("/") || /[\u0000- \u007f\\]/.test(value)) return "/";
+  const base = "http://dev-login.invalid";
+  const url = new URL(value, base);
+  return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : "/";
 }
 
 /**

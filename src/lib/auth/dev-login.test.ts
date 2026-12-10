@@ -49,7 +49,16 @@ describe("isFreshDevLoginSession", () => {
 describe("safeInternalPath", () => {
   it("zostawia ścieżki aplikacji, inne hosty zamienia na /", () => {
     expect(safeInternalPath("/zakupy/braki?x=1")).toBe("/zakupy/braki?x=1");
-    for (const bad of ["//evil.example", "/\\evil.example", "https://evil.example", "", null]) {
+    for (const bad of [
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/ /evil.example",
+      "https://evil.example",
+      "",
+      null,
+    ]) {
       expect(safeInternalPath(bad)).toBe("/");
     }
   });
