@@ -50,7 +50,9 @@ export function safeInternalPath(next: string | null | undefined): string {
   if (!value.startsWith("/") || /[\u0000- \u007f\\]/.test(value)) return "/";
   const base = "http://dev-login.invalid";
   const url = new URL(value, base);
-  return url.origin === base ? `${url.pathname}${url.search}${url.hash}` : "/";
+  const path = `${url.pathname}${url.search}${url.hash}`;
+  // Sprawdzamy wynik po normalizacji: `/..//evil` ma origin aplikacji, ale ścieżkę `//evil`.
+  return url.origin === base && !path.startsWith("//") ? path : "/";
 }
 
 /**
