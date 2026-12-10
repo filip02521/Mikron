@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE_NAME, sessionCookieOptions, sessionTtlMs } from "@/lib/auth-local/cookies";
 import { createSession, destroySession, validateSession } from "@/lib/auth-local/session";
+import { authRateLimitHttpResponse, consumeAuthRateLimit } from "@/lib/auth/auth-rate-limit";
 import {
   devLoginEnabled,
   hostnameFromHostHeader,
@@ -21,6 +22,13 @@ export async function GET(request: NextRequest) {
   // Nagłówek Host, nie nextUrl.hostname: pod `next dev -H 0.0.0.0` nextUrl ma host, na którym serwer słucha.
   if (!devLoginEnabled(hostnameFromHostHeader(request.headers.get("host")))) {
     return new NextResponse(null, { status: 404 });
+  }
+
+  // Jeden kubełek na cały serwer: lokalnie IP jest zawsze to samo, a nagłówkom proxy nie ufamy.
+  const rate = await consumeAuthRateLimit({ bucketKey: "dev-login", maxEvents: 30, windowMs: 15 * 60 * 1000 });
+  if (!rate.ok) {
+    const limited = authRateLimitHttpResponse(rate);
+    return NextResponse.json({ error: limited.error }, { status: limited.status });
   }
 
   const token = request.nextUrl.searchParams.get("token") ?? "";
