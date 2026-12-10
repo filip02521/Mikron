@@ -27,20 +27,52 @@ fi
 
 if [ ! -f "$gate/$sha.predeploy" ]; then
   log="$gate/$sha.predeploy.log"
-  fail=""; : >"$log"
-  steps=("npx tsc --noEmit" "npm run lint" "npm test")
-  # verify:deploy sprawdza produkcyjne sekrety z .env; w chmurze Claude Code ich nie ma, więc zawsze by padał.
-  if [ "$CLAUDE_CODE_REMOTE" = "true" ]; then
-    echo "== npm run verify:deploy (pominięty: CLAUDE_CODE_REMOTE)" >>"$log"
-  else
-    steps+=("npm run verify:deploy")
+  fail=""; where=""; : >"$log"
+
+  # Najpierw serwer domowy (push-gate-remote.sh = /usr/local/bin/ontime-gate tam): commit z git archive
+  # + pliki .env* tego checkoutu, tunel do bazy z .env.local. Kroki te same co lokalnie.
+  # PUSH_GATE_REMOTE: "off" = tylko lokalnie; inna wartość zastępuje polecenie ssh (test hooka).
+  if [ "$CLAUDE_CODE_REMOTE" != "true" ] && [ "${PUSH_GATE_REMOTE-}" != "off" ]; then
+    add=()
+    for f in .env*; do
+      [ -f "$f" ] && ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && add+=("--add-file=$f")
+    done
+    port=$((20000 + RANDOM % 10000)); fwd=()
+    dbport=$(node .claude/hooks/db-url.mjs port 2>/dev/null) && [ -n "$dbport" ] && fwd=(-R "127.0.0.1:$port:127.0.0.1:$dbport")
+    if [ -n "${PUSH_GATE_REMOTE-}" ]; then
+      read -ra remote <<<"$PUSH_GATE_REMOTE"
+    else
+      remote=(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+        -o ExitOnForwardFailure=yes "${fwd[@]}" ontime-gate@domowy)
+    fi
+    tgz=$(mktemp)
+    echo "== serwer domowy: $sha" >>"$log"
+    git archive --format=tar.gz "${add[@]}" -o "$tgz" HEAD && "${remote[@]}" "$port" <"$tgz" >>"$log" 2>&1
+    rc=$?; rm -f "$tgz"
+    if [ "$(tail -n 1 "$log")" = "== KONIEC ontime-gate" ] && [ "$rc" -le 1 ]; then
+      where="serwer domowy"
+      fail=$(sed -n 's/^== PADŁ: \(.*\)$/\\n- \1/p' "$log" | tr -d '\n')
+    else
+      echo "== serwer domowy nie dokończył (kod $rc) — liczę lokalnie" >>"$log"
+    fi
   fi
-  for step in "${steps[@]}"; do
-    echo "== $step" >>"$log"
-    eval "$step" >>"$log" 2>&1 || fail="$fail\n- $step"
-  done
+
+  if [ -z "$where" ]; then
+    where="lokalnie"
+    steps=("npx tsc --noEmit" "npm run lint" "npm test")
+    # verify:deploy sprawdza sekrety z .env/.env.local; w chmurze Claude Code ich nie ma, więc zawsze by padał.
+    if [ "$CLAUDE_CODE_REMOTE" = "true" ]; then
+      echo "== npm run verify:deploy (pominięty: CLAUDE_CODE_REMOTE)" >>"$log"
+    else
+      steps+=("npm run verify:deploy")
+    fi
+    for step in "${steps[@]}"; do
+      echo "== $step" >>"$log"
+      eval "$step" >>"$log" 2>&1 || fail="$fail\n- $step"
+    done
+  fi
   if [ -n "$fail" ]; then
-    printf "BRAMKA PUSH: /pre-deploy nie przeszedł dla %s:%b\nLog: %s\nPokaż użytkownikowi błędy (ścieżka:linia) i zapytaj, czy naprawić. NIE pushuj.\n" "$sha" "$fail" "$log" >&2
+    printf "BRAMKA PUSH: /pre-deploy (%s) nie przeszedł dla %s:%b\nLog: %s\nPokaż użytkownikowi błędy (ścieżka:linia) i zapytaj, czy naprawić. NIE pushuj.\n" "$where" "$sha" "$fail" "$log" >&2
     exit 2
   fi
   touch "$gate/$sha.predeploy"
