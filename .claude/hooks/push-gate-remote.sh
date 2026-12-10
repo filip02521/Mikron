@@ -37,7 +37,7 @@ for step in "npx tsc --noEmit" "npm run lint" "npm test" "npm run verify:deploy"
   echo "== $step"
   # Tylko verify:deploy dostaje bazę dev Maca przez tunel ssh -R; testy na Macu też nie mają DATABASE_URL w env.
   [ "$step" = "npm run verify:deploy" ] && [ -n "$url" ] && export DATABASE_URL="$url"
-  $step 2>&1 || { echo "== PADŁ: $step"; fail=1; }
+  $step 2>&1 || { printf '\n== PADŁ: %s\n' "$step"; fail=1; } # \n: wyjście kroku bywa bez końca linii
 done
-echo "== KONIEC ontime-gate"
+printf '\n== KONIEC ontime-gate\n'
 exit $fail

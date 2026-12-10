@@ -52,6 +52,7 @@ if [ ! -f "$gate/$sha.predeploy" ]; then
     if [ "$(tail -n 1 "$log")" = "== KONIEC ontime-gate" ] && [ "$rc" -le 1 ]; then
       where="serwer domowy"
       fail=$(sed -n 's/^== PADŁ: \(.*\)$/\\n- \1/p' "$log" | tr -d '\n')
+      [ "$rc" -eq 1 ] && [ -z "$fail" ] && fail="\n- (krok padł na serwerze, szczegóły w logu)"
     else
       echo "== serwer domowy nie dokończył (kod $rc) — liczę lokalnie" >>"$log"
     fi

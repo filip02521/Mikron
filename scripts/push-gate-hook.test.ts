@@ -96,7 +96,7 @@ describe("push-gate.sh — /pre-deploy na serwerze domowy", () => {
   }, 60_000);
 
   it("padły krok na serwerze blokuje push bez liczenia lokalnie", () => {
-    commit("echo test-padl && exit 1");
+    commit("printf test-padl-bez-konca-linii; exit 1"); // znacznik PADŁ musi trafić w osobną linię
     const r = runPushGate(SERVER);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("(serwer domowy)");
