@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "next dev -H 0.0.0.0",
+    "dev:login": "tsx scripts/dev-login.ts",
     "build": "next build",
     "deps:ci": "npm ci --include=dev --no-audit --no-fund",
     "start": "next start -H 0.0.0.0",
