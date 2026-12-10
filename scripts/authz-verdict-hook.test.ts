@@ -22,13 +22,14 @@ function gateDir(): string {
   return join(repo, ".git", "claude-gate");
 }
 
-function runVerdict(message: string, agentType = "authz-reviewer") {
+function runVerdict(message: string, agentType = "authz-reviewer", extra: Record<string, string> = {}) {
   return spawnSync("bash", [join(HOOKS, "authz-verdict.sh")], {
     input: JSON.stringify({
       hook_event_name: "SubagentStop",
       agent_type: agentType,
       cwd: repo,
       last_assistant_message: message,
+      ...extra,
     }),
     encoding: "utf8",
   });
@@ -104,6 +105,41 @@ describe("authz-verdict.sh", () => {
     runVerdict(cleanReport([ACTION]));
     expect(hasMarker()).toBe(false);
     expect(readFileSync(join(gateDir(), `${sha}.authz-odmowa`), "utf8")).toContain("drugi.ts");
+  });
+
+  describe("podagent w tle (raport przez SubagentHandback, last_assistant_message puste)", () => {
+    // Kształt jak w prawdziwym transkrypcie podagenta z aplikacji desktopowej.
+    function transcriptWith(report: string): string {
+      const file = join(repo, "agent.jsonl");
+      const lines = [
+        { type: "assistant", message: { content: [{ type: "text", text: "Sprawdzam diff." }] } },
+        { type: "user", message: { content: [{ type: "tool_result", content: "ok" }] } },
+        { type: "assistant", message: { content: [{ type: "thinking", thinking: "..." }] } },
+        {
+          type: "assistant",
+          message: { content: [{ type: "tool_use", name: "SubagentHandback", input: { message: report } }] },
+        },
+        { type: "user", message: { content: [{ type: "tool_result", content: "delivered" }] } },
+      ];
+      writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+      return file;
+    }
+
+    it("bierze raport z transkryptu i zapisuje znacznik", () => {
+      runVerdict("", "authz-reviewer", { agent_transcript_path: transcriptWith(cleanReport()) });
+      expect(hasMarker()).toBe(true);
+    });
+
+    it("z transkryptu też odrzuca raport ze znaleziskami", () => {
+      const report = `[ŚREDNIE] ${ACTION}:2 — IDOR — sprawdź właściciela\n${cleanReport()}`;
+      runVerdict("", "authz-reviewer", { agent_transcript_path: transcriptWith(report) });
+      expect(hasMarker()).toBe(false);
+    });
+
+    it("bez transkryptu nie zapisuje znacznika", () => {
+      runVerdict("", "authz-reviewer", { agent_transcript_path: join(repo, "brak.jsonl") });
+      expect(hasMarker()).toBe(false);
+    });
   });
 
   it("ignoruje innych agentów", () => {

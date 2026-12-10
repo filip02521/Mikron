@@ -21,6 +21,16 @@ refuse() {
 }
 
 msg=$(jq -r '.last_assistant_message // empty' <<<"$input")
+# Podagent w tle (aplikacja desktopowa) oddaje raport narzędziem SubagentHandback, nie tekstem —
+# wtedy last_assistant_message jest pusty i raport bierzemy z transkryptu podagenta.
+if [ -z "$msg" ]; then
+  transcript=$(jq -r '.agent_transcript_path // empty' <<<"$input")
+  transcript="${transcript/#\~/$HOME}"
+  [ -f "$transcript" ] && msg=$(jq -rs '[.[] | select(.type == "assistant") | .message.content[]?
+      | if .type == "text" then .text
+        elif .type == "tool_use" and .name == "SubagentHandback" then .input.message
+        else empty end] | last // empty' "$transcript" 2>/dev/null)
+fi
 last=$(printf '%s\n' "$msg" | sed '/^[[:space:]]*$/d' | tail -n 1 | sed 's/[[:space:]]*$//')
 [ "$last" = "WERDYKT: BRAK PROBLEMÓW $sha" ] ||
   refuse "ostatnia linia raportu to nie „WERDYKT: BRAK PROBLEMÓW $sha” (jest: „$last”)"
