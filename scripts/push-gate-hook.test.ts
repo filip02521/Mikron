@@ -44,6 +44,7 @@ function commit(testScript: string) {
 function runPushGate(remote: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, PUSH_GATE_REMOTE: remote, ONTIME_GATE_HOME: home };
   delete env.CLAUDE_CODE_REMOTE;
+  delete env.DATABASE_URL;
   return spawnSync("bash", [join(HOOKS, "push-gate.sh")], {
     input: JSON.stringify({ tool_input: { command: "git push -u origin HEAD" }, cwd: repo }),
     encoding: "utf8",
@@ -79,7 +80,7 @@ afterEach(() => {
 
 describe("push-gate.sh — /pre-deploy na serwerze domowy", () => {
   it("liczy kroki na serwerze, z .env.local i bazą przez tunel, potem usuwa .env.local", () => {
-    commit("echo test-ok");
+    commit(`node -e "console.log('test-ok db-w-tescie=' + (process.env.DATABASE_URL ? 'jest' : 'brak'))"`);
     const r = runPushGate(SERVER);
     expect(r.stderr).toBe("");
     expect(r.status).toBe(0);
@@ -88,6 +89,7 @@ describe("push-gate.sh — /pre-deploy na serwerze domowy", () => {
     expect(text).toContain(`== serwer domowy: ${sha}`);
     for (const out of ["tsc-ok", "lint-ok", "test-ok"]) expect(text).toContain(out);
     expect(text).toMatch(/env-local=true db=127\.0\.0\.1:[23]\d{4}/);
+    expect(text).toContain("db-w-tescie=brak"); // tunel tylko dla verify:deploy
     expect(text).not.toContain("liczę lokalnie");
     expect(text.trimEnd().endsWith("== KONIEC ontime-gate")).toBe(true);
     expect(existsSync(join(home, "repo/.env.local"))).toBe(false);

@@ -29,13 +29,14 @@ if [ "$(cat node_modules/.ontime-gate-lock 2>/dev/null)" != "$lock" ]; then
   echo "$lock" >node_modules/.ontime-gate-lock
 fi
 
-if [ -n "$port" ] && url=$(node .claude/hooks/db-url.mjs rewrite "$port" 2>/dev/null) && [ -n "$url" ]; then
-  export DATABASE_URL="$url" # baza dev na Macu przez tunel ssh -R
-fi
+url=""
+[ -n "$port" ] && url=$(node .claude/hooks/db-url.mjs rewrite "$port" 2>/dev/null)
 
 fail=0
 for step in "npx tsc --noEmit" "npm run lint" "npm test" "npm run verify:deploy"; do
   echo "== $step"
+  # Tylko verify:deploy dostaje bazę dev Maca przez tunel ssh -R; testy na Macu też nie mają DATABASE_URL w env.
+  [ "$step" = "npm run verify:deploy" ] && [ -n "$url" ] && export DATABASE_URL="$url"
   $step 2>&1 || { echo "== PADŁ: $step"; fail=1; }
 done
 echo "== KONIEC ontime-gate"
