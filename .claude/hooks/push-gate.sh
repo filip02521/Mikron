@@ -18,7 +18,8 @@ if [ -n "$(git diff --name-only "$base"...HEAD -- src/app/actions src/app/api)" 
   cat >&2 <<EOF
 BRAMKA PUSH: zmiany w src/app/actions lub src/app/api bez przeglądu autoryzacji dla $sha.
 Uruchom agenta authz-reviewer na: git diff $base...HEAD -- src/app/actions src/app/api
-- brak problemów: touch "$gate/$sha.authz" i ponów push,
+- brak problemów: znacznik zapisze hook authz-verdict.sh z werdyktu recenzenta — po prostu ponów push
+  (jeśli znów stoi, powód jest w $gate/$sha.authz-odmowa),
 - są problemy: pokaż je użytkownikowi i NIE pushuj.
 EOF
   exit 2
