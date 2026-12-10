@@ -30,13 +30,11 @@ if [ ! -f "$gate/$sha.predeploy" ]; then
   fail=""; where=""; : >"$log"
 
   # Najpierw serwer domowy (push-gate-remote.sh = /usr/local/bin/ontime-gate tam): commit z git archive
-  # + pliki .env* tego checkoutu, tunel do bazy z .env.local. Kroki te same co lokalnie.
+  # + .env i .env.local tego checkoutu (tylko je czyta verify:deploy), tunel do bazy z .env.local.
   # PUSH_GATE_REMOTE: "off" = tylko lokalnie; inna wartość zastępuje polecenie ssh (test hooka).
   if [ "$CLAUDE_CODE_REMOTE" != "true" ] && [ "${PUSH_GATE_REMOTE-}" != "off" ]; then
     add=()
-    for f in .env*; do
-      [ -f "$f" ] && ! git ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && add+=("--add-file=$f")
-    done
+    for f in .env .env.local; do [ -f "$f" ] && add+=("--add-file=$f"); done
     port=$((20000 + RANDOM % 10000)); fwd=()
     dbport=$(node .claude/hooks/db-url.mjs port 2>/dev/null) && [ -n "$dbport" ] && fwd=(-R "127.0.0.1:$port:127.0.0.1:$dbport")
     if [ -n "${PUSH_GATE_REMOTE-}" ]; then
@@ -45,7 +43,7 @@ if [ ! -f "$gate/$sha.predeploy" ]; then
       remote=(ssh -o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
         -o ExitOnForwardFailure=yes "${fwd[@]}" ontime-gate@domowy)
     fi
-    tgz=$(mktemp)
+    tgz=$(mktemp); trap 'rm -f "$tgz"' EXIT # tarball ma .env.local
     echo "== serwer domowy: $sha" >>"$log"
     git archive --format=tar.gz "${add[@]}" -o "$tgz" HEAD && "${remote[@]}" "$port" <"$tgz" >>"$log" 2>&1
     rc=$?; rm -f "$tgz"
@@ -54,7 +52,8 @@ if [ ! -f "$gate/$sha.predeploy" ]; then
       fail=$(sed -n 's/^== PADŁ: \(.*\)$/\\n- \1/p' "$log" | tr -d '\n')
       [ "$rc" -eq 1 ] && [ -z "$fail" ] && fail="\n- (krok padł na serwerze, szczegóły w logu)"
     else
-      echo "== serwer domowy nie dokończył (kod $rc) — liczę lokalnie" >>"$log"
+      fellback="serwer domowy nie dokończył (kod $rc)"
+      echo "== $fellback — liczę lokalnie" >>"$log"
     fi
   fi
 
@@ -77,5 +76,7 @@ if [ ! -f "$gate/$sha.predeploy" ]; then
     exit 2
   fi
   touch "$gate/$sha.predeploy"
+  # Zielono lokalnie po nieudanym serwerze: powiedz to użytkownikowi, żeby zepsuta ścieżka serwera nie była cicha.
+  [ -n "${fellback-}" ] && jq -n --arg m "Bramka push: $fellback, kroki policzone lokalnie (zielone). Log: $log" '{systemMessage: $m}'
 fi
 exit 0

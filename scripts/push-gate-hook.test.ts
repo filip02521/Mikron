@@ -14,7 +14,7 @@ const HOOKS = resolve(__dirname, "../.claude/hooks");
 const LOCK = '{"lockfileVersion":3}\n';
 const VERIFY =
   "node -e \"const fs=require('fs');const u=process.env.DATABASE_URL;" +
-  "console.log('env-local=' + fs.existsSync('.env.local') + ' db=' + (u ? new URL(u).host : 'brak'))\"";
+  "console.log('env-local=' + fs.existsSync('.env.local') + ' env-work=' + fs.existsSync('.env.work') + ' db=' + (u ? new URL(u).host : 'brak'))\"";
 
 let repo: string;
 let home: string;
@@ -67,6 +67,7 @@ beforeEach(() => {
   mkdirSync(join(repo, ".claude/hooks"), { recursive: true });
   copyFileSync(join(HOOKS, "db-url.mjs"), join(repo, ".claude/hooks/db-url.mjs"));
   writeFileSync(join(repo, ".env.local"), "DATABASE_URL=postgresql://u:p@127.0.0.1:5433/ontime_dev\n");
+  writeFileSync(join(repo, ".env.work"), "SUBIEKT_TOKEN=nie-dla-serwera\n"); // serwer dostaje tylko .env i .env.local
   fakeTsc(repo);
   // Serwer z node_modules już zainstalowanymi dla tego package-lock.json (bez npm ci).
   fakeTsc(join(home, "repo"));
@@ -88,7 +89,8 @@ describe("push-gate.sh — /pre-deploy na serwerze domowy", () => {
     const text = log();
     expect(text).toContain(`== serwer domowy: ${sha}`);
     for (const out of ["tsc-ok", "lint-ok", "test-ok"]) expect(text).toContain(out);
-    expect(text).toMatch(/env-local=true db=127\.0\.0\.1:[23]\d{4}/);
+    expect(text).toMatch(/env-local=true env-work=false db=127\.0\.0\.1:[23]\d{4}/);
+    expect(r.stdout).toBe("");
     expect(text).toContain("db-w-tescie=brak"); // tunel tylko dla verify:deploy
     expect(text).not.toContain("liczę lokalnie");
     expect(text.trimEnd().endsWith("== KONIEC ontime-gate")).toBe(true);
@@ -113,7 +115,8 @@ describe("push-gate.sh — /pre-deploy na serwerze domowy", () => {
     expect(existsSync(gateFile(".predeploy"))).toBe(true);
     const text = log();
     expect(text).toContain("== serwer domowy nie dokończył (kod 1) — liczę lokalnie");
-    for (const out of ["tsc-ok", "lint-ok", "test-ok", "env-local=true db=brak"]) expect(text).toContain(out);
+    for (const out of ["tsc-ok", "lint-ok", "test-ok", "env-local=true env-work=true db=brak"]) expect(text).toContain(out);
+    expect(JSON.parse(r.stdout).systemMessage).toContain("serwer domowy nie dokończył (kod 1), kroki policzone lokalnie");
   }, 60_000);
 
   it("serwer nie odpowiada, lokalnie pada: blokuje push i mówi, gdzie liczył", () => {
