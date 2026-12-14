@@ -1293,7 +1293,8 @@ export async function runZdOrderEngine(
           const floored = applyZdDemandFloorToLine(base, {
             policy: orderPolicy,
             sales90: sales90CappedFromProfile(windows, prosbaByFloorWindow.get(tw)),
-            sales60: sales60CappedFromProfile(windows, prosbaByFloorWindow.get(tw)),
+            // Pary i komplety zostają na „max” (bez 60 d) — jak backtest i punkt zamówienia.
+            sales60: compositeTwIds.has(tw) ? null : sales60CappedFromProfile(windows, prosbaByFloorWindow.get(tw)),
             // Pełny brak w oknie: tempo już z profilu sprzed okna — 60 d (same zera) by je zbiło.
             stockoutApplied:
               line.stockoutAdjust != null || (line as { stockoutFallback?: unknown }).stockoutFallback != null,

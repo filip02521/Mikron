@@ -33,6 +33,9 @@ describe("tempo strategii (zdStrategyRate)", () => {
       expect(zdStrategyRate({ mode: "trend", ...exa, ...extra })).toBeCloseTo(112 / 30, 6);
     }
   });
+  it("trend bez 60 d (pary i komplety w silniku) — jak „max”", () => {
+    expect(zdStrategyRate({ mode: "trend", ...exa, sales60: null })).toBeCloseTo(112 / 30, 6);
+  });
   it("bez profilu — tempo z okna", () => {
     expect(zdStrategyRate({ mode: "trend", windowRate: 3, sales90: null, sales60: null })).toBe(3);
   });
