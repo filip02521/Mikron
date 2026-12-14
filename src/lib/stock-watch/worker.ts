@@ -31,7 +31,7 @@ import { zdDeliveryRisk, type ZdOrderHorizon } from "@/lib/orders/zd-order-horiz
 import { loadZdOrderHorizons } from "@/lib/orders/zd-order-horizon-load";
 import type { ZdProposalHookContext } from "@/lib/orders/zd-proposal-hook-context";
 import { applyZdProposalGuards } from "@/lib/orders/zd-proposal-guards";
-import { applyZdProposalMinimum, zdProposalHoldReason } from "@/lib/orders/zd-proposal-minimum";
+import { applyZdProposalMinimum, zdProposalHoldReason, zdProposalReorderFilter } from "@/lib/orders/zd-proposal-minimum";
 import { buildZdOrderList } from "@/lib/orders/zd-order-list";
 import { zdAutoProposalBlockReason } from "@/lib/orders/zd-auto-proposal-create";
 import { collectZdPackagingPairConflicts } from "@/lib/orders/zd-estimate-packaging-pair-conflict";
@@ -624,6 +624,11 @@ async function computeSupplierOrder(input: {
           plu: String(l.line.tw_PLU ?? "").trim() || null,
           celAtLink: l.line.celZapasuTracked,
           deltaAtLink: l.line.salesTrackDelta,
+          // Mnożnik pamięci korekt zawarty w zdUnits — dziennik decyzji ZD z Kreatora liczy stosunek do surowej propozycji.
+          patternFactor:
+            l.line.userPattern && l.line.userPattern.kind !== "drop" && l.line.userPattern.factor > 0
+              ? l.line.userPattern.factor
+              : null,
         })),
       serviceOrderIds: list.serviceOrderIds,
       hook: { list, engine, horizon, prices },
@@ -695,10 +700,18 @@ export async function maybeCreateAutoProposal(input: {
         return { kind: "not_due" };
       }
     }
+    // Punkt zamówienia — każdy tryb (noc, „Przygotuj teraz”, przeliczenie), inaczej przeliczenie dokładałoby linie.
+    const reorder = zdProposalReorderFilter({ ...input.hook, lines: input.lines }, policy.cycleDays);
+    if (reorder.lines.length === 0) {
+      return {
+        kind: "nothing_to_order",
+        reason: `${input.lines.length === 1 ? "Zapasu jedynej pozycji" : `Zapasu wszystkich ${input.lines.length} pozycji`} starczy do kolejnej dostawy (punkt zamówienia ${Math.round(reorder.reorderDays)} dni) - propozycja nie powstała.`,
+      };
+    }
     const ctx: ZdProposalHookContext = {
       ...input.hook,
       supplierId: input.supplierId,
-      lines: input.lines,
+      lines: reorder.lines,
       dniZapasuUsed: input.dniZapasuUsed,
       dataDo: input.dataDo,
     };
@@ -713,7 +726,14 @@ export async function maybeCreateAutoProposal(input: {
     const write = {
       supplierId: input.supplierId,
       // targetDays = dni faktycznie użyte w tej propozycji (baner pokazuje je zamiast ustawienia).
-      policy: { strategy: policy.strategy, targetDays: input.dniZapasuUsed, cycleDays: policy.cycleDays },
+      policy: {
+        strategy: policy.strategy,
+        targetDays: input.dniZapasuUsed,
+        cycleDays: policy.cycleDays,
+        rateMode: policy.rateMode,
+        reorderSkipped: reorder.skipped,
+        reorderDays: Math.round(reorder.reorderDays * 10) / 10,
+      },
       dataOd: input.dataOd,
       dataDo: input.dataDo,
       lines: guarded.lines,

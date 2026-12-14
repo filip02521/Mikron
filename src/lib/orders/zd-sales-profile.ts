@@ -18,7 +18,7 @@
  */
 
 import { polishPluralWord } from "@/lib/email/polish-plural";
-import { sales90FromProfile, ZD_DEMAND_FLOOR_WINDOWS } from "@/lib/orders/zd-demand-policy";
+import { sales90FromProfile, ZD_DEMAND_CAP_WINDOWS, ZD_DEMAND_FLOOR_WINDOWS } from "@/lib/orders/zd-demand-policy";
 
 export const ZD_SALES_PROFILE = {
   windows: 12,
@@ -255,6 +255,24 @@ export function sales90CappedFromProfile(
     Math.max(0, (Number(x) || 0) - (i >= off ? Math.max(0, prosbaByWindow?.[i - off] ?? 0) : 0))
   );
   return sales90FromProfile(capZdSalesProfileSpikes(net));
+}
+
+/**
+ * Górna granica tempa w trybie „trend”: sprzedaż z dwóch ostatnich okien profilu, liczona jak `sales90CappedFromProfile`
+ * (prośby odjęte per okno — `prosbaByWindow` to te same trzy okna podłogi — i jednorazowy skok ścięty).
+ */
+export function sales60CappedFromProfile(
+  windows: readonly number[] | null | undefined,
+  prosbaByWindow?: readonly number[]
+): number | null {
+  if (!windows || windows.length < ZD_DEMAND_FLOOR_WINDOWS) return null;
+  const off = windows.length - ZD_DEMAND_FLOOR_WINDOWS;
+  const net = windows.map((x, i) =>
+    Math.max(0, (Number(x) || 0) - (i >= off ? Math.max(0, prosbaByWindow?.[i - off] ?? 0) : 0))
+  );
+  return capZdSalesProfileSpikes(net)
+    .slice(-ZD_DEMAND_CAP_WINDOWS)
+    .reduce((a, x) => a + x, 0);
 }
 
 /** Pełny brak w oknie: tempo z tylu ostatnich okien profilu sprzed okna Kreatora. */

@@ -54,8 +54,9 @@ const input = (mode: "night" | "manual", dostepne: number) => ({
 describe("worker: mini-ZD", () => {
   beforeEach(() => create.mockClear());
 
+  // Pokrycie 15 dni: nie pilna (< cykl 7 + dostawa 7 = 14), ale w punkcie zamówienia (14 + bufor 1,75).
   it("noc, 1 × 1 bez pilnych — bez propozycji, powód do panelu", async () => {
-    const r = await maybeCreateAutoProposal(input("night", 100) as never);
+    const r = await maybeCreateAutoProposal(input("night", 15) as never);
     expect(r).toEqual({ kind: "nothing_to_order", reason: expect.stringMatching(/1 towar × 1 szt/) });
     expect(create).not.toHaveBeenCalled();
   });
@@ -66,7 +67,39 @@ describe("worker: mini-ZD", () => {
   });
 
   it("„Przygotuj teraz” — 1 × 1 bez pilnych też powstaje (decyzja człowieka)", async () => {
-    expect(await maybeCreateAutoProposal(input("manual", 100) as never)).toEqual({ kind: "created", id: "p1" });
+    expect(await maybeCreateAutoProposal(input("manual", 15) as never)).toEqual({ kind: "created", id: "p1" });
     expect(create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("worker: punkt zamówienia", () => {
+  beforeEach(() => create.mockClear());
+
+  it("zapasu starczy do kolejnej dostawy — propozycja nie powstaje w żadnym trybie", async () => {
+    for (const mode of ["night", "manual"] as const) {
+      const r = await maybeCreateAutoProposal(input(mode, 100) as never);
+      expect(r).toEqual({ kind: "nothing_to_order", reason: expect.stringMatching(/starczy do kolejnej dostawy/) });
+    }
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("linia z zapasem odpada, reszta idzie; liczba pominiętych zapisana w propozycji", async () => {
+    const base = input("night", 2);
+    const second: ZdAutoProposalLine = { ...line, twId: 2, symbol: "S-2", nazwa: "Towar 2", zdUnits: 3, pieces: 3 };
+    const r = await maybeCreateAutoProposal({
+      ...base,
+      lines: [line, second],
+      hook: {
+        ...base.hook,
+        list: {
+          ...base.hook.list,
+          lines: [...base.hook.list.lines, { line: { tw_Id: 2, dostepne: 60, sprzedazDziennie: 1, otwarteZd: 0 }, zdUnits: 3, piecesArriving: 3 }],
+        },
+      },
+    } as never);
+    expect(r).toEqual({ kind: "created", id: "p1" });
+    const write = (create.mock.calls[0] as unknown as [{ lines: ZdAutoProposalLine[]; policy: { reorderSkipped: number } }])[0];
+    expect(write.lines.map((l) => l.twId)).toEqual([1]);
+    expect(write.policy.reorderSkipped).toBe(1);
   });
 });

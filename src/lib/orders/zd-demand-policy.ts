@@ -12,13 +12,57 @@
 
 export type ZdDemandStrategy = "classic" | "max30_90";
 
+/**
+ * Tempo w strategii automatu (mig. 223, per dostawca):
+ * - „max” — jak dotąd: max(okno Kreatora, średnia 90 d). Każda górka ostatnich 30 dni idzie w cel.
+ * - „trend” — średnia 90 d jako podłoga, okno najwyżej do średniej z 60 d; pełne okno tylko przy
+ *   potwierdzonym wzroście (profil „wzrost” / „nowość”) i po korekcie dni braku (profil to surowa sprzedaż).
+ *   14.12.2026 dostawca B, silikon X: okna 73 / 54 / 112 → max 3,73/d (cel 40 d → 103 szt), trend 2,77/d.
+ */
+export type ZdDemandRateMode = "max" | "trend";
+
 export type ZdSupplierOrderPolicy = {
   strategy: ZdDemandStrategy;
   /** Dni zapasu w celu; null = dni zapasu dostawcy (jak dotąd). */
   targetDays: number | null;
   /** Co ile dni propozycja ZD; null = bez propozycji automatu. */
   cycleDays: number | null;
+  /** Reguła tempa strategii; brak = „max” (jak przed mig. 223). */
+  rateMode?: ZdDemandRateMode;
+  /** Od kiedy obowiązuje `rateMode` (ISO) — pamięć korekt bierze decyzje od tej chwili; null = od zawsze. */
+  rateModeSince?: string | null;
 };
+
+/** Okna profilu do górnej granicy tempa w trybie „trend” (2 × 30 d = 60 d). */
+export const ZD_DEMAND_CAP_WINDOWS = 2;
+
+/** Rodzaje profilu, przy których okno nie jest ograniczane (potwierdzony wzrost). */
+const ZD_TREND_FOLLOW_KINDS = new Set(["rising", "new"]);
+
+/**
+ * Tempo strategii (szt / dzień) — jedna reguła dla Kreatora, nocnego przebiegu i backtestu.
+ * `sales90` / `sales60` — sprzedaż z profilu po odjęciu próśb i ścięciu jednorazowych skoków; null = brak profilu.
+ */
+export function zdStrategyRate(input: {
+  mode: ZdDemandRateMode | undefined;
+  windowRate: number;
+  sales90: number | null;
+  sales60: number | null;
+  stockoutApplied?: boolean;
+  profileKind?: string | null;
+}): number {
+  const windowRate = Math.max(0, Number(input.windowRate) || 0);
+  if (input.sales90 == null) return windowRate;
+  const rate90 = Math.max(0, input.sales90) / 90;
+  const follow =
+    input.mode !== "trend" ||
+    input.sales60 == null ||
+    input.stockoutApplied === true ||
+    (input.profileKind != null && ZD_TREND_FOLLOW_KINDS.has(input.profileKind));
+  if (follow) return Math.max(windowRate, rate90);
+  const sales60 = input.sales60 ?? 0;
+  return Math.max(rate90, Math.min(windowRate, Math.max(0, sales60) / 60));
+}
 
 export const ZD_SUPPLIER_ORDER_POLICY_CLASSIC: ZdSupplierOrderPolicy = {
   strategy: "classic",
@@ -117,22 +161,40 @@ export function applyZdDemandFloorToLine<
   },
 >(
   line: T,
-  input: { policy: ZdSupplierOrderPolicy; sales90: number | null; dniOkresu: number; dniZapasu: number }
-): T & { demandFloor?: { sales90: number; rateBefore: number; rateAfter: number } } {
+  input: {
+    policy: ZdSupplierOrderPolicy;
+    sales90: number | null;
+    dniOkresu: number;
+    dniZapasu: number;
+    /** Tryb „trend”: sprzedaż z ostatnich 60 d profilu (prośby odjęte, skoki ścięte). */
+    sales60?: number | null;
+    /** Sprzedaż w oknie podniesiona korektą dni braku — okna nie obniżamy. */
+    stockoutApplied?: boolean;
+    profileKind?: string | null;
+  }
+): T & {
+  demandFloor?: { sales90: number; rateBefore: number; rateAfter: number };
+  demandCap?: { sales60: number; sales90: number; rateBefore: number; rateAfter: number };
+} {
   if (input.policy.strategy !== "max30_90" || input.sales90 == null) return line;
   const days = Math.max(1, input.dniOkresu);
   const rateBefore = Math.max(0, Number(line.sprzedazOkres) || 0) / days;
-  const rateAfter = input.sales90 / 90;
-  if (!(rateAfter > rateBefore + 1e-9)) return line;
+  const rateAfter = zdStrategyRate({
+    mode: input.policy.rateMode,
+    windowRate: rateBefore,
+    sales90: input.sales90,
+    sales60: input.sales60 ?? null,
+    stockoutApplied: input.stockoutApplied,
+    profileKind: input.profileKind,
+  });
+  if (Math.abs(rateAfter - rateBefore) <= 1e-9) return line;
   const celRaw = Math.max(0, Number(line.celZapasu) || 0);
-  return {
-    ...line,
-    sprzedazOkres: rateAfter * days,
-    sprzedazDziennie: rateAfter,
-    // Zaokrąglenie do 1e-6 — szum zmiennoprzecinkowy przesuwa progi podążania za sprzedażą.
-    celZapasu: Math.round((celRaw + (rateAfter - rateBefore) * Math.max(1, input.dniZapasu)) * 1e6) / 1e6,
-    demandFloor: { sales90: input.sales90, rateBefore, rateAfter },
-  };
+  // Zaokrąglenie do 1e-6 — szum zmiennoprzecinkowy przesuwa progi podążania za sprzedażą.
+  const cel = Math.max(0, Math.round((celRaw + (rateAfter - rateBefore) * Math.max(1, input.dniZapasu)) * 1e6) / 1e6);
+  const base = { ...line, sprzedazOkres: rateAfter * days, sprzedazDziennie: rateAfter, celZapasu: cel };
+  return rateAfter > rateBefore
+    ? { ...base, demandFloor: { sales90: input.sales90, rateBefore, rateAfter } }
+    : { ...base, demandCap: { sales60: input.sales60 ?? 0, sales90: input.sales90, rateBefore, rateAfter } };
 }
 
 /** Strategia testowa: lista „Do ZD” policzona „jak dotąd” na tym samym zakresie (porównanie w Kreatorze). */

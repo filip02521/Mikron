@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { zdLineDecisionCorrection, zdLineDecisionPattern, type ZdLineDecisionRow } from "@/lib/data/zd-line-decisions";
+import {
+  zdLineDecisionCorrection,
+  zdLineDecisionPattern,
+  zdLineDecisionsAgainstProposal,
+  type ZdLineDecisionRow,
+} from "@/lib/data/zd-line-decisions";
 
 const row = (proposed: number, final: number, reason: string | null = null, i = 0): ZdLineDecisionRow => ({
   twId: 1,
@@ -62,5 +67,26 @@ describe("zdLineDecisionPattern — mnożnik już w propozycji", () => {
   it("akceptacja dopasowanej ilości (final = proposed przy mnożniku 2) utrzymuje wzorzec „up”", () => {
     const rows = [row(6, 6), row(6, 6), row(6, 6), row(3, 7)].map((r, i) => ({ ...r, patternFactor: i < 3 ? 2 : null }));
     expect(zdLineDecisionPattern(rows)).toEqual({ kind: "up", factor: 2, agree: 4, of: 4 });
+  });
+});
+
+describe("zdLineDecisionsAgainstProposal — ZD z Kreatora na propozycję automatu", () => {
+  it("porównuje z listą automatu: zmienione, zdjęte i dopisane (dostawca B, 14.12)", () => {
+    const out = zdLineDecisionsAgainstProposal(
+      [
+        { twId: 1, symbol: "S-100", finalUnits: 51 },
+        { twId: 5, symbol: "NOWY", finalUnits: 2 },
+      ],
+      [
+        { twId: 1, symbol: "S-100", nazwa: "Silikon X", zdUnits: 103, patternFactor: 0.8 },
+        { twId: 2, symbol: "S-200", nazwa: "Folia", zdUnits: 27 },
+      ]
+    );
+    expect(out.map((l) => [l.twId, l.proposedUnits, l.finalUnits])).toEqual([
+      [1, 103, 51],
+      [5, null, 2],
+      [2, 27, 0],
+    ]);
+    expect(out.map((l) => l.patternFactor)).toEqual([0.8, null, null]);
   });
 });

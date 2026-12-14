@@ -60,7 +60,8 @@ describe("simulateZdBacktest — jak nocny przebieg", () => {
     const m = simulateZdBacktest(input(), automat());
     expect(m.zeroShare).toBe(0);
     expect(m.servedShare).toBe(100);
-    expect(m.orders).toBeGreaterThan(10);
+    // Punkt zamówienia (cykl 7 + dostawa 3 + bufor): ZD, gdy pokrycie < ~11 dni — co ~2 tygodnie, nie co cykl.
+    expect(m.orders).toBeGreaterThanOrEqual(7);
     expect(m.lostMargin).toBe(0);
     // cel 25 dni × 2 szt × 10 zł = 500 zł — średni zapas w okolicy celu, nie wielokrotność
     expect(m.avgStock).toBeGreaterThan(200);
@@ -162,8 +163,11 @@ describe("minimum zamówienia i darmowa dostawa (jak nocny przebieg)", () => {
     expect(zdBacktestApplyOrderTerms(cand, ctx({ minOrderValue: null, freeShippingThreshold: 100 })).get(cand[0]!)).toBe(0);
   });
   it("w symulacji: minimum odkłada drobne ZD — mniej zamówień, każde nie mniejsze niż minimum albo pilne", () => {
-    const free = simulateZdBacktest(input(), automat(25, 1));
-    const withMin = simulateZdBacktest(input({ orderTerms: { minOrderValue: 150, freeShippingThreshold: null } }), automat(25, 1));
+    // Bez punktu zamówienia — test samej reguły minimum (próg też ogranicza drobne ZD).
+    const free = simulateZdBacktest(input(), automat(25, 1), { reorderPoint: false });
+    const withMin = simulateZdBacktest(input({ orderTerms: { minOrderValue: 150, freeShippingThreshold: null } }), automat(25, 1), {
+      reorderPoint: false,
+    });
     expect(withMin.orders).toBeLessThan(free.orders);
   });
 });

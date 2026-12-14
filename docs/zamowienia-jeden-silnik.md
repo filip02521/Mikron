@@ -145,3 +145,14 @@ Raport: `docs/audyt-procesu-zamowien-2026-10-28.md`. Zmiany w silniku, wszystkie
 | Karta produktu: „Ruch towaru” i „Starsze zakupy” | `src/lib/orders/zd-product-movement.ts`, `ZdProductHistorySections.tsx`, `actionFetchZdProductOlderPurchases` | ZD + przyjęcia + sprzedaż w jednej osi; zakres: okno zapasu (min. 30 d), 3 mies., 12 mies., cała historia; dostawa wzięta w całości przez jednego klienta wyróżniona; starsze zakupy z całej kopii ZD na żądanie (do 500 linii) |
 
 Do zrobienia na produkcji: migracje 202 i 203 (panel admina), pierwsza noc `catalog-zd-sync` wczyta ~900 KFS z 13 miesięcy (własny budżet, w razie braku czasu w slocie — następnej nocy) i odświeży statusy do 150 zaległych ZD. Nic poza tym — brak nowych zadań crona, brak zmian w `.env`.
+
+## 7. Automat ZD: tempo i punkt zamówienia (14.12.2026, gałąź `claude/automat-zd-dokladnosc`)
+
+| Co | Gdzie | Reguła |
+|---|---|---|
+| Tryb tempa „trend” (per dostawca) | `zdStrategyRate` w `src/lib/orders/zd-demand-policy.ts`, mig. 223 (`rate_mode`, `rate_mode_since`) | „max” (domyślnie, jak dotąd): max(okno, średnia 90 d). „trend”: max(średnia 90 d, min(okno, średnia 60 d)); pełne okno przy profilu „wzrost” / „nowość”, korekcie dni braku i pełnym braku. Tylko zwykłe karty — pary i komplety liczą podłogę regułą „max” (w backteście tak samo). Przykład (dostawca B, silikon X): 102 szt (max) vs 52 szt (trend), ręcznie zamówione 51 |
+| Pamięć korekt po zmianie trybu | `loadZdLineDecisionPatterns` (`since`) | bierze tylko decyzje od `rate_mode_since` — korekty starej reguły nie mnożą nowej listy |
+| Backtest porównuje tryby | `evaluateZdBacktest`, wariant `trend` (wynik v5) | ta sama siatka i ustawienia, druga reguła tempa — podstawa decyzji o przełączeniu |
+| Punkt zamówienia propozycji | `src/lib/orders/zd-reorder-point.ts`, `zdProposalReorderFilter` | linia wchodzi, gdy pozycja ≤ popyt do kolejnej dostawy (cykl + dostawa + 25% dostawy) zaokrąglony w górę do sztuki, albo prośba / brak stanu / poniżej minimum stanów. Każdy tryb (noc, „Przygotuj teraz”, przeliczenie); filtruje propozycję, nie listę (dopełnienie widzi wszystko); pary i komplety bez zmian. Liczba pominiętych w `policy.reorderSkipped`, adnotacja w propozycji. Backtest: `zdBacktestGate` z `reorderPoint` |
+
+Do zrobienia na produkcji: migracja 223 (panel admina). Bez niej tryb tempa się nie zapisuje (okno pokazuje ostrzeżenie), reszta działa.

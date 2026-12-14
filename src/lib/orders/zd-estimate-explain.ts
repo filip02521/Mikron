@@ -33,7 +33,13 @@ export function explainZdOrderQty(input: {
     Partial<
       Pick<
         ManualZdEstimateLine,
-        "stockoutAdjust" | "salesProfile" | "staleOpenZd" | "salesCorrections" | "stockoutFallback" | "userPattern"
+        | "stockoutAdjust"
+        | "salesProfile"
+        | "staleOpenZd"
+        | "salesCorrections"
+        | "stockoutFallback"
+        | "userPattern"
+        | "demandCap"
       >
     >;
   qty: ZdPackOrderQty;
@@ -79,6 +85,16 @@ export function explainZdOrderQty(input: {
         label: `Średnia 90 dni wyższa niż ostatnie tempo (${formatQty(f.rateBefore * 30)} → ${formatQty(f.rateAfter * 30)} szt / 30 d)`,
         value: Math.round(f.sales90),
         unit: "szt w 90 d",
+        kind: "note",
+      });
+    }
+    if (line.demandCap) {
+      const c = line.demandCap;
+      steps.push({
+        key: "cap",
+        label: `Dobry miesiąc liczony jak średnia 60 dni (${formatQty(c.rateBefore * 30)} → ${formatQty(c.rateAfter * 30)} szt / 30 d)`,
+        value: Math.round(c.sales60),
+        unit: "szt w 60 d",
         kind: "note",
       });
     }

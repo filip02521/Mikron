@@ -10,7 +10,7 @@ import { LinkChevron } from "@/components/ui/UiGlyphs";
 import { cn } from "@/lib/cn";
 import { polishPluralWord } from "@/lib/email/polish-plural";
 import type { ZdAutoLevel, ZdSupplierOrderPolicyRow } from "@/lib/data/zd-supplier-order-policy";
-import { ZD_SUPPLIER_ORDER_POLICY_CLASSIC, type ZdDemandStrategy } from "@/lib/orders/zd-demand-policy";
+import { ZD_SUPPLIER_ORDER_POLICY_CLASSIC, type ZdDemandRateMode, type ZdDemandStrategy } from "@/lib/orders/zd-demand-policy";
 import { zdBacktestCycleText } from "@/lib/orders/zd-automat-status";
 
 /** Stopnie autonomii (spec §4.4); `soon` = zapisany, ale działa dopiero od wdrożenia tej części. */
@@ -104,10 +104,12 @@ export function ZdSupplierOrderPolicyDialog({
   tier?: ModalTier;
 }) {
   const levelId = useId();
+  const rateId = useId();
   const cutoffId = useId();
   const [strategy, setStrategy] = useState<ZdDemandStrategy>(policy?.strategy ?? "classic");
   const [level, setLevel] = useState<ZdAutoLevel>(policy?.autoLevel ?? 0);
   const [cutoff, setCutoff] = useState(policy?.cutoffTime ?? "14:00");
+  const [rateMode, setRateMode] = useState<ZdDemandRateMode>(policy?.rateMode ?? "max");
   const [error, setError] = useState<string | null>(null);
   /** Zapis bez części pól (baza bez migracji 194) — dialog zostaje z ostrzeżeniem, zamknięcie oddaje politykę. */
   const [savedWithWarning, setSavedWithWarning] = useState<{ policy: ZdSupplierOrderPolicyRow; warning: string } | null>(null);
@@ -150,6 +152,7 @@ export function ZdSupplierOrderPolicyDialog({
         cycleDays: test ? cycleDays : null,
         autoLevel: test ? level : 0,
         cutoffTime: cutoffOk ? cutoff : (policy?.cutoffTime ?? "14:00"),
+        rateMode: test ? rateMode : undefined,
       });
       if (!res.ok) return setError(res.message);
       if (res.warning) return setSavedWithWarning({ policy: res.policy, warning: res.warning });
@@ -253,6 +256,17 @@ export function ZdSupplierOrderPolicyDialog({
               {level >= 1
                 ? ` Propozycja ${cycleDays ? zdBacktestCycleText(cycleDays) : "w rytmie z backtestu"}.`
                 : ""}
+            </p>
+          </Field>
+          <Field label="Tempo sprzedaży" className="sm:col-span-2">
+            <Select id={rateId} value={rateMode} onChange={(e) => setRateMode(e.target.value === "trend" ? "trend" : "max")}>
+              <option value="max">Max: wyższe z 30 i 90 dni</option>
+              <option value="trend">Trend: średnia 90 dni, wzrost potwierdzony</option>
+            </Select>
+            <p className="text-xs leading-relaxed text-slate-600">
+              {rateMode === "trend"
+                ? "Dobry miesiąc liczy się najwyżej jak średnia z 60 dni. Pełne tempo z 30 dni tylko przy rosnącej sprzedaży, nowości albo dniach braku. Po zmianie pamięć korekt liczy się od nowa."
+                : "Każdy dobry miesiąc idzie w cel, więc automat zamawia więcej niż przy średniej 90 dni."}
             </p>
           </Field>
           {level >= 2 ? (

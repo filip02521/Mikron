@@ -1,6 +1,7 @@
 import { isUndefinedTableError, query } from "@/lib/db/pool";
 import {
   ZD_SUPPLIER_ORDER_POLICY_CLASSIC,
+  type ZdDemandRateMode,
   type ZdDemandStrategy,
   type ZdSupplierOrderPolicy,
 } from "@/lib/orders/zd-demand-policy";
@@ -30,6 +31,10 @@ export function parseZdAutoLevel(v: unknown): ZdAutoLevel {
 export function parseZdCutoffTime(v: unknown): string | null {
   const m = /^([01]?\d|2[0-3]):([0-5]\d)(:[0-5]\d)?$/.exec(String(v ?? "").trim());
   return m ? `${m[1].padStart(2, "0")}:${m[2]}` : null;
+}
+
+export function parseZdRateMode(v: unknown): ZdDemandRateMode {
+  return v === "trend" ? "trend" : "max";
 }
 
 function parseStrategy(v: unknown): ZdDemandStrategy {
@@ -63,6 +68,8 @@ export async function fetchZdSupplierOrderPolicy(supplierId: string): Promise<Zd
     auto_proposals: boolean;
     auto_level?: number;
     cutoff_time?: string;
+    rate_mode?: string;
+    rate_mode_since?: Date | string | null;
     updated_at: Date | string;
   };
   const select = (extra: string) =>
@@ -73,12 +80,18 @@ export async function fetchZdSupplierOrderPolicy(supplierId: string): Promise<Zd
     );
   let res;
   try {
+    // Kolumny z migracji 223 / 194 jeszcze niewgrane (42703) — reszta strategii działa jak dotąd.
+    const missingColumn = (e: unknown) => (e as { code?: unknown } | null)?.code === "42703";
     try {
-      res = await select(", auto_level, cutoff_time::text AS cutoff_time");
+      res = await select(", auto_level, cutoff_time::text AS cutoff_time, rate_mode, rate_mode_since");
     } catch (e) {
-      // Kolumny z migracji 194 jeszcze niewgrane (42703) — reszta strategii działa jak dotąd.
-      if ((e as { code?: unknown } | null)?.code !== "42703") throw e;
-      res = await select("");
+      if (!missingColumn(e)) throw e;
+      try {
+        res = await select(", auto_level, cutoff_time::text AS cutoff_time");
+      } catch (e2) {
+        if (!missingColumn(e2)) throw e2;
+        res = await select("");
+      }
     }
   } catch (e) {
     if (isUndefinedTableError(e)) return classic;
@@ -95,8 +108,34 @@ export async function fetchZdSupplierOrderPolicy(supplierId: string): Promise<Zd
     // Wiersz sprzed migracji 194 z włączonymi propozycjami to stopień 1.
     autoLevel: Math.max(parseZdAutoLevel(r.auto_level), r.auto_proposals === true ? 1 : 0) as ZdAutoLevel,
     cutoffTime: parseZdCutoffTime(r.cutoff_time) ?? ZD_DEFAULT_CUTOFF_TIME,
+    rateMode: parseZdRateMode(r.rate_mode),
+    rateModeSince: r.rate_mode_since ? new Date(r.rate_mode_since).toISOString() : null,
     updatedAt: new Date(r.updated_at).toISOString(),
   };
+}
+
+/**
+ * Przełączenie reguły tempa (mig. 223). Osobno od `upsertZdSupplierOrderPolicy`, żeby zapis cyklu i celu
+ * (backtest „Przestaw automat”, karta) nie zerował trybu ani daty, od której liczy się pamięć korekt.
+ * Zwraca false, gdy baza nie ma jeszcze migracji 223 albo dostawca nie ma wiersza polityki.
+ */
+export async function setZdSupplierRateMode(input: {
+  supplierId: string;
+  rateMode: ZdDemandRateMode;
+  updatedBy: string | null;
+}): Promise<boolean> {
+  try {
+    const res = await query(
+      `UPDATE zd_supplier_order_policy
+          SET rate_mode = $2, rate_mode_since = now(), updated_at = now(), updated_by = $3
+        WHERE supplier_id = $1 AND rate_mode IS DISTINCT FROM $2`,
+      [input.supplierId, parseZdRateMode(input.rateMode), input.updatedBy]
+    );
+    return (res.rowCount ?? 0) > 0;
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "42703" || isUndefinedTableError(e)) return false;
+    throw e;
+  }
 }
 
 export async function upsertZdSupplierOrderPolicy(input: {

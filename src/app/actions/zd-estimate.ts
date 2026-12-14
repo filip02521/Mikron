@@ -16,11 +16,12 @@ import { userFacingErrorText } from "@/lib/ui/user-facing-error";
 import {
   fetchZdSupplierOrderPolicy,
   parseZdCutoffTime,
+  setZdSupplierRateMode,
   upsertZdSupplierOrderPolicy,
   type ZdAutoLevel,
   type ZdSupplierOrderPolicyRow,
 } from "@/lib/data/zd-supplier-order-policy";
-import type { ZdClassicCompare, ZdDemandStrategy } from "@/lib/orders/zd-demand-policy";
+import type { ZdClassicCompare, ZdDemandRateMode, ZdDemandStrategy } from "@/lib/orders/zd-demand-policy";
 import { buildZdOrderList } from "@/lib/orders/zd-order-list";
 import {
   decideZdAutoProposal,
@@ -34,7 +35,7 @@ import {
   markZdAutoProposalSent,
   type ZdAutoProposal,
 } from "@/lib/data/zd-auto-proposals";
-import { recordZdLineDecisions } from "@/lib/data/zd-line-decisions";
+import { recordZdLineDecisions, zdLineDecisionsAgainstProposal } from "@/lib/data/zd-line-decisions";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -2050,6 +2051,8 @@ export async function actionSaveZdSupplierOrderPolicy(input: {
   autoLevel: ZdAutoLevel;
   /** „HH:MM” — odcięcie dla handlowców (dzień przed wysyłką). */
   cutoffTime: string;
+  /** Reguła tempa automatu (mig. 223); brak = bez zmiany. Zmiana zeruje pamięć korekt (liczy się od teraz). */
+  rateMode?: ZdDemandRateMode;
 }): Promise<
   { ok: true; policy: ZdSupplierOrderPolicyRow; warning: string | null } | { ok: false; message: string }
 > {
@@ -2090,6 +2093,17 @@ export async function actionSaveZdSupplierOrderPolicy(input: {
       cutoffTime,
       updatedBy: user.id,
     });
+    if (strategy === "max30_90" && (input.rateMode === "max" || input.rateMode === "trend") && input.rateMode !== (policy.rateMode ?? "max")) {
+      const changed = await setZdSupplierRateMode({ supplierId, rateMode: input.rateMode, updatedBy: user.id });
+      if (!changed) {
+        return {
+          ok: true,
+          policy,
+          warning: "Zapisano bez trybu tempa - baza nie ma jeszcze migracji 223_zd_policy_rate_mode.sql (Admin → Migracje).",
+        };
+      }
+      return { ok: true, policy: await fetchZdSupplierOrderPolicy(supplierId), warning };
+    }
     return { ok: true, policy, warning };
   } catch (e) {
     return { ok: false, message: userFacingErrorText(e, "Nie udało się zapisać strategii dostawcy.") };
@@ -4695,14 +4709,33 @@ export async function actionCreateZdFromEstimate(input: {
             patternFactor: factorOf(d.patternFactor),
           })),
       ];
-      void recordZdLineDecisions({
-        supplierId: input.supplierId,
-        proposalId: acceptedProposalId,
-        dokId,
-        dokNr: dokNrPelny,
-        decidedBy: user.id,
-        lines: decisionLines,
-      }).catch((e) => console.warn("[zd-estimate:create] dziennik decyzji", e));
+      // ZD z Kreatora przyjęło propozycję automatu (nie panel propozycji): propozycją jest lista automatu,
+      // inaczej dziennik i pamięć korekt nie widzą, ile automat się pomylił. Tylko gdy propozycja wskazuje
+      // to ZD (zamówienie dzielone na kilka ZD dokłada linie do już przyjętej — wtedy jak dotąd).
+      const decisionLinesFor = async () => {
+        if (!acceptedProposalId || autoProposalId) return decisionLines;
+        const p = await fetchZdAutoProposalById(acceptedProposalId).catch(() => null);
+        if (!p || p.supplierId !== input.supplierId || p.dokId !== dokId || !p.lines.length) return decisionLines;
+        return zdLineDecisionsAgainstProposal(
+          createLines.map((l) => {
+            const m = proposedByTw.get(Math.trunc(l.twId));
+            return { twId: l.twId, symbol: m?.symbol ?? null, nazwa: m?.nazwa ?? null, finalUnits: l.ilosc };
+          }),
+          p.lines
+        );
+      };
+      void decisionLinesFor()
+        .then((lines) =>
+          recordZdLineDecisions({
+            supplierId: input.supplierId,
+            proposalId: acceptedProposalId,
+            dokId,
+            dokNr: dokNrPelny,
+            decidedBy: user.id,
+            lines,
+          })
+        )
+        .catch((e) => console.warn("[zd-estimate:create] dziennik decyzji", e));
     } catch (e) {
       console.warn("[zd-estimate:create] dziennik decyzji (wejście)", e);
     }
