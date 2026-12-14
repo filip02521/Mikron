@@ -100,6 +100,7 @@ describe("panel parametrów Kreatora ZD — po Policz", () => {
         leadSource: "p90",
         leadSampleCount: 12,
         nextOrderDays: 35,
+        nextOrderSource: "interval",
         nextOrderVacation: { note: "PRZESUNIETE_PO", vacationEnd: "2026-12-12" },
       },
     });

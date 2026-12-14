@@ -4,6 +4,8 @@ import {
   formatZdHorizonBreakdown,
   resolveZdOrderHorizon,
   zdDeliveryRisk,
+  zdKreatorReorderDays,
+  zdSupplierTiming,
 } from "@/lib/orders/zd-order-horizon";
 
 // 2026-10-05 to poniedziałek.
@@ -178,5 +180,29 @@ describe("resolveZdOrderHorizon — urlop dostawcy", () => {
   it("data z harmonogramu ma już urlop w sobie — nie przesuwa się drugi raz", () => {
     const h = resolveZdOrderHorizon({ ...base, nextOrderDate: "2026-10-19", vacations: [vacation] });
     expect(h).toMatchObject({ nextOrderDate: "2026-10-19", nextOrderSource: "schedule", nextOrderVacation: null });
+  });
+});
+
+describe("zdKreatorReorderDays", () => {
+  const timing = (src: "schedule" | "interval" | "on_demand" | "none", days: number) =>
+    zdSupplierTiming(
+      resolveZdOrderHorizon({
+        todayKey: MONDAY,
+        stockDays: 30,
+        onDemand: src === "on_demand",
+        nextOrderDate: src === "schedule" ? "2026-10-19" : null,
+        interval: src === "interval" ? { unit: "weeks" as const, value: days / 7 } : null,
+        lead: null,
+      })
+    );
+  it("termin z harmonogramu albo interwału: kolejne zamówienie + dostawa + 25%", () => {
+    expect(zdKreatorReorderDays(timing("schedule", 14), 8)).toBe(24);
+    expect(zdKreatorReorderDays(timing("interval", 14), 8)).toBe(24);
+  });
+  it("na żądanie, bez planu, bez Policz albo bez czasu dostawy: brak (nie ma „następnego razu”)", () => {
+    expect(zdKreatorReorderDays(timing("on_demand", 0), 8)).toBeNull();
+    expect(zdKreatorReorderDays(timing("none", 0), 8)).toBeNull();
+    expect(zdKreatorReorderDays(null, 8)).toBeNull();
+    expect(zdKreatorReorderDays(timing("schedule", 14), null)).toBeNull();
   });
 });

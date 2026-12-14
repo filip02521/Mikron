@@ -98,6 +98,8 @@ Od góry:
 | 3 | etap `unconfirmed` | Do wysłania | Sprawdź |
 | 4 | etap `send` | Do wysłania | Wyślij mail, gdy propozycja ma `dokId`; bez `dokId` brak akcji (jak dziś) |
 | 5 | czekająca propozycja z `autoProposals` u dostawcy spoza `zdAutomat.suppliers` (strategia klasyczna) | Do wysłania | Sprawdź i wyślij |
+| 5a | termin harmonogramu i ZD z Kreatora z dziś (`zdTodaySuppliers`) | Do zamówienia, stan „ZD z dziś” | Zamówione (bez „Przesuń”, także gdy analiza jest bez pracy) |
+| 5b | ZD z Kreatora z dziś bez terminu na dziś (na żądanie, poza planem albo termin już przesunięty wysyłką „Główne”) | Zrobione dziś | — |
 | 6 | dostawca ma termin albo jest „na żądanie”, i: analiza ma pracę (`stockSignalHasWork`, także gdy nieaktualna) albo ma termin i czekające prośby (`requestCount > 0`) | Do zamówienia | Przygotuj ZD; z horyzontem dostawy, gdy `stockWatchPrepareZdUsesHorizon` |
 | 6a | dostawca jest w `offPlanSuppliers`, bez terminu na dziś i nie „na żądanie” | Zamów wcześniej | Przygotuj ZD, zawsze z horyzontem dostawy (jak dzisiejszy baner) |
 | 7 | termin harmonogramu z `vacationNote` (urlop zmienia termin) | Do sprawdzenia ręcznie | Zamówione |

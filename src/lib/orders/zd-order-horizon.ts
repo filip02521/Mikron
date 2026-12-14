@@ -16,6 +16,7 @@
 
 import { differenceInCalendarDays } from "date-fns";
 import type { SupplierLocation } from "@/types/database";
+import { zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
 import {
   calculateBusinessDate,
   calculateNextOrderDate,
@@ -72,7 +73,9 @@ export type ZdOrderHorizon = {
 export type ZdSupplierTiming = {
   leadSource: ZdLeadTimeSource;
   leadSampleCount: number;
+  /** 0 przy „na żądanie” i bez planu — wtedy kolejnego zamówienia nie ma (patrz `nextOrderSource`). */
   nextOrderDays: number;
+  nextOrderSource: ZdNextOrderSource;
   nextOrderVacation: ZdOrderHorizon["nextOrderVacation"];
 };
 
@@ -82,8 +85,20 @@ export function zdSupplierTiming(h: ZdOrderHorizon | null): ZdSupplierTiming | n
     leadSource: h.leadSource,
     leadSampleCount: h.leadSampleCount,
     nextOrderDays: h.nextOrderDays,
+    nextOrderSource: h.nextOrderSource,
     nextOrderVacation: h.nextOrderVacation,
   };
+}
+
+/**
+ * Dni punktu zamówienia dla podpowiedzi Kreatora „może poczekać” (jak w automacie: kolejne zamówienie + dostawa
+ * + 25%). null, gdy kolejnego zamówienia nie ma (na żądanie, bez planu) — wtedy „poczekać do następnego razu” nie ma sensu.
+ */
+export function zdKreatorReorderDays(timing: ZdSupplierTiming | null | undefined, leadDays: number | null): number | null {
+  if (!timing || leadDays == null) return null;
+  if (timing.nextOrderSource !== "schedule" && timing.nextOrderSource !== "interval") return null;
+  if (!(timing.nextOrderDays > 0)) return null;
+  return zdReorderPointDays(timing.nextOrderDays, leadDays);
 }
 
 /** Dni robocze od dziś → dni kalendarzowe (weekendy i polskie święta). */

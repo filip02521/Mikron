@@ -502,8 +502,8 @@ export function ZdEstimatePostCreatePanel({
       <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200/80">
         {!orderByMail
           ? contactUi.methodKind === "web"
-            ? `${session.supplierName} zamawiamy przez stronę - złóż tam zamówienie wg listy poniżej, potem kliknij „Wysłałem ręcznie”.`
-            : `${session.supplierName} zamawiamy telefonicznie - zamów wg listy poniżej, potem kliknij „Wysłałem ręcznie”.`
+            ? `${session.supplierName} zamawiamy przez stronę dostawcy - złóż tam zamówienie wg listy poniżej.`
+            : `${session.supplierName} zamawiamy telefonicznie - zamów wg listy poniżej.`
           : !email
           ? `${session.supplierName} nie ma na karcie adresu do zamówień - zamów jak zwykle (portal, telefon).`
           : gmail?.configured && !gmailEmail

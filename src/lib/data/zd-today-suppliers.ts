@@ -11,8 +11,9 @@ export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<
     const res = await query<ZdTodaySupplier>(
       // Po zakresie Kreatora (grupa / cecha), nie po kontrahencie: jeden kontrahent Subiekta bywa kilkoma dostawcami OnTime.
       // Nazwa z karty: po wysyłce jako „Główne” termin się przesuwa i wiersz nie ma nazwy z harmonogramu.
-      // Wspólny zakres dwóch dostawców: gdy oba znają kontrahenta, liczy się tylko ten, u którego powstało ZD
-      // (bez tego sąsiad z innym kontrahentem trafiał do „Zrobione dziś”).
+      // Wspólny zakres dwóch dostawców: liczy się dostawca, do którego kontrahentów (karta albo alias) należy ZD —
+      // tak samo zapisuje go tworzenie i powiązanie ZD. Bez tego sąsiad z innym kontrahentem trafiał do „Zrobione dziś”.
+      // Dostawca bez żadnego kontrahenta zostaje dopasowany po samym zakresie (jak wcześniej).
       `SELECT DISTINCT z.supplier_id AS id, s.name AS name
          FROM zd_estimate_order_snapshots h
          JOIN zd_estimate_supplier_scopes z
@@ -20,7 +21,18 @@ export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<
            OR (h.scope_mode = 'cecha' AND z.mode = 'cecha' AND z.cecha_id = h.cecha_id)
          JOIN suppliers s ON s.id = z.supplier_id
         WHERE (h.linked_at AT TIME ZONE 'Europe/Warsaw')::date = $1::date
-          AND (h.supplier_kh_id IS NULL OR s.subiekt_kh_id IS NULL OR s.subiekt_kh_id = h.supplier_kh_id)`,
+          AND (
+            h.supplier_kh_id IS NULL
+            OR s.subiekt_kh_id = h.supplier_kh_id
+            OR EXISTS (
+              SELECT 1 FROM supplier_subiekt_kh_aliases a
+               WHERE a.supplier_id = s.id AND a.subiekt_kh_id = h.supplier_kh_id
+            )
+            OR (
+              s.subiekt_kh_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM supplier_subiekt_kh_aliases a2 WHERE a2.supplier_id = s.id)
+            )
+          )`,
       [todayKey]
     );
     return res.rows.map((r) => ({ id: r.id, name: r.name ?? "" }));

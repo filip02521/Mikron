@@ -212,8 +212,12 @@ import type {
   ZdOrderAssignedElsewhere,
   ZdOrderScopeIncluded,
 } from "@/lib/orders/zd-order-engine";
-import { formatZdHorizonBreakdown, type ZdOrderHorizon, type ZdSupplierTiming } from "@/lib/orders/zd-order-horizon";
-import { zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
+import {
+  formatZdHorizonBreakdown,
+  zdKreatorReorderDays,
+  type ZdOrderHorizon,
+  type ZdSupplierTiming,
+} from "@/lib/orders/zd-order-horizon";
 import {
   formatZdSalesSmoothingSummary,
   type ZdSalesSmoothingSummary,
@@ -1219,12 +1223,9 @@ export function ZdEstimateWorkbench({
     classicCompare?: ZdClassicCompare | null;
   } | null>(null);
   // Podpowiedź „może poczekać”: punkt zamówienia jak w automacie, z dni do kolejnego zamówienia (po urlopie)
-  // i czasu dostawy z Policz. Bez Policz z dostawcą — brak podpowiedzi.
+  // i czasu dostawy z Policz. Bez Policz z dostawcą, na żądanie albo bez planu — brak podpowiedzi.
   const policzLeadDays = policzScopeInfo?.leadDays ?? policzScopeInfo?.horizon?.leadDays ?? null;
-  const policzReorderDays =
-    policzScopeInfo?.supplierTiming && policzLeadDays != null
-      ? zdReorderPointDays(policzScopeInfo.supplierTiming.nextOrderDays, policzLeadDays)
-      : null;
+  const policzReorderDays = zdKreatorReorderDays(policzScopeInfo?.supplierTiming, policzLeadDays);
   const [extrasPolicy, setExtrasPolicy] = useState<ZdEstimateExtrasPolicy>(
     () =>
       !launch && prepFormSession?.extrasPolicy
