@@ -424,3 +424,8 @@ Dopracowanie i audyt kodu (10.11.2026, po pierwszym przeglądzie):
 - **DESIGN.md:** nowa sekcja „Lista pracy na dziś” opisująca wzorzec.
 - Kontrast w obu motywach zmierzony na wyrenderowanej liście (z rozwiniętym wierszem): brak tekstu poniżej 4.5:1.
 - Nie zmienione: licznik w menu bocznym (`countDailyPanelNavBadge`) — liczy się w odpytywaniu co 25 s dla wszystkich ról operacyjnych bez danych automatu i analizy Braki; wyrównanie wymaga dołożenia tam 3–4 zapytań i decyzji, czy to się opłaca.
+
+Poprawki po zamówieniach z harmonogramu (14.12.2026):
+
+- **Wysłane z Kreatora jako „Główne”**: wysyłka przesuwa termin na kolejny interwał, więc dostawca nie ma już terminu na dziś i wiersz znikał z listy. Teraz każdy dostawca z ZD z dziś ma wiersz: bez terminu i bez pracy trafia do „Zrobione dziś” (nazwa z karty dostawcy, `listSuppliersWithZdLinkedToday` zwraca też `name`).
+- **Termin dziś + ZD z dziś bez pracy w analizie**: wcześniej „Do przesunięcia” z akcją „Przesuń”, bo po ZD stan „wystarcza”. Przesunięcie ustawiłoby kolejny termin za tydzień, choć zamówienie już złożono. Teraz „Do zamówienia” ze stanem „ZD z dziś” i akcją „Zamówione” — jak przy terminie z pracą.

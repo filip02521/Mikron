@@ -83,6 +83,8 @@ export type ZdEstimateUiSessionSnapshot = {
   purchasePriceNetByTwId?: Record<number, number>;
   /** Czas dostawy dostawcy z Policz (kreska w „Starczy”); starsze snapshoty: brak. */
   leadDays?: number | null;
+  /** Źródło czasu dostawy i kolejne zamówienie po urlopie; starsze snapshoty: brak. */
+  supplierTiming?: import("@/lib/orders/zd-order-horizon").ZdSupplierTiming | null;
   /** Strategia testowa: lista „jak dotąd” do porównania (dotąd N); starsze snapshoty: brak. */
   classicCompare?: import("@/lib/orders/zd-demand-policy").ZdClassicCompare | null;
 

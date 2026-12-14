@@ -101,6 +101,7 @@ export function buildZdEstimateUiSessionSnapshotFromPolicz(input: {
   unitPriceByTwId?: Record<number, number>;
   purchasePriceNetByTwId?: Record<number, number>;
   leadDays?: number | null;
+  supplierTiming?: import("@/lib/orders/zd-order-horizon").ZdSupplierTiming | null;
   classicCompare?: import("@/lib/orders/zd-demand-policy").ZdClassicCompare | null;
   seed?: ZdEstimateUiSessionPoliczSeed | null;
 }): ZdEstimateUiSessionSnapshot {
@@ -193,6 +194,7 @@ export function buildZdEstimateUiSessionSnapshotFromPolicz(input: {
     unitPriceByTwId: input.unitPriceByTwId ?? {},
     purchasePriceNetByTwId: input.purchasePriceNetByTwId ?? {},
     leadDays: input.leadDays ?? null,
+    supplierTiming: input.supplierTiming ?? null,
     classicCompare: input.classicCompare ?? null,
     scopeMode: input.mode,
     selectedGroup,

@@ -69,8 +69,8 @@ export type DailySupplierRowsInput = {
   onDemand: readonly OnDemandSupplierRow[];
   requestGroups: readonly Pick<SummaryForSomeoneEnriched, "supplierId" | "lines">[];
   stockOutGroups: readonly Pick<SummaryForSomeoneEnriched, "supplierId" | "lines">[];
-  /** Dostawcy z ZD z Kreatora utworzonym albo powiązanym dziś. */
-  zdTodaySupplierIds: ReadonlySet<string>;
+  /** Dostawcy z ZD z Kreatora utworzonym albo powiązanym dziś: id → nazwa (wiersz bez terminu i analizy też ma nazwę). */
+  zdTodaySuppliers: ReadonlyMap<string, string>;
   canPrepareZd: boolean;
 };
 
@@ -125,7 +125,15 @@ export function buildDailySupplierRows(input: DailySupplierRowsInput): DailySupp
   const requestCountById = countLines(input.requestGroups);
   const stockOutCountById = countLines(input.stockOutGroups);
 
-  const ids = new Set<string>([...scheduleById.keys(), ...orderById.keys(), ...pendingById.keys(), ...offPlanById.keys(), ...onDemandById.keys()]);
+  const ids = new Set<string>([
+    ...scheduleById.keys(),
+    ...orderById.keys(),
+    ...pendingById.keys(),
+    ...offPlanById.keys(),
+    ...onDemandById.keys(),
+    // Wysłane z Kreatora jako „Główne” przesuwa termin — bez tego wiersz znikał zamiast trafić do „Zrobione dziś”.
+    ...input.zdTodaySuppliers.keys(),
+  ]);
   const rows: DailySupplierRow[] = [];
 
   for (const id of ids) {
@@ -142,7 +150,7 @@ export function buildDailySupplierRows(input: DailySupplierRowsInput): DailySupp
     const isOnDemand = onDemandById.has(id) || offPlan?.onDemand === true;
     const requestCount = requestCountById.get(id) ?? 0;
     const stockOutCount = stockOutCountById.get(id) ?? 0;
-    const zdToday = input.zdTodaySupplierIds.has(id);
+    const zdToday = input.zdTodaySuppliers.has(id);
     const prepare = (horizon: boolean): DailySupplierAction =>
       input.canPrepareZd ? { kind: "prepareZd", horizon } : { kind: "braki" };
     const horizon = offPlan != null || (signal != null && stockWatchPrepareZdUsesHorizon(signal));
@@ -160,14 +168,21 @@ export function buildDailySupplierRows(input: DailySupplierRowsInput): DailySupp
       // Wysłane dziś wygrywa z nocną analizą, która o tym zamówieniu nie wie (ryzyko podwójnego ZD).
       group = "done";
       action = null;
+    } else if (schedule && zdToday) {
+      // ZD z dziś przy otwartym terminie: zostaje jego zamknięcie („Zamówione”). Nie „Przesuń” — po ZD stan zwykle
+      // „wystarcza”, a przesunięcie ustawiłoby kolejny termin za tydzień zamiast za interwał.
+      group = "order";
+      action = { kind: "ordered" };
     } else if ((schedule || isOnDemand) && (work || offPlan || (schedule && requestCount + stockOutCount > 0))) {
       // ZD z dziś: nocna analiza nadal mówi „zamów”, ale zamówienie już jest — bez drugiej drogi do Kreatora w wierszu.
-      // Z terminem harmonogramu zostaje jeszcze jego zamknięcie („Zamówione”); bez terminu wiersz jest zrobiony.
-      group = zdToday && !schedule ? "done" : "order";
-      action = zdToday ? (schedule ? { kind: "ordered" } : null) : prepare(horizon);
+      group = zdToday ? "done" : "order";
+      action = zdToday ? null : prepare(horizon);
     } else if (offPlan) {
       group = zdToday ? "done" : "early";
       action = zdToday ? null : prepare(true);
+    } else if (zdToday) {
+      group = "done";
+      action = null;
     } else if (!schedule) {
       continue; // na żądanie bez pracy, samo odrzucenie — nie ma co robić dziś
     } else if (!schedule.vacationNote && signal && !stale) {
@@ -187,7 +202,13 @@ export function buildDailySupplierRows(input: DailySupplierRowsInput): DailySupp
     rows.push({
       supplierId: id,
       supplierName:
-        schedule?.supplierName ?? anyOrder?.supplierName ?? pending?.supplierName ?? offPlan?.supplierName ?? onDemandById.get(id)?.supplierName ?? "",
+        schedule?.supplierName ??
+        anyOrder?.supplierName ??
+        pending?.supplierName ??
+        offPlan?.supplierName ??
+        onDemandById.get(id)?.supplierName ??
+        input.zdTodaySuppliers.get(id) ??
+        "",
       group,
       sources,
       action,

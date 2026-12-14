@@ -15,6 +15,7 @@
  */
 
 import { differenceInCalendarDays } from "date-fns";
+import type { SupplierLocation } from "@/types/database";
 import {
   calculateBusinessDate,
   calculateNextOrderDate,
@@ -22,6 +23,12 @@ import {
   parseDateOnly,
   type OrderInterval,
 } from "@/lib/orders/dates";
+import {
+  applyVacationLogic,
+  filterApplicableVacationPeriods,
+  isDateInVacationWindow,
+  type VacationPeriod,
+} from "@/lib/orders/vacations";
 
 /** Bez próbek dostaw — ostrożne założenie (dni kalendarzowe). */
 export const ZD_HORIZON_DEFAULT_LEAD_DAYS = 7;
@@ -47,11 +54,37 @@ export type ZdOrderHorizon = {
   nextOrderDate: string | null;
   nextOrderDays: number;
   nextOrderSource: ZdNextOrderSource;
+  /**
+   * Kolejne zamówienie z interwału wypadło w urlopie dostawcy i przesunęło się tak jak w harmonogramie
+   * (Polska: po urlopie, zagranica: przed nim). null = bez przesunięcia.
+   */
+  nextOrderVacation: { note: "PRZESUNIETE_PO" | "PRZYSPIESZONE_PRZED"; vacationEnd: string } | null;
   /** H = max(Z, N + L). */
   horizonDays: number;
   /** O ile dni horyzont jest dłuższy niż zapas z karty (0 = bez zmiany ilości). */
   extendedByDays: number;
 };
+
+/**
+ * To, co Kreator pokazuje o czasie dostawy i kolejnym zamówieniu niezależnie od opcji „Do kolejnej dostawy”:
+ * skąd jest czas dostawy (opis „Dostawa trwa”) i czy kolejne zamówienie przesunął urlop (podpowiedź zapasu).
+ */
+export type ZdSupplierTiming = {
+  leadSource: ZdLeadTimeSource;
+  leadSampleCount: number;
+  nextOrderDays: number;
+  nextOrderVacation: ZdOrderHorizon["nextOrderVacation"];
+};
+
+export function zdSupplierTiming(h: ZdOrderHorizon | null): ZdSupplierTiming | null {
+  if (!h) return null;
+  return {
+    leadSource: h.leadSource,
+    leadSampleCount: h.leadSampleCount,
+    nextOrderDays: h.nextOrderDays,
+    nextOrderVacation: h.nextOrderVacation,
+  };
+}
 
 /** Dni robocze od dziś → dni kalendarzowe (weekendy i polskie święta). */
 export function businessToCalendarDays(todayKey: string, businessDays: number): number {
@@ -74,6 +107,9 @@ export function resolveZdOrderHorizon(input: {
    * pochodzą z przyjęć w aplikacji (Subiekt ich nie rozróżnia), a automat zamawia jak każde ZD — mierzy ZD → faktura.
    */
   automatLead?: { p50: number | null; p90: number | null; nOrders: number; p90FirstReceipt?: number | null } | null;
+  /** Urlopy dostawcy — kolejne zamówienie liczone z interwału omija je jak harmonogram (`applyVacationLogic`). */
+  vacations?: readonly VacationPeriod[];
+  location?: SupplierLocation;
 }): ZdOrderHorizon {
   const stockDays = Math.max(1, Math.round(input.stockDays));
 
@@ -107,15 +143,36 @@ export function resolveZdOrderHorizon(input: {
   const today = parseDateOnly(input.todayKey)!;
   let nextOrderDate: string | null = null;
   let nextOrderSource: ZdNextOrderSource = "none";
+  let nextOrderVacation: ZdOrderHorizon["nextOrderVacation"] = null;
   if (input.onDemand) {
     nextOrderSource = "on_demand";
   } else {
+    // Planowa data z harmonogramu ma już urlopy w sobie (`computed_next_date`).
     const planned = parseDateOnly(input.nextOrderDate);
     if (planned && differenceInCalendarDays(planned, today) > 0) {
       nextOrderDate = formatDateString(planned);
       nextOrderSource = "schedule";
     } else if (input.interval) {
-      const next = calculateNextOrderDate(today, input.interval);
+      let next = calculateNextOrderDate(today, input.interval);
+      // Dziś składamy zamówienie planowe — kolejne z interwału omija urlop dostawcy tak jak harmonogram
+      // (dostawca „co 2 tyg.” z urlopem świątecznym na 4 tygodnie: kolejne zamówienie wypadało w urlopie,
+      // a zapas liczony do niego nie starczał do dostawy po urlopie).
+      const vacations = filterApplicableVacationPeriods([...(input.vacations ?? [])], today);
+      const vac = next ? vacations.find((v) => isDateInVacationWindow(next!, v)) : undefined;
+      if (vac) {
+        const shifted = applyVacationLogic({
+          orderDate: today,
+          shiftDate: null,
+          interval: input.interval,
+          location: input.location ?? "POLSKA",
+          vacations,
+        });
+        const note = shifted.vacationNote;
+        if (shifted.nextDate && (note === "PRZESUNIETE_PO" || note === "PRZYSPIESZONE_PRZED")) {
+          next = shifted.nextDate;
+          nextOrderVacation = { note, vacationEnd: formatDateString(vac.end) };
+        }
+      }
       if (next) {
         nextOrderDate = formatDateString(next);
         nextOrderSource = "interval";
@@ -137,6 +194,7 @@ export function resolveZdOrderHorizon(input: {
     nextOrderDate,
     nextOrderDays,
     nextOrderSource,
+    nextOrderVacation,
     horizonDays,
     extendedByDays: horizonDays - stockDays,
   };

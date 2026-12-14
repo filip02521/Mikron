@@ -212,7 +212,8 @@ import type {
   ZdOrderAssignedElsewhere,
   ZdOrderScopeIncluded,
 } from "@/lib/orders/zd-order-engine";
-import { formatZdHorizonBreakdown, type ZdOrderHorizon } from "@/lib/orders/zd-order-horizon";
+import { formatZdHorizonBreakdown, type ZdOrderHorizon, type ZdSupplierTiming } from "@/lib/orders/zd-order-horizon";
+import { zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
 import {
   formatZdSalesSmoothingSummary,
   type ZdSalesSmoothingSummary,
@@ -1210,11 +1211,20 @@ export function ZdEstimateWorkbench({
     horizon: ZdOrderHorizon | null;
     /** Czas dostawy dostawcy (dni) z Policz — kreska w kolumnie „Starczy”. */
     leadDays?: number | null;
+    /** Źródło czasu dostawy i kolejne zamówienie po urlopie (panel faktów). */
+    supplierTiming?: ZdSupplierTiming | null;
     /** Ile pozycji zmieniło wygładzenie (null = opcja wyłączona). */
     salesSmoothing?: ZdSalesSmoothingSummary | null;
     /** Strategia testowa: lista „jak dotąd” na tym samym zakresie (porównanie w tabeli). */
     classicCompare?: ZdClassicCompare | null;
   } | null>(null);
+  // Podpowiedź „może poczekać”: punkt zamówienia jak w automacie, z dni do kolejnego zamówienia (po urlopie)
+  // i czasu dostawy z Policz. Bez Policz z dostawcą — brak podpowiedzi.
+  const policzLeadDays = policzScopeInfo?.leadDays ?? policzScopeInfo?.horizon?.leadDays ?? null;
+  const policzReorderDays =
+    policzScopeInfo?.supplierTiming && policzLeadDays != null
+      ? zdReorderPointDays(policzScopeInfo.supplierTiming.nextOrderDays, policzLeadDays)
+      : null;
   const [extrasPolicy, setExtrasPolicy] = useState<ZdEstimateExtrasPolicy>(
     () =>
       !launch && prepFormSession?.extrasPolicy
@@ -3014,6 +3024,7 @@ export function ZdEstimateWorkbench({
         unitPriceByTwId,
         purchasePriceNetByTwId,
         leadDays: policzScopeInfo?.leadDays ?? null,
+        supplierTiming: policzScopeInfo?.supplierTiming ?? null,
         classicCompare: policzScopeInfo?.classicCompare ?? null,
         boostNeedsRecount,
         scopeMode,
@@ -3272,13 +3283,14 @@ export function ZdEstimateWorkbench({
       // Z sesji: horyzont, czas dostawy, wygładzenie i porównanie strategii
       // (zakresy / podpowiedzi ZD wrócą przy kolejnym Policz).
       setPoliczScopeInfo(
-        payload.horizon || payload.salesSmoothing || payload.classicCompare || payload.leadDays != null
+        payload.horizon || payload.salesSmoothing || payload.classicCompare || payload.leadDays != null || payload.supplierTiming
           ? {
               scopesIncluded: [],
               assignedElsewhere: [],
               otherSupplierHintByTwId: {},
               horizon: payload.horizon ?? null,
               leadDays: payload.leadDays ?? null,
+              supplierTiming: payload.supplierTiming ?? null,
               salesSmoothing:
                 payload.salesSmoothingEnabled || payload.salesSmoothing?.failed
                   ? payload.salesSmoothing ?? null
@@ -4338,6 +4350,7 @@ export function ZdEstimateWorkbench({
           incompleteProsbyCount: res.incompleteProsbyCount ?? null,
           horizon: res.horizon ?? null,
           leadDays: res.leadDays ?? null,
+          supplierTiming: res.supplierTiming ?? null,
           // Strategia nie wygładza, ale bez profilu traci podłogę 90 d — awarię pokazujemy zawsze.
           salesSmoothing:
             res.salesSmoothingEnabled || res.salesSmoothing?.failed ? res.salesSmoothing ?? null : null,
@@ -6760,6 +6773,7 @@ export function ZdEstimateWorkbench({
                 policzScopeInfo?.horizon?.leadDays ??
                 (selectedSupplier ? (bootstrap.stockSignalBySupplierId?.[selectedSupplier.id]?.leadDays ?? null) : null)
               }
+              supplierTiming={policzScopeInfo?.supplierTiming ?? null}
               dataOd={dataOd}
               dataDo={dataDo}
             />
@@ -8415,7 +8429,8 @@ export function ZdEstimateWorkbench({
                           nameHit={nameAutoByTwId.get(l.tw_Id)}
                           packRow={packagingMap.get(l.tw_Id) ?? null}
                           packLookup={packagingLookup.get(l.tw_Id) ?? null}
-                          leadDays={policzScopeInfo?.leadDays ?? policzScopeInfo?.horizon?.leadDays ?? null}
+                          leadDays={policzLeadDays}
+                          reorderDays={policzReorderDays}
                           comparePieces={
                             policzScopeInfo?.classicCompare
                               ? (policzScopeInfo.classicCompare.byTwId[l.tw_Id]?.pieces ?? 0)
@@ -9030,7 +9045,8 @@ export function ZdEstimateWorkbench({
                 extrasPolicy={extrasPolicy}
                 minStockSzt={minSt}
                 overrideZdUnits={qtyOverrideByTwId[l.tw_Id]}
-                leadDays={policzScopeInfo?.leadDays ?? policzScopeInfo?.horizon?.leadDays ?? null}
+                leadDays={policzLeadDays}
+                reorderDays={policzReorderDays}
                 salesWindow={{ dataOd, dataDo }}
                 comparePieces={
                   policzScopeInfo?.classicCompare ? (policzScopeInfo.classicCompare.byTwId[l.tw_Id]?.pieces ?? 0) : null

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { zdLineAtReorderPoint, zdReorderPointDays } from "./zd-reorder-point";
+import { zdLineAtReorderPoint, zdLineCanWait, zdReorderPointDays } from "./zd-reorder-point";
 
 const f = (positionPieces: number, ratePerDay: number, extra: Partial<Parameters<typeof zdLineAtReorderPoint>[0]> = {}) => ({
   positionPieces,
@@ -40,5 +40,21 @@ describe("punkt zamówienia automatu ZD", () => {
 
   it("bez sprzedaży i ze stanem — czeka", () => {
     expect(zdLineAtReorderPoint(f(3, 0), 7)).toBe(false);
+  });
+});
+
+describe("zdLineCanWait (podpowiedź Kreatora)", () => {
+  const facts = { positionPieces: 40, ratePerDay: 1, minStockPieces: 0, prosbaPieces: 0 };
+  const reorderDays = zdReorderPointDays(14, 8); // 24 d
+  it("stan starcza ponad punkt zamówienia, a lista coś dobija (np. do paczki): może poczekać", () => {
+    expect(zdLineCanWait({ ...facts, orderPieces: 6, reorderDays })).toBe(true);
+  });
+  it("w punkcie zamówienia, z prośbą, poniżej minimum, bez tempa, bez ilości albo bez terminu: nie", () => {
+    expect(zdLineCanWait({ ...facts, positionPieces: 20, orderPieces: 6, reorderDays })).toBe(false);
+    expect(zdLineCanWait({ ...facts, prosbaPieces: 2, orderPieces: 6, reorderDays })).toBe(false);
+    expect(zdLineCanWait({ ...facts, minStockPieces: 50, orderPieces: 6, reorderDays })).toBe(false);
+    expect(zdLineCanWait({ ...facts, ratePerDay: 0, orderPieces: 6, reorderDays })).toBe(false);
+    expect(zdLineCanWait({ ...facts, orderPieces: 0, reorderDays })).toBe(false);
+    expect(zdLineCanWait({ ...facts, orderPieces: 6, reorderDays: null })).toBe(false);
   });
 });

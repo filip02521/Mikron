@@ -468,7 +468,7 @@ describe("formatSalesTrackHint", () => {
     });
     expect(hint).toContain("+12");
     expect(hint).toContain("cienkie pokrycie");
-    expect(hint).toContain("wysoka sprzedaż");
+    expect(hint).toContain("stan szybko schodzi");
   });
 
   it("opisuje cut", () => {
@@ -478,7 +478,7 @@ describe("formatSalesTrackHint", () => {
       reasons: ["low_sell_through"],
     });
     expect(hint).toContain("-8");
-    expect(hint).toContain("niska sprzedaż");
+    expect(hint).toContain("stan schodzi wolno");
   });
 
   it("wymienia boost i cut w jednym hicie", () => {
@@ -488,7 +488,7 @@ describe("formatSalesTrackHint", () => {
       reasons: ["thin_cover", "low_sell_through"],
     });
     expect(hint).toContain("cienkie pokrycie");
-    expect(hint).toContain("niska sprzedaż");
+    expect(hint).toContain("stan schodzi wolno");
   });
 
   it("boost_held przy delta≈0", () => {
@@ -516,7 +516,7 @@ describe("formatSalesTrackHint", () => {
       allowedExtraQty: 0,
     });
     expect(hint).toMatch(/-9\.3|-9/);
-    expect(hint).toContain("niska sprzedaż");
+    expect(hint).toContain("stan schodzi wolno");
     expect(hint).toMatch(/bez \+7 boost/);
   });
 

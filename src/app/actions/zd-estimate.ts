@@ -301,6 +301,7 @@ import {
   type ZdEstimateReservedZkRow,
 } from "@/lib/orders/zd-estimate-reservations";
 import { fetchOwnAvailableByTwIds } from "@/lib/orders/fetch-prosba-line-stock";
+import { zdSupplierTiming } from "@/lib/orders/zd-order-horizon";
 import {
   buildZdOverlapReservationSources,
   mergeReservedSlicesBySources,
@@ -447,6 +448,8 @@ export type ZdEstimateRunResult =
       horizon?: import("@/lib/orders/zd-order-horizon").ZdOrderHorizon | null;
       /** Czas dostawy dostawcy (dni) — także bez opcji horyzontu; kreska w „Starczy”. */
       leadDays?: number | null;
+      /** Źródło czasu dostawy i kolejne zamówienie po urlopie — także bez opcji horyzontu. */
+      supplierTiming?: import("@/lib/orders/zd-order-horizon").ZdSupplierTiming | null;
       /** Strategia dostawcy użyta w tym Policz (classic = jak dotąd). */
       orderPolicy?: import("@/lib/orders/zd-demand-policy").ZdSupplierOrderPolicy;
       /** Strategia testowa: ilości „jak dotąd” na tym samym zakresie (twId → jednostki ZD / sztuki). */
@@ -2295,6 +2298,7 @@ export async function actionRunZdEstimateManual(
     }
     const horizon = input.leadTimeHorizon === true ? supplierHorizon : null;
     const leadDays = supplierHorizon?.leadDays ?? null;
+    const supplierTiming = zdSupplierTiming(supplierHorizon);
 
     const engineInput = {
       scope,
@@ -2440,6 +2444,7 @@ export async function actionRunZdEstimateManual(
         unitPriceByTwId,
         purchasePriceNetByTwId,
         leadDays,
+        supplierTiming,
         classicCompare,
         seed: input.uiSessionSeed ?? null,
       });
@@ -2483,6 +2488,7 @@ export async function actionRunZdEstimateManual(
       incompleteProsbyCount: engine.incompleteProsbyCount,
       horizon: appliedHorizon,
       leadDays,
+      supplierTiming,
       orderPolicy: engine.orderPolicy,
       classicCompare,
       salesSmoothingEnabled: smoothingApplied,
