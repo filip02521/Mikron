@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   zdCoverageNeed,
+  zdLeadSourceNote,
   zdIntervalLabel,
   zdNextOrderDistance,
   zdNextOrderFact,
@@ -40,7 +41,7 @@ describe("fakty Kreatora: czy zapas starczy do kolejnej dostawy", () => {
 
   it("kolejne zamówienie w przyszłości: do niego plus dostawa", () => {
     const next = zdNextOrderFact({ todayKey: today, computedNextDate: "2026-11-23", onDemand: false });
-    expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 10, stockDays: 20 })).toEqual({ needDays: 24, untilNextDays: 14, short: true });
+    expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 10, stockDays: 20 })).toEqual({ needDays: 24, untilNextDays: 14, afterVacation: false, short: true });
     expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 10, stockDays: 30 })).toMatchObject({ short: false });
   });
 
@@ -49,6 +50,7 @@ describe("fakty Kreatora: czy zapas starczy do kolejnej dostawy", () => {
     expect(zdCoverageNeed({ next, interval: { unit: "months", value: 1 }, leadDays: 5, stockDays: 60 })).toEqual({
       needDays: 35,
       untilNextDays: 30,
+      afterVacation: false,
       short: false,
     });
   });
@@ -61,5 +63,38 @@ describe("fakty Kreatora: czy zapas starczy do kolejnej dostawy", () => {
   it("szybki wybór zapasu zawiera bieżącą wartość", () => {
     expect(zdStockDayPresets(60)).toEqual([30, 45, 60, 90, 120]);
     expect(zdStockDayPresets(75)).toEqual([30, 45, 60, 75, 90, 120]);
+  });
+});
+
+describe("zdCoverageNeed — urlop dostawcy", () => {
+  const today = "2026-11-09";
+  const twoWeeks = { unit: "weeks" as const, value: 2 };
+  it("dziś zamówienie, kolejne z interwału wypada w urlopie: dni do kolejnego z serwera (po urlopie)", () => {
+    const next = zdNextOrderFact({ todayKey: today, computedNextDate: today, onDemand: false });
+    expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 7, stockDays: 30, vacationNextDays: 35 })).toEqual({
+      needDays: 42,
+      untilNextDays: 35,
+      afterVacation: true,
+      short: true,
+    });
+    // Ta sama sytuacja bez urlopu: zapas 30 dni starcza.
+    expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 7, stockDays: 30 })).toMatchObject({ short: false, afterVacation: false });
+  });
+  it("data z harmonogramu w przyszłości wygrywa — urlop jest już w niej", () => {
+    const next = zdNextOrderFact({ todayKey: today, computedNextDate: "2026-11-23", onDemand: false });
+    expect(zdCoverageNeed({ next, interval: twoWeeks, leadDays: 7, stockDays: 30, vacationNextDays: 35 })).toMatchObject({
+      untilNextDays: 14,
+      afterVacation: false,
+    });
+  });
+});
+
+describe("zdLeadSourceNote", () => {
+  it("opis według źródła liczby, p90 nie jest „zwykle”", () => {
+    expect(zdLeadSourceNote("p90", true)).toBe("9 na 10 dostaw w tym czasie");
+    expect(zdLeadSourceNote("p50", true)).toBe("typowo, mało dostaw w historii");
+    expect(zdLeadSourceNote("default", true)).toBe("brak historii, przyjęto tydzień");
+    expect(zdLeadSourceNote(null, true)).toBe("z historii dostaw");
+    expect(zdLeadSourceNote("p90", false)).toBe("brak historii dostaw");
   });
 });

@@ -98,6 +98,8 @@ Od góry:
 | 3 | etap `unconfirmed` | Do wysłania | Sprawdź |
 | 4 | etap `send` | Do wysłania | Wyślij mail, gdy propozycja ma `dokId`; bez `dokId` brak akcji (jak dziś) |
 | 5 | czekająca propozycja z `autoProposals` u dostawcy spoza `zdAutomat.suppliers` (strategia klasyczna) | Do wysłania | Sprawdź i wyślij |
+| 5a | termin harmonogramu i ZD z Kreatora z dziś (`zdTodaySuppliers`) | Do zamówienia, stan „ZD z dziś” | Zamówione (bez „Przesuń”, także gdy analiza jest bez pracy) |
+| 5b | ZD z Kreatora z dziś bez terminu na dziś (na żądanie, poza planem albo termin już przesunięty wysyłką „Główne”) | Zrobione dziś | — |
 | 6 | dostawca ma termin albo jest „na żądanie”, i: analiza ma pracę (`stockSignalHasWork`, także gdy nieaktualna) albo ma termin i czekające prośby (`requestCount > 0`) | Do zamówienia | Przygotuj ZD; z horyzontem dostawy, gdy `stockWatchPrepareZdUsesHorizon` |
 | 6a | dostawca jest w `offPlanSuppliers`, bez terminu na dziś i nie „na żądanie” | Zamów wcześniej | Przygotuj ZD, zawsze z horyzontem dostawy (jak dzisiejszy baner) |
 | 7 | termin harmonogramu z `vacationNote` (urlop zmienia termin) | Do sprawdzenia ręcznie | Zamówione |
@@ -424,3 +426,8 @@ Dopracowanie i audyt kodu (10.11.2026, po pierwszym przeglądzie):
 - **DESIGN.md:** nowa sekcja „Lista pracy na dziś” opisująca wzorzec.
 - Kontrast w obu motywach zmierzony na wyrenderowanej liście (z rozwiniętym wierszem): brak tekstu poniżej 4.5:1.
 - Nie zmienione: licznik w menu bocznym (`countDailyPanelNavBadge`) — liczy się w odpytywaniu co 25 s dla wszystkich ról operacyjnych bez danych automatu i analizy Braki; wyrównanie wymaga dołożenia tam 3–4 zapytań i decyzji, czy to się opłaca.
+
+Poprawki po zamówieniach z harmonogramu (14.12.2026):
+
+- **Wysłane z Kreatora jako „Główne”**: wysyłka przesuwa termin na kolejny interwał, więc dostawca nie ma już terminu na dziś i wiersz znikał z listy. Teraz każdy dostawca z ZD z dziś ma wiersz: bez terminu i bez pracy trafia do „Zrobione dziś” (nazwa z karty dostawcy, `listSuppliersWithZdLinkedToday` zwraca też `name`).
+- **Termin dziś + ZD z dziś bez pracy w analizie**: wcześniej „Do przesunięcia” z akcją „Przesuń”, bo po ZD stan „wystarcza”. Przesunięcie ustawiłoby kolejny termin za tydzień, choć zamówienie już złożono. Teraz „Do zamówienia” ze stanem „ZD z dziś” i akcją „Zamówione” — jak przy terminie z pracą.

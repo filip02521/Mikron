@@ -157,3 +157,15 @@ Do zrobienia na produkcji: migracje 202 i 203 (panel admina), pierwsza noc `cata
 | Lista z 5:30 przelicza się przy otwarciu | `zdProposalListCurrent` w `src/lib/orders/zd-automat-daily.ts` | panel „Sprawdź i wyślij” pokazuje listę bez liczenia tylko, gdy policzona w ostatniej godzinie; starsza przelicza się na aktualnych stanach (porównanie zmian z propozycją jak dla wczorajszej). Przeliczenie aktualizuje propozycję w miejscu, więc przy „Utwórz ZD” z panelu dziennik korekt nie zapisuje różnicy stanów jako korekty. Kreator z zaakceptowaną propozycją nadal porównuje z listą zapisaną w propozycji (może być z 5:30) — do zrobienia |
 
 Do zrobienia na produkcji: migracja 223 (panel admina). Bez niej tryb tempa się nie zapisuje (okno pokazuje ostrzeżenie), reszta działa.
+
+## 8. Poprawki po zamówieniach z harmonogramu (14.12.2026, gałąź `claude/zd-poprawki-po-zamowieniach`)
+
+| Co | Gdzie | Reguła |
+|---|---|---|
+| Kolejne zamówienie omija urlop dostawcy | `resolveZdOrderHorizon` (`vacations`, `location`), urlopy z `loadZdOrderHorizons` | dotyczy tylko daty liczonej z interwału (dziś składamy zamówienie planowe albo termin zaległy). Wypada w urlopie albo między „ostatnim zamówieniem” a urlopem → ta sama reguła co harmonogram (`applyVacationLogic`): Polska po urlopie, zagranica przed nim. Data z harmonogramu zostaje bez zmian (urlop już w niej jest). Wpływa na horyzont Kreatora („Do kolejnej dostawy”), na `orderTiming.nextOrderDays` (punkt zamówienia automatu) i na nocne sygnały |
+| Podpowiedź zapasu w Kreatorze | `zdCoverageNeed` (`vacationNextDays`), `ZdSupplierTiming` w odpowiedzi Policz | „Ustaw zapas N dni” liczy do zamówienia po urlopie i mówi „po urlopie dostawcy do dd.mm” |
+| Opis „Dostawa trwa” | `zdLeadSourceNote` | p90 = „9 na 10 dostaw w tym czasie”, p50 = „typowo, mało dostaw w historii”, brak historii = „przyjęto tydzień”. Wcześniej zawsze „zwykle” |
+| „Może poczekać” | `zdLineCanWait` w `zd-reorder-point.ts`, wiersz i karta produktu Kreatora | towar na liście, któremu stan + otwarte ZD starczą powyżej punktu zamówienia (dni do kolejnego zamówienia + dostawa + 25%). Tylko podpowiedź: ilości nie zmienia. Bez prośby, minimum, par i kompletów |
+| Etykiety śledzenia sprzedaży | `SALES_TRACK_REASON_SHORT` | `sell_through` = „stan szybko schodzi”, `low_sell_through` = „stan schodzi wolno” (to udział sprzedaży w sprzedaży + stanie, nie poziom sprzedaży) |
+| Okno wysyłki dla kart „Przez internet” / „Telefonicznie” | `zdOrderGoesByMail`, `ZdEstimatePostCreatePanel` | bez gotowego maila; tryb ręczny z „Wysłałem ręcznie” i zdaniem, gdzie złożyć zamówienie |
+| Panel dzienny po ZD z Kreatora | `buildDailySupplierRows` (`zdTodaySuppliers`: id → nazwa) | wysłane jako „Główne” (termin przesunięty) → wiersz w „Zrobione dziś”; termin dziś + ZD z dziś bez pracy → „Zamówione”, nie „Przesuń” |

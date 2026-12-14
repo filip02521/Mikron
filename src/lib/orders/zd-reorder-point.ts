@@ -40,3 +40,18 @@ export function zdLineAtReorderPoint(f: ZdReorderLineFacts, reorderDays: number)
   // zamawia się przy ostatniej sztuce, nie dopiero po jej sprzedaży — w backteście to była różnica 0% vs 9% dni braku.
   return position - 1e-9 <= Math.ceil(rate * reorderDays - 1e-9);
 }
+
+/**
+ * Kreator: towar jest na liście, ale stan i otwarte ZD starczą do dostawy z kolejnego zamówienia — podpowiedź
+ * „może poczekać” (ilości nie zmienia; Kreator liczy pełną listę „do celu”, automat ten towar by pominął).
+ * Bez tempa sprzedaży, z prośbą, poniżej minimum albo bez danych o terminie — nigdy.
+ */
+export function zdLineCanWait(input: ZdReorderLineFacts & { orderPieces: number; reorderDays: number | null }): boolean {
+  if (!(input.orderPieces > 0) || input.reorderDays == null || !(input.reorderDays > 0)) return false;
+  if (!((Number(input.ratePerDay) || 0) > 0)) return false;
+  return !zdLineAtReorderPoint(input, input.reorderDays);
+}
+
+/** Opis znacznika „może poczekać” (wiersz i karta Kreatora). */
+export const ZD_CAN_WAIT_TITLE =
+  "Stan i otwarte ZD starczą do dostawy z kolejnego zamówienia. Lista dobija go do celu zapasu albo do pełnej paczki — możesz go zdjąć i zamówić następnym razem. Ilość się nie zmienia sama.";

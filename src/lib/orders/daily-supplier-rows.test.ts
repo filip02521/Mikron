@@ -78,7 +78,7 @@ function input(over: Partial<DailySupplierRowsInput> = {}): DailySupplierRowsInp
     onDemand: [],
     requestGroups: [],
     stockOutGroups: [],
-    zdTodaySupplierIds: new Set(),
+    zdTodaySuppliers: new Map(),
     canPrepareZd: true,
     ...over,
   };
@@ -371,7 +371,7 @@ describe("buildDailySupplierRows — ZD z Kreatora dziś", () => {
       input({
         offPlan: [{ supplierId: "c", supplierName: "Gamma Lab", count: 3, nextOrderDate: "2026-11-19", onDemand: false }],
         signals: { c: signal({ lineCount: 2, beforeDeliveryCount: 3 }) },
-        zdTodaySupplierIds: new Set(["c"]),
+        zdTodaySuppliers: new Map([["c", "Gamma Lab"]]),
       })
     );
     expect(rows[0]).toMatchObject({ group: "done", action: null, zdToday: true });
@@ -382,7 +382,7 @@ describe("buildDailySupplierRows — ZD z Kreatora dziś", () => {
       input({
         onDemand: [onDemandRow("d", "Delta Prot")],
         signals: { d: signal({ lineCount: 3, criticalCount: 1 }) },
-        zdTodaySupplierIds: new Set(["d"]),
+        zdTodaySuppliers: new Map([["d", "Delta Prot"]]),
       })
     );
     expect(rows[0]).toMatchObject({ group: "done", action: null });
@@ -393,7 +393,7 @@ describe("buildDailySupplierRows — ZD z Kreatora dziś", () => {
       input({
         scheduled: [sched("a", "Alfa Dental", "2026-11-07")],
         signals: { a: signal({ lineCount: 4, criticalCount: 2 }) },
-        zdTodaySupplierIds: new Set(["a"]),
+        zdTodaySuppliers: new Map([["a", "Alfa Dental"]]),
       })
     );
     expect(rows[0]).toMatchObject({ group: "order", action: { kind: "ordered" }, zdToday: true });
@@ -405,10 +405,34 @@ describe("buildDailySupplierRows — ZD z Kreatora dziś", () => {
         scheduled: [sched("a", "Alfa Dental", TODAY), sched("b", "Beta Frez", TODAY)],
         automatOrders: [order("a", "Alfa Dental", "review")],
         signals: { b: signal() },
-        zdTodaySupplierIds: new Set(["a", "b"]),
+        zdTodaySuppliers: new Map([["a", "Alfa Dental"], ["b", "Beta Frez"]]),
       })
     );
-    expect(rows.map((r) => r.group)).toEqual(["send", "shift"]);
+    expect(rows.map((r) => r.group)).toEqual(["send", "order"]);
+  });
+
+  it("termin dziś, a po ZD z dziś stan wystarcza: Zamówione, nie Przesuń", () => {
+    const rows = buildDailySupplierRows(
+      input({
+        scheduled: [sched("k", "Kappa Łyżki", TODAY)],
+        signals: { k: signal() },
+        zdTodaySuppliers: new Map([["k", "Kappa Łyżki"]]),
+      })
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ group: "order", action: { kind: "ordered" }, zdToday: true });
+  });
+
+  it("wysłane z Kreatora jako Główne (termin już przesunięty, analiza bez pracy): wiersz w Zrobione dziś z nazwą", () => {
+    const rows = buildDailySupplierRows(
+      input({
+        signals: { w: signal() },
+        zdTodaySuppliers: new Map([["w", "Omega Wosk"]]),
+      })
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ supplierId: "w", supplierName: "Omega Wosk", group: "done", action: null, sources: [] });
+    expect(countDailySupplierGroups(rows).done).toBe(1);
   });
 });
 

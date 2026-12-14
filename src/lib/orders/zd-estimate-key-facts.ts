@@ -51,6 +51,8 @@ export function zdIntervalLabel(interval: OrderInterval | null): string | null {
 /**
  * Czy zamówienie złożone dziś ma starczyć do przyjazdu kolejnej dostawy: do kolejnego zamówienia
  * (z planu; gdy plan wypada dziś lub jest zaległy — dziś składamy to zamówienie, kolejne za interwał) plus czas dostawy.
+ * Kolejne zamówienie „za interwał” wypadające w urlopie dostawcy przesuwa się tak jak w harmonogramie —
+ * wtedy dni do niego podaje serwer (`vacationNextDays`, z `resolveZdOrderHorizon`).
  * null = brak danych (na żądanie, bez planu i interwału).
  */
 export function zdCoverageNeed(input: {
@@ -58,13 +60,32 @@ export function zdCoverageNeed(input: {
   interval: OrderInterval | null;
   leadDays: number | null;
   stockDays: number;
-}): { needDays: number; untilNextDays: number; short: boolean } | null {
+  vacationNextDays?: number | null;
+}): { needDays: number; untilNextDays: number; afterVacation: boolean; short: boolean } | null {
   if (input.next.kind === "on_demand") return null;
-  const intervalDays = zdIntervalDays(input.interval);
-  const untilNext = input.next.kind === "planned" && input.next.days > 0 ? input.next.days : intervalDays;
+  const planned = input.next.kind === "planned" && input.next.days > 0 ? input.next.days : null;
+  const afterVacation = planned == null && input.vacationNextDays != null && input.vacationNextDays > 0;
+  const untilNext = planned ?? (afterVacation ? input.vacationNextDays! : zdIntervalDays(input.interval));
   if (untilNext == null) return null;
   const needDays = untilNext + Math.max(0, input.leadDays ?? 0);
-  return { needDays, untilNextDays: untilNext, short: Number.isFinite(input.stockDays) && input.stockDays > 0 && input.stockDays < needDays };
+  return {
+    needDays,
+    untilNextDays: untilNext,
+    afterVacation,
+    short: Number.isFinite(input.stockDays) && input.stockDays > 0 && input.stockDays < needDays,
+  };
+}
+
+/**
+ * Opis pod „Dostawa trwa”: skąd jest liczba. p90 to nie „zwykle” — to czas, w którym przychodzi 9 na 10 dostaw.
+ * source null = Policz jeszcze nie liczył (liczba z nocnej analizy, ta sama reguła źródła, opis ogólny).
+ */
+export function zdLeadSourceNote(source: "p90" | "p50" | "default" | null, hasLead: boolean): string {
+  if (!hasLead) return "brak historii dostaw";
+  if (source === "p90") return "9 na 10 dostaw w tym czasie";
+  if (source === "p50") return "typowo, mało dostaw w historii";
+  if (source === "default") return "brak historii, przyjęto tydzień";
+  return "z historii dostaw";
 }
 
 /** Szybki wybór zapasu: typowe wartości kart dostawców, plus bieżąca, gdy jej nie ma na liście. */

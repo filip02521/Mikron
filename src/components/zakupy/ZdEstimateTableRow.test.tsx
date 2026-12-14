@@ -57,9 +57,13 @@ const SECTION_STARTS = new Set<ZdEstimateOptionalColumn>(["available"]);
 function Harness({
   columns = COLUMNS,
   classes,
+  lines = LINES,
+  reorderDays = null,
 }: {
   columns?: ZdEstimateOptionalColumn[];
   classes?: Record<number, { abc: string; xyz: string; overridden: boolean }>;
+  lines?: ManualZdEstimateLine[];
+  reorderDays?: number | null;
 } = {}) {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Record<number, boolean>>({});
@@ -95,7 +99,7 @@ function Harness({
       </button>
       <table>
         <tbody>
-          {LINES.map((l, rowIndex) => (
+          {lines.map((l, rowIndex) => (
             <ZdEstimateTableRow
               key={l.tw_Id}
               line={l}
@@ -121,6 +125,7 @@ function Harness({
               nameHit={undefined}
               packRow={null}
               packLookup={null}
+              reorderDays={reorderDays}
               individualExtra={null}
               individualExtraPieces={0}
               stockNeedReliefPieces={0}
@@ -199,5 +204,18 @@ describe("ZdEstimateTableRow — kolumna Klasa", () => {
     expect(cells.map((c) => c.textContent)).toEqual(["AX", "CZ*", "—"]);
     expect(cells[0]!.getAttribute("title")).toBe("Klasa AX: 80% zysku, sprzedaż równa");
     expect(cells[1]!.getAttribute("title")).toContain("(nadpisana ręcznie)");
+  });
+
+  it("„może poczekać” tylko przy towarze, któremu stan starcza do dostawy z kolejnego zamówienia", () => {
+    const plenty = { ...line(1), dostepne: 40, sprzedazDziennie: 1, celZapasu: 50, celZapasuTracked: 50 } as ManualZdEstimateLine;
+    const tight = { ...line(2), dostepne: 10, sprzedazDziennie: 1, celZapasu: 50, celZapasuTracked: 50 } as ManualZdEstimateLine;
+    const { container, unmount } = render(<Harness lines={[plenty, tight]} reorderDays={24} />);
+    const rows = [...container.querySelectorAll("tr")];
+    expect(rows[0]!.textContent).toContain("może poczekać");
+    expect(rows[1]!.textContent).not.toContain("może poczekać");
+    unmount();
+    // Bez danych o terminie (Policz bez dostawcy) — bez podpowiedzi.
+    const again = render(<Harness lines={[plenty]} reorderDays={null} />);
+    expect(again.container.textContent).not.toContain("może poczekać");
   });
 });

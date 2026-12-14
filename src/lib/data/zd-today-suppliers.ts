@@ -4,19 +4,38 @@
  */
 import { isUndefinedTableError, query } from "@/lib/db/pool";
 
-export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<string[]> {
+export type ZdTodaySupplier = { id: string; name: string };
+
+export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<ZdTodaySupplier[]> {
   try {
-    const res = await query<{ id: string }>(
+    const res = await query<ZdTodaySupplier>(
       // Po zakresie Kreatora (grupa / cecha), nie po kontrahencie: jeden kontrahent Subiekta bywa kilkoma dostawcami OnTime.
-      `SELECT DISTINCT z.supplier_id AS id
+      // Nazwa z karty: po wysyłce jako „Główne” termin się przesuwa i wiersz nie ma nazwy z harmonogramu.
+      // Wspólny zakres dwóch dostawców: liczy się dostawca, do którego kontrahentów (karta albo alias) należy ZD —
+      // tak samo zapisuje go tworzenie i powiązanie ZD. Bez tego sąsiad z innym kontrahentem trafiał do „Zrobione dziś”.
+      // Dostawca bez żadnego kontrahenta zostaje dopasowany po samym zakresie (jak wcześniej).
+      `SELECT DISTINCT z.supplier_id AS id, s.name AS name
          FROM zd_estimate_order_snapshots h
          JOIN zd_estimate_supplier_scopes z
            ON (h.scope_mode = 'grupa' AND z.mode = 'grupa' AND z.grupa_id = h.grt_id)
            OR (h.scope_mode = 'cecha' AND z.mode = 'cecha' AND z.cecha_id = h.cecha_id)
-        WHERE (h.linked_at AT TIME ZONE 'Europe/Warsaw')::date = $1::date`,
+         JOIN suppliers s ON s.id = z.supplier_id
+        WHERE (h.linked_at AT TIME ZONE 'Europe/Warsaw')::date = $1::date
+          AND (
+            h.supplier_kh_id IS NULL
+            OR s.subiekt_kh_id = h.supplier_kh_id
+            OR EXISTS (
+              SELECT 1 FROM supplier_subiekt_kh_aliases a
+               WHERE a.supplier_id = s.id AND a.subiekt_kh_id = h.supplier_kh_id
+            )
+            OR (
+              s.subiekt_kh_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM supplier_subiekt_kh_aliases a2 WHERE a2.supplier_id = s.id)
+            )
+          )`,
       [todayKey]
     );
-    return res.rows.map((r) => r.id);
+    return res.rows.map((r) => ({ id: r.id, name: r.name ?? "" }));
   } catch (e) {
     if (isUndefinedTableError(e)) return [];
     throw e;
