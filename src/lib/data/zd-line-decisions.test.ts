@@ -90,3 +90,17 @@ describe("zdLineDecisionsAgainstProposal — ZD z Kreatora na propozycję automa
     expect(out.map((l) => l.patternFactor)).toEqual([0.8, null, null]);
   });
 });
+
+describe("pozycja pominięta przez punkt zamówienia, dopisana w Kreatorze", () => {
+  it("nie uczy pamięci korekt i nie zmienia % korekty — liczy się tylko jako dopisana", () => {
+    const added: ZdLineDecisionRow = { ...row(0, 4), twId: 7 };
+    // Pamięć korekt bierze tylko linie z propozycją silnika: same dopisane = brak wzorca.
+    expect(zdLineDecisionPattern([added, added, added, added])).toBeNull();
+    const kpi = zdLineDecisionCorrection([
+      { ...row(10, 10), dokId: 1 },
+      { ...added, dokId: 1 },
+    ]);
+    expect(kpi.pct).toBe(0);
+    expect(kpi.added).toBe(1);
+  });
+});

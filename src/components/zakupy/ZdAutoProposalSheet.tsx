@@ -22,7 +22,7 @@ import { polishPluralWord } from "@/lib/email/polish-plural";
 import { ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS, diffZdAutoProposalLines } from "@/lib/orders/zd-auto-proposal-create";
 import type { ZdPostCreateSession } from "@/lib/orders/zd-estimate-post-create";
 import { formatQty } from "@/lib/orders/zd-estimate-manual";
-import { warsawKeyFromIso, zdProposalListFromToday } from "@/lib/orders/zd-automat-daily";
+import { zdProposalListCurrent } from "@/lib/orders/zd-automat-daily";
 import { SCROLL_LOCK_ALLOW_ATTR, useBodyScrollLock } from "@/lib/ui/page-scroll-lock";
 import {
   sidePanelBackdropClass,
@@ -143,8 +143,8 @@ export function ZdAutoProposalSheet({
 }) {
   const router = useRouter();
   const { panelRef, backdropRef, requestClose } = useAnimatedClose(onClose);
-  // Dzisiejsza lista automatu jest gotowa do zatwierdzenia — przeliczenie tylko na żądanie albo dla starszej listy.
-  const [listFromToday] = useState(() => zdProposalListFromToday(morning, warsawKeyFromIso(new Date().toISOString())));
+  // Lista z ostatniej godziny jest gotowa do zatwierdzenia; starsza (np. nocna z 5:30) przelicza się przy otwarciu.
+  const [listFromToday] = useState(() => zdProposalListCurrent(morning, Date.now()));
   const [phase, setPhase] = useState<Phase>(resumeSession ? "send" : "review");
   const [recompute, setRecompute] = useState<{ status: "running" | "ok" | "error"; message?: string }>({
     status: listFromToday ? "ok" : "running",

@@ -60,7 +60,9 @@ describe("simulateZdBacktest — jak nocny przebieg", () => {
     const m = simulateZdBacktest(input(), automat());
     expect(m.zeroShare).toBe(0);
     expect(m.servedShare).toBe(100);
-    // Punkt zamówienia (cykl 7 + dostawa 3 + bufor): ZD, gdy pokrycie < ~11 dni — co ~2 tygodnie, nie co cykl.
+    // Punkt zamówienia (cykl 7 + dostawa 3 + bufor): ZD, gdy pokrycie < ~11 dni — rzadziej niż co cykl.
+    const everyCycle = simulateZdBacktest(input(), automat(), { reorderPoint: false });
+    expect(m.orders).toBeLessThan(everyCycle.orders);
     expect(m.orders).toBeGreaterThanOrEqual(7);
     expect(m.lostMargin).toBe(0);
     // cel 25 dni × 2 szt × 10 zł = 500 zł — średni zapas w okolicy celu, nie wielokrotność

@@ -261,7 +261,7 @@ export function ZdSupplierOrderPolicyDialog({
           <Field label="Tempo sprzedaży" className="sm:col-span-2">
             <Select id={rateId} value={rateMode} onChange={(e) => setRateMode(e.target.value === "trend" ? "trend" : "max")}>
               <option value="max">Max: wyższe z 30 i 90 dni</option>
-              <option value="trend">Trend: średnia 90 dni, wzrost potwierdzony</option>
+              <option value="trend">Trend: 90 dni, wzrost potwierdzony</option>
             </Select>
             <p className="text-xs leading-relaxed text-slate-600">
               {rateMode === "trend"
