@@ -7,6 +7,7 @@ import { useDailyZdProposalMap } from "@/components/summary/DailyZdProposals";
 import { ZdAutoProposalSheet } from "@/components/zakupy/ZdAutoProposalSheet";
 import type { ZdAutoProposal } from "@/lib/data/zd-auto-proposals";
 import type { ZdAutomatTodayOrder } from "@/lib/orders/zd-automat-daily";
+import { zdAutoProposalResumePreviewLines } from "@/lib/orders/zd-auto-proposal-resume";
 import { buildZdPostCreateSessionFromLink, type ZdPostCreateSession } from "@/lib/orders/zd-estimate-post-create";
 
 /** ZD z tej propozycji już jest — sesja panelu wysyłki jak po „Powiąż” w Kreatorze (bez ponownego zapisu). */
@@ -18,15 +19,8 @@ function resumeSessionFor(p: ZdAutoProposal, supplierName: string, dokNr: string
     dokId: p.dokId,
     dokNrPelny: dokNr ?? "",
     lineCount: p.finalLines ? Object.keys(p.finalLines).length : p.lineCount,
-    previewLines: p.lines.map((l) => ({
-      twId: l.twId,
-      symbol: l.symbol,
-      nazwa: l.nazwa,
-      ilosc: l.zdUnits,
-      packagingHint: l.unitLabel !== "szt" ? l.unitLabel : null,
-      individualExtraPieces: l.prosbaPieces,
-      piecesArriving: l.pieces,
-    })),
+    // Pozycje dokumentu (final_lines), nie lista automatu — ZD z Kreatora bywa inne niż propozycja.
+    previewLines: zdAutoProposalResumePreviewLines({ lines: p.lines, finalLines: p.finalLines }),
     createdLines: p.finalLines ? Object.entries(p.finalLines).map(([twId, ilosc]) => ({ twId: Number(twId), ilosc })) : null,
   });
 }

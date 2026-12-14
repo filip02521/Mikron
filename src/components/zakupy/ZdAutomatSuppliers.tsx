@@ -186,6 +186,7 @@ function AutomatRhythm({ row }: { row: ZdAutomatSupplierRow }) {
         {p.cycleDays ? (p.cycleDays === 1 ? "codziennie" : `co ${p.cycleDays} dni`) : "rytm ?"} · cel {p.targetDays ?? "?"}
       </span>
       <span className="block text-xs text-slate-500">{zdAutoLevelLabel(p.autoLevel)}</span>
+      {p.rateMode === "trend" ? <span className="block text-xs text-slate-500">tempo Trend</span> : null}
       {row.levelRollback ? (
         <span className="block text-xs text-amber-800" title={row.levelRollback.reason}>
           obniżony {formatRollbackDay(row.levelRollback.at)} (braki A)

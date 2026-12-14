@@ -43,13 +43,14 @@ describe("ocena przebiegu — szuka ustawień i zapisuje je jako params", () => 
     explodedBoms: 0,
     skipped: { excluded: 0, onRequest: 0 },
   };
-  it("wynik v4: params = najlepsze z siatki, warianty przy nich z brakami i wielkością ZD, postęp szukania do końca", async () => {
+  it("wynik v5 (punkt zamówienia, wariant „trend”): params = najlepsze z siatki, warianty przy nich z brakami i wielkością ZD, postęp szukania do końca", async () => {
     const progress: Array<{ phase: string; done: number; total: number }> = [];
     const r = await evaluateZdBacktest(input, ctx, async (p) => void progress.push(p));
-    expect(r.version).toBe(4);
+    expect(r.version).toBe(5);
     expect(r.params).not.toBeNull();
     expect(r.params).toEqual({ cycleDays: r.recommended!.cycleDays, targetDays: r.recommended!.targetDays });
-    expect(r.variants.map((v) => v.key)).toEqual(["kreator", "automat", "pessimistic"]);
+    expect(r.variants.map((v) => v.key)).toEqual(["kreator", "automat", "pessimistic", "trend"]);
+    expect(r.variants.find((v) => v.key === "trend")?.settings).toContain("średniej 60 dni");
     expect(r.variants[1]!.settings).toBe(`${r.params!.cycleDays === 1 ? "codziennie" : `co ${r.params!.cycleDays} dni`}, cel ${r.params!.targetDays} dni`);
     expect(r.searched!.points).toBe(r.grid.length);
     const a = r.variants[1]!.metrics;

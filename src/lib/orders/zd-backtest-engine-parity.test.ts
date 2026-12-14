@@ -9,13 +9,20 @@ import { applyZdDemandFloorToLine } from "@/lib/orders/zd-demand-policy";
 import { policyForBoostPreset } from "@/lib/orders/zd-estimate-boost-presets";
 import { mapZdEstimateLineToManual } from "@/lib/orders/zd-estimate-manual";
 import { resolveOrderQtyForLine } from "@/lib/orders/zd-estimate-packaging";
-import { applyZdSalesProfileToLine, resolveZdSalesProfile, sales90CappedFromProfile } from "@/lib/orders/zd-sales-profile";
+import {
+  applyZdSalesProfileToLine,
+  resolveZdSalesProfile,
+  sales60CappedFromProfile,
+  sales90CappedFromProfile,
+} from "@/lib/orders/zd-sales-profile";
 import { applyStockoutAdjustToLine, computeStockoutSalesFactor, stockoutMetaExcludingProsba } from "@/lib/stock-watch/stock-history";
 import type { SubiektZdEstimateLine } from "@/lib/subiekt/types";
 
 type Case = {
   name: string;
   strategy: "classic" | "max30_90";
+  /** Reguła tempa strategii (mig. 223); brak = „max”. */
+  rateMode?: "max" | "trend";
   W: number;
   dni: number;
   seen: number;
@@ -84,6 +91,12 @@ const cases: Case[] = [
   { ...base, name: "skok sprzed 45 dni nie podnosi podłogi", seen: 4, floor: [4, 34, 4], stock: 3, profileHistory: [4, 5, 3, 4, 6, 4, 5, 4, 3] },
   { ...base, name: "skok w paczkach 10 szt", seen: 34, floor: [4, 5, 34], stock: 3, profileHistory: [4, 5, 3, 4, 6, 4, 5, 4, 3], pack: { units: 10, mode: "packages", mult: null } },
   { ...base, name: "wzrost (dwa wysokie okna) — bez cięcia", seen: 30, floor: [4, 30, 30], stock: 3, profileHistory: [4, 5, 3, 4, 6, 4, 5, 4, 3] },
+  // Tryb „trend” (mig. 223): okno najwyżej do średniej 60 d; wzrost, nowość i dni braku jak „max”.
+  { ...base, name: "trend: górka w ostatnich 30 d ograniczona do 60 d", rateMode: "trend", dni: 40, seen: 112, floor: [73, 54, 112], stock: 69, profileHistory: [60, 70, 55, 65, 72, 58, 61, 66, 70] },
+  { ...base, name: "trend: spadek — podłoga 90 d jak max", rateMode: "trend", seen: 6, floor: [57, 57, 6] },
+  { ...base, name: "trend: wzrost — pełne okno", rateMode: "trend", seen: 30, floor: [4, 30, 30], stock: 3, profileHistory: [4, 5, 3, 4, 6, 4, 5, 4, 3] },
+  { ...base, name: "trend: dni braku — okna nie obniża", rateMode: "trend", stockout: { windowDays: 22, recordedDays: 22, outDays: 9 }, seen: 12, floor: [10, 10, 12] },
+  { ...base, name: "trend: prośby odjęte także z 60 d", rateMode: "trend", seen: 40, prosba: 10, floor: [30, 30, 50], floorProsba: [0, 5, 10] },
 ];
 
 /** Ścieżka nocnego przebiegu na jednym wierszu z API. */
@@ -120,9 +133,19 @@ function engine(c: Case, nowMs: number): number {
       smoothKinds: ["spike"],
     });
     if (pm.applied) b = applyZdSalesProfileToLine(line, { ...pm, smoothing: false }, 0);
+    const kind = resolveZdSalesProfile({
+      windows,
+      sprzedazOkres: gross,
+      dniOkresu: c.W,
+      prosbaPieces: c.prosba,
+      smoothing: false,
+    }).kind;
     line = applyZdDemandFloorToLine(b, {
-      policy: { strategy: "max30_90", targetDays: c.dni, cycleDays: 7 },
+      policy: { strategy: "max30_90", targetDays: c.dni, cycleDays: 7, rateMode: c.rateMode },
       sales90: sales90CappedFromProfile(windows, c.floorProsba),
+      sales60: sales60CappedFromProfile(windows, c.floorProsba),
+      stockoutApplied: (line as { stockoutAdjust?: unknown }).stockoutAdjust != null,
+      profileKind: kind,
       dniOkresu: c.W,
       dniZapasu: c.dni,
     });
@@ -157,6 +180,7 @@ describe("decyzja backtestu = nocny przebieg (te same dane)", () => {
     it(c.name, () => {
       const bt = zdBacktestDecideOrder({
         strategy: c.strategy,
+        rateMode: c.rateMode,
         windowDays: c.W,
         dniZapasu: c.dni,
         seenWindow: c.seen,
