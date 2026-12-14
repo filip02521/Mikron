@@ -152,6 +152,8 @@ export function ZdAutoProposalSheet({
   const [fresh, setFresh] = useState<ZdAutoProposal | null>(listFromToday ? morning : null);
   /** Lista przeliczona w tym panelu (nie ta z nocnego przebiegu). */
   const [recomputedHere, setRecomputedHere] = useState(false);
+  /** Przeliczenie nie wyszło — pokazana jest lista sprzed niego (powód w nagłówku listy). */
+  const [recomputeFailed, setRecomputeFailed] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, number>>({});
   const [createError, setCreateError] = useState<string | null>(null);
   /** Subiekt nie potwierdził zapisu (timeout, zerwane połączenie) — ZD mogło powstać; jak w Kreatorze bez ponowienia. */
@@ -205,14 +207,25 @@ export function ZdAutoProposalSheet({
 
   const runRecompute = () => {
     const seq = ++recomputeSeq.current;
+    // Lista sprzed przeliczenia — przy błędzie (np. Subiekt nie odpowiada) wraca z ostrzeżeniem, zamiast blokować panel.
+    const previous = fresh ?? morning;
+    const keepPrevious = (message: string) => {
+      if (seq !== recomputeSeq.current) return;
+      setRecomputeFailed(message);
+      setFresh(previous);
+      setRecompute({ status: "ok" });
+      setListReady(true);
+    };
     setRecompute({ status: "running" });
+    setRecomputeFailed(null);
     setListReady(false);
     setFresh(null);
     setEdits({});
     void actionCreateZdAutoProposalNow({ supplierId, refreshProposalId: fresh?.id ?? morning.id }).then(
       (r) => {
-        if (!r.ok) return setRecompute({ status: "error", message: r.message });
-        if (!r.proposal) return setRecompute({ status: "error", message: "Na aktualnych stanach nie ma nic do zamówienia." });
+        if (!r.ok) return keepPrevious(r.message);
+        if (!r.proposal)
+          return setRecompute({ status: "error", message: "Na aktualnych stanach nie ma nic do zamówienia - propozycja wygasła." });
         setFresh(r.proposal);
         setRecomputedHere(true);
         setRecompute({ status: "ok" });
@@ -221,7 +234,7 @@ export function ZdAutoProposalSheet({
           if (seq === recomputeSeq.current) setListReady(true);
         }, STEP_DONE_HOLD_MS);
       },
-      () => setRecompute({ status: "error", message: "Nie udało się przeliczyć propozycji." })
+      () => keepPrevious("Brak odpowiedzi serwera.")
     );
   };
   useEffect(() => {
@@ -438,7 +451,12 @@ export function ZdAutoProposalSheet({
               ) : (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <p className="text-sm text-slate-600">
-                    {recomputedHere ? (
+                    {recomputeFailed ? (
+                      <span className="mb-1 block text-amber-800" role="alert">
+                        Nie udało się przeliczyć na aktualnych stanach ({recomputeFailed.replace(/\.$/, "")}).
+                      </span>
+                    ) : null}
+                    {recomputedHere && !recomputeFailed ? (
                       <>
                         Przeliczone na stanach z tej chwili.{" "}
                         {changes.length

@@ -152,7 +152,8 @@ export function ZdSupplierOrderPolicyDialog({
         cycleDays: test ? cycleDays : null,
         autoLevel: test ? level : 0,
         cutoffTime: cutoffOk ? cutoff : (policy?.cutoffTime ?? "14:00"),
-        rateMode: test ? rateMode : undefined,
+        // Tylko zmieniony w tym oknie — okno z nieaktualną polityką nie cofa trybu zapisanego gdzie indziej.
+        rateMode: test && rateMode !== (policy?.rateMode ?? "max") ? rateMode : undefined,
       });
       if (!res.ok) return setError(res.message);
       if (res.warning) return setSavedWithWarning({ policy: res.policy, warning: res.warning });
