@@ -103,7 +103,7 @@ const ZdProductSettingsPalette = dynamic(
 );
 
 /** Stała referencja dla pominiętego propsa — pusta tablica w domyślnej wartości unieważniałaby memo wierszy co render. */
-const NO_SUPPLIER_IDS: string[] = [];
+const NO_ZD_TODAY: { id: string; name: string }[] = [];
 
 export function SummaryWorkspace({
   workspace: workspaceIn,
@@ -111,7 +111,7 @@ export function SummaryWorkspace({
   offPlanSuppliers = [],
   autoProposals = [],
   zdAutomat = null,
-  zdTodaySupplierIds = NO_SUPPLIER_IDS,
+  zdTodaySuppliers = NO_ZD_TODAY,
   nowIso,
   suppliers,
   supplierDirectory,
@@ -135,7 +135,7 @@ export function SummaryWorkspace({
   /** Sekcja „Automat ZD” (dostawcy w automacie, ostatnie propozycje, nocny przebieg); null = brak sekcji. */
   zdAutomat?: ZdAutomatDailyData | null;
   /** Dostawcy z ZD z Kreatora utworzonym albo powiązanym dziś — ich wiersz jest w „Zrobione dziś”. */
-  zdTodaySupplierIds?: string[];
+  zdTodaySuppliers?: { id: string; name: string }[];
   /** Czas z serwera dla sekcji Automat ZD — ten sam wynik na serwerze i w przeglądarce. */
   nowIso?: string;
   suppliers: OrderFormSupplierOption[];
@@ -264,10 +264,10 @@ export function SummaryWorkspace({
         onDemand: workspace.onDemandSuppliers,
         requestGroups: workspace.forSomeoneLeft,
         stockOutGroups: workspace.stockOutLeft,
-        zdTodaySupplierIds: new Set(zdTodaySupplierIds),
+        zdTodaySuppliers: new Map(zdTodaySuppliers.map((s) => [s.id, s.name])),
         canPrepareZd,
       }),
-    [workspace, nowIso, standardUrgentAll, canPrepareZd, zdAutomat, autoProposals, stockSignalBySupplierId, offPlanSuppliers, zdTodaySupplierIds]
+    [workspace, nowIso, standardUrgentAll, canPrepareZd, zdAutomat, autoProposals, stockSignalBySupplierId, offPlanSuppliers, zdTodaySuppliers]
   );
 
   const automatExpires = useMemo(

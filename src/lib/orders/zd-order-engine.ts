@@ -128,6 +128,7 @@ import {
   applyZdSalesProfileToLine,
   applyZdStockoutFallbackToLine,
   resolveZdSalesProfile,
+  sales60CappedFromProfile,
   sales90CappedFromProfile,
   type ZdSalesSmoothingSummary,
 } from "@/lib/orders/zd-sales-profile";
@@ -1281,9 +1282,23 @@ export async function runZdOrderEngine(
               prosbaMetaKept = true;
             }
           }
+          // Tryb „trend” (mig. 223): okno najwyżej do średniej 60 d, poza wzrostem i korektą dni braku.
+          const profileKind = resolveZdSalesProfile({
+            windows,
+            sprzedazOkres: preStockoutSalesByTw.get(tw) ?? (Number(line.sprzedazOkres) || 0),
+            dniOkresu,
+            prosbaPieces: prosbaPieces.get(tw) ?? 0,
+            smoothing: false,
+          }).kind;
           const floored = applyZdDemandFloorToLine(base, {
             policy: orderPolicy,
             sales90: sales90CappedFromProfile(windows, prosbaByFloorWindow.get(tw)),
+            // Pary i komplety zostają na „max” (bez 60 d) — jak backtest i punkt zamówienia.
+            sales60: compositeTwIds.has(tw) ? null : sales60CappedFromProfile(windows, prosbaByFloorWindow.get(tw)),
+            // Pełny brak w oknie: tempo już z profilu sprzed okna — 60 d (same zera) by je zbiło.
+            stockoutApplied:
+              line.stockoutAdjust != null || (line as { stockoutFallback?: unknown }).stockoutFallback != null,
+            profileKind,
             dniOkresu,
             dniZapasu,
           });
@@ -1448,6 +1463,7 @@ export async function runZdOrderEngine(
     const patterns = await loadZdLineDecisionPatterns({
       supplierId: input.supplierId,
       twIds: result.pozycje.map((p) => p.tw_Id),
+      since: orderPolicy.strategy !== "classic" ? orderPolicy.rateModeSince ?? null : null,
     }).catch((e: unknown) => {
       console.warn("[zd-order-engine] pamięć korekt", e);
       return new Map<number, ZdLineDecisionPattern>();

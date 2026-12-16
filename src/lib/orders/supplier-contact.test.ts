@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSupplierContactUi } from "./supplier-contact";
+import { buildSupplierContactUi, zdOrderGoesByMail } from "./supplier-contact";
 
 describe("buildSupplierContactUi", () => {
   it("mail - adres + email do kopiowania z badge", () => {
@@ -75,5 +75,14 @@ describe("buildSupplierContactUi", () => {
       "biuro@dostawca.pl, 501 234 567"
     );
     expect(ui.contactLink?.kind).toBe("tel");
+  });
+});
+
+describe("zdOrderGoesByMail", () => {
+  it("karta „Przez internet” i „Telefonicznie” — bez maila z OnTime; mail i nieokreślone — mail", () => {
+    expect(zdOrderGoesByMail(buildSupplierContactUi("PRZEZ INTERNET", "biuro@example.com", "sklep.example.com").methodKind)).toBe(false);
+    expect(zdOrderGoesByMail(buildSupplierContactUi("TELEFONICZNIE", "biuro@example.com").methodKind)).toBe(false);
+    expect(zdOrderGoesByMail(buildSupplierContactUi("MAILOWO", "biuro@example.com").methodKind)).toBe(true);
+    expect(zdOrderGoesByMail(buildSupplierContactUi("", "biuro@example.com").methodKind)).toBe(true);
   });
 });

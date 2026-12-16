@@ -89,3 +89,24 @@ describe("panel parametrów Kreatora ZD", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("panel parametrów Kreatora ZD — po Policz", () => {
+  it("kolejne zamówienie przesunięte urlopem: podpowiedź zapasu liczy do zamówienia po urlopie i mówi dlaczego", () => {
+    const onChange = renderPanel({
+      computedNextDate: "2026-11-09",
+      stockDays: 30,
+      leadDays: 7,
+      supplierTiming: {
+        leadSource: "p90",
+        leadSampleCount: 12,
+        nextOrderDays: 35,
+        nextOrderSource: "interval",
+        nextOrderVacation: { note: "PRZESUNIETE_PO", vacationEnd: "2026-12-12" },
+      },
+    });
+    expect(screen.getByText("9 na 10 dostaw w tym czasie")).toBeTruthy();
+    expect(screen.getByText(/po urlopie dostawcy do 12\.12/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ustaw zapas 42 dni" }));
+    expect(onChange).toHaveBeenCalledWith("42");
+  });
+});

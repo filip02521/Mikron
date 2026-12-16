@@ -11,7 +11,7 @@ import {
   isZdAutomatWorkday,
   zdAutomatTodayOrders,
   zdAutomatTodayStageStep,
-  zdProposalListFromToday,
+  zdProposalListCurrent,
   type ZdAutomatDailyRun,
   type ZdAutomatDailySupplier,
 } from "./zd-automat-daily";
@@ -255,11 +255,12 @@ describe("zdAutomatTodayOrders — droga sprawdź → ZD → mail", () => {
     );
     expect(orders).toEqual([]);
   });
-  it("lista z dziś (nocna albo przeliczona) nie przelicza się przy otwarciu; wczorajsza tak", () => {
-    expect(zdProposalListFromToday({ createdAt: proposalAt(TODAY) }, TODAY)).toBe(true);
-    expect(zdProposalListFromToday({ createdAt: proposalAt("2026-10-24") }, TODAY)).toBe(false);
-    expect(zdProposalListFromToday({ createdAt: proposalAt("2026-10-24"), refreshedAt: `${TODAY}T07:00:00.000Z` }, TODAY)).toBe(true);
-    // 23:30 UTC 24.10 = 00:30 w Warszawie 25.10.
-    expect(zdProposalListFromToday({ createdAt: "2026-10-24T23:30:00.000Z" }, TODAY)).toBe(true);
+  it("lista z ostatniej godziny nie przelicza się przy otwarciu; poranna z 5:30 otwarta o 8:00 tak", () => {
+    const now = Date.parse("2026-12-14T07:00:00.000Z"); // 8:00 w Warszawie
+    expect(zdProposalListCurrent({ createdAt: "2026-12-14T04:30:00.000Z" }, now)).toBe(false);
+    expect(zdProposalListCurrent({ createdAt: "2026-12-14T04:30:00.000Z", refreshedAt: "2026-12-14T06:30:00.000Z" }, now)).toBe(true);
+    expect(zdProposalListCurrent({ createdAt: "2026-12-14T06:00:00.000Z" }, now)).toBe(true);
+    expect(zdProposalListCurrent({ createdAt: "2026-12-14T05:59:00.000Z" }, now)).toBe(false);
+    expect(zdProposalListCurrent({ createdAt: "nie-data" }, now)).toBe(false);
   });
 });

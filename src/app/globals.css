@@ -3777,6 +3777,13 @@ input[type="checkbox"].toggle-switch.toggle-indigo:checked {
   box-shadow: none;
 }
 
+/* „Może poczekać” — stan starcza do kolejnej dostawy; cicha podpowiedź, nie ostrzeżenie. */
+.data-table.zd-estimate-table .zd-est-profile-badge--wait {
+  background: var(--color-slate-100);
+  color: var(--color-slate-700);
+  box-shadow: none;
+}
+
 /* Klikalna wersja (dodaje do „Tylko na prośbę”) wygląda jak przycisk, nie jak plakietka. */
 .data-table.zd-estimate-table button.zd-est-profile-badge--rare {
   cursor: pointer;

@@ -457,6 +457,7 @@ export function ZdBacktestPanel({
   const kreator = result?.variants.find((v) => v.key === "kreator");
   const automat = result?.variants.find((v) => v.key === "automat");
   const pessimistic = result?.variants.find((v) => v.key === "pessimistic");
+  const trend = result?.variants.find((v) => v.key === "trend");
   const progress = run?.progress;
   const compareRows: CompareRow[] = result
     ? [
@@ -472,7 +473,7 @@ export function ZdBacktestPanel({
           cost: null,
           lostMargin: null,
         },
-        ...[kreator, automat, pessimistic].flatMap((v) =>
+        ...[kreator, automat, trend, pessimistic].flatMap((v) =>
           v
             ? [
                 {

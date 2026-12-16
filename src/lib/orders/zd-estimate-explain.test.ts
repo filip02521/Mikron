@@ -71,6 +71,24 @@ describe("explainZdOrderQty — strategia testowa", () => {
     expect(s[0]).toMatchObject({ key: "floor", value: 36, kind: "note" });
     expect(s[0]!.label).toContain("6 → 12 szt / 30 d");
   });
+  it("tryb „trend”: ograniczenie do średniej 60 d pokazane jako krok", () => {
+    const qty = computeZdPackOrderQty(10, 1, "op.");
+    const s = explainZdOrderQty({
+      line: line({
+        celZapasu: 110,
+        celZapasuTracked: 110,
+        dostepne: 69,
+        demandCap: { sales60: 166, sales90: 239, rateBefore: 112 / 30, rateAfter: 166 / 60 },
+      }),
+      qty,
+      openZdPieces: 0,
+      extraPieces: 0,
+      extraOnly: false,
+      extrasPolicy: "sum",
+    });
+    expect(s[0]).toMatchObject({ key: "cap", value: 166, kind: "note" });
+    expect(s[0]!.label).toContain("112 → 83 szt / 30 d");
+  });
 });
 
 describe("explainZdOrderQty - korekty sprzedaży widoczne w krokach", () => {

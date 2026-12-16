@@ -109,12 +109,19 @@ export function warsawKeyFromIso(iso: string): string {
   );
 }
 
+/** Lista policzona najwyżej tyle minut temu pokazuje się bez przeliczania. */
+export const ZD_PROPOSAL_LIST_FRESH_MINUTES = 60;
+
 /**
- * Lista propozycji policzona dziś (nocny przebieg albo przeliczenie) — panel „Sprawdź i wyślij” pokazuje ją od razu,
- * bez liczenia od nowa. Starsza (wczoraj i wcześniej) przelicza się przy otwarciu: stany są już inne.
+ * Panel „Sprawdź i wyślij”: lista z ostatniej godziny pokazuje się od razu; starsza przelicza się przy otwarciu na
+ * aktualnych stanach, a zmiany widać w porównaniu z propozycją. Lista z 5:30 otwarta rano bywa nieaktualna —
+ * 14.12.2026 dostawca A: przeliczenie w panelu zmieniło filtr z 6 na 2 szt (stany, nie reguła).
  */
-export function zdProposalListFromToday(p: { createdAt: string; refreshedAt?: string | null }, todayKey: string): boolean {
-  return warsawKeyFromIso(p.refreshedAt ?? p.createdAt) === todayKey;
+export function zdProposalListCurrent(p: { createdAt: string; refreshedAt?: string | null }, nowMs: number): boolean {
+  const at = Date.parse(p.refreshedAt ?? p.createdAt);
+  if (!Number.isFinite(at)) return false;
+  const age = nowMs - at;
+  return age >= -5 * 60_000 && age <= ZD_PROPOSAL_LIST_FRESH_MINUTES * 60_000;
 }
 
 export type ZdAutomatNightRunState =

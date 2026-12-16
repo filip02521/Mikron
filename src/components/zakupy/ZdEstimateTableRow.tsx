@@ -23,6 +23,8 @@ import {
   piecesArrivingForZdUnitsFromQty,
 } from "@/lib/orders/zd-estimate-packaging";
 import { zdEstimateDaysOfCover } from "@/lib/orders/zd-estimate-sort";
+import { zdDocumentUnitsToPieces } from "@/lib/orders/zd-estimate-units";
+import { ZD_CAN_WAIT_TITLE, zdLineCanWait } from "@/lib/orders/zd-reorder-point";
 import {
   ZdEstimatePairPackStockCell,
   ZdEstimatePairPiecesCell,
@@ -233,6 +235,8 @@ export type ZdEstimateTableRowProps = {
   packLookup: PackagingLookup | null;
   /** Czas dostawy dostawcy (dni) — kreska na minipasku „Starczy”. */
   leadDays?: number | null;
+  /** Dni do dostawy z kolejnego zamówienia (+ bufor) — podpowiedź „może poczekać”; null = nie liczymy. */
+  reorderDays?: number | null;
   /** Strategia testowa: sztuki wg „jak dotąd” (null = bez porównania). */
   comparePieces?: number | null;
   individualExtra: ZdEstimateIndividualTwExtra | null;
@@ -306,6 +310,7 @@ export const ZdEstimateTableRow = memo(function ZdEstimateTableRow({
   packRow,
   packLookup,
   leadDays = null,
+  reorderDays = null,
   comparePieces = null,
   individualExtra,
   individualExtraPieces,
@@ -358,6 +363,20 @@ export const ZdEstimateTableRow = memo(function ZdEstimateTableRow({
   const celPieces =
     Math.abs(l.salesTrackDelta) > 1e-9 ? l.celZapasuTracked : l.celZapasu;
   const minStockActive = minStockSzt != null && minStockSzt > celPieces;
+  const canWait =
+    !excluded &&
+    !pairMeta &&
+    !bomMeta &&
+    zdLineCanWait({
+      orderPieces: qty.piecesArriving,
+      positionPieces:
+        (Number(l.dostepne) || 0) +
+        zdDocumentUnitsToPieces(Math.max(0, Number(l.otwarteZd) || 0), qty.unitsPerPackage, qty.documentUnitMode),
+      ratePerDay: Number(l.sprzedazDziennie) || 0,
+      minStockPieces: minStockSzt ?? 0,
+      prosbaPieces: individualExtraPieces,
+      reorderDays,
+    });
   const salesTrackTitle =
     formatSalesTrackHint({
       applied: Math.abs(l.salesTrackDelta) > 1e-9,
@@ -527,6 +546,11 @@ export const ZdEstimateTableRow = memo(function ZdEstimateTableRow({
               {l.userPattern.kind === "drop"
                 ? "zwykle zdejmujesz"
                 : `Twój wzorzec × ${l.userPattern.factor.toLocaleString("pl-PL", { maximumFractionDigits: 2 })}`}
+            </span>
+          ) : null}
+          {canWait ? (
+            <span className="zd-est-profile-badge zd-est-profile-badge--wait" title={ZD_CAN_WAIT_TITLE}>
+              może poczekać
             </span>
           ) : null}
         </span>

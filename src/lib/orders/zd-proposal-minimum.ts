@@ -27,6 +27,7 @@ import { zdDocumentUnitsToPieces } from "@/lib/orders/zd-estimate-units";
 import type { ZdOrderListLine } from "@/lib/orders/zd-order-list";
 import { formatZdMinimumZl, isPlnCurrency, ZD_TOP_UP_MAX_GAP_SHARE } from "@/lib/orders/zd-proposal-minimum-notice";
 import { zdProposalMiniHoldReason } from "@/lib/orders/zd-proposal-hold";
+import { zdLineAtReorderPoint, zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
 import type { ZdProposalHookContext } from "@/lib/orders/zd-proposal-hook-context";
 import { unitPricePerPiece } from "@/lib/stock-watch/analysis";
 
@@ -82,12 +83,48 @@ const valueOf = (lines: readonly ZdAutoProposalLine[]) =>
 /** Linie pilne: prośba albo (dostępne + otwarte ZD) / tempo < cykl + czas dostawy. */
 function urgentLineCount(ctx: ZdProposalHookContext, lines: readonly ZdAutoProposalLine[], cycleDays: number): number {
   const listByTw = new Map(ctx.list.lines.map((l) => [l.line.tw_Id, l]));
-  const urgentDays = cycleDays + (ctx.horizon?.automatLeadDays ?? ctx.horizon?.leadDays ?? ZD_MINIMUM_DEFAULT_DAYS);
+  const urgentDays = cycleDays + automatLeadDays(ctx);
   return lines.filter((l) => {
     if (l.prosbaPieces > 0) return true;
     const row = listByTw.get(l.twId);
     return row != null && coverDays(row.line, ctx.engine.packagingLookup) < urgentDays;
   }).length;
+}
+
+/** Czas dostawy automatu — ten sam co w pilności (`urgentLineCount`). */
+function automatLeadDays(ctx: Pick<ZdProposalHookContext, "horizon">): number {
+  return ctx.horizon?.automatLeadDays ?? ctx.horizon?.leadDays ?? ZD_MINIMUM_DEFAULT_DAYS;
+}
+
+/**
+ * Punkt zamówienia (`zd-reorder-point.ts`): z propozycji odpadają towary, którym zapasu starczy do dostawy
+ * z następnej propozycji. Każda linia pilna (`urgentLineCount`) zostaje — próg jest wyższy o bufor.
+ * Pary i komplety bez zmian (ilość liczona na scalonym wierszu). Filtruje `ctx.lines`, nie listę:
+ * dopełnienie do darmowej dostawy nadal widzi te towary. Każdy tryb (noc, „Przygotuj teraz”, przeliczenie).
+ */
+export function zdProposalReorderFilter(
+  ctx: Pick<ZdProposalHookContext, "list" | "engine" | "horizon" | "lines">,
+  cycleDays: number | null
+): { lines: ZdAutoProposalLine[]; skipped: number; reorderDays: number } {
+  const reorderDays = zdReorderPointDays(cycleDays ?? ZD_MINIMUM_DEFAULT_DAYS, automatLeadDays(ctx));
+  const listByTw = new Map(ctx.list.lines.map((l) => [l.line.tw_Id, l]));
+  const packaging = ctx.engine.packagingLookup;
+  const lines = ctx.lines.filter((l) => {
+    const row = listByTw.get(l.twId);
+    if (!row) return true;
+    const line = row.line;
+    if (line.pair || isAssembledBomParent(line) || line.bom) return true;
+    return zdLineAtReorderPoint(
+      {
+        positionPieces: positionPieces(line, packaging),
+        ratePerDay: Number(line.sprzedazDziennie) || 0,
+        minStockPieces: ctx.engine.minStockByTwId?.get(l.twId) ?? 0,
+        prosbaPieces: l.prosbaPieces,
+      },
+      reorderDays
+    );
+  });
+  return { lines, skipped: ctx.lines.length - lines.length, reorderDays };
 }
 
 /**

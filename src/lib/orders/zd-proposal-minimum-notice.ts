@@ -26,7 +26,8 @@ const poz = (n: number) => `${n} ${polishPluralWord(n, "pozycja", "pozycje", "po
  * `value` i `lines` = stan po poprawkach w panelu (domyślnie: propozycja jak policzona).
  */
 export function zdProposalMinimumNotice(
-  p: Pick<ZdAutoProposal, "status" | "deferredReason" | "lines" | "valueNet" | "supplierTerms">,
+  p: Pick<ZdAutoProposal, "status" | "deferredReason" | "lines" | "valueNet" | "supplierTerms"> &
+    Partial<Pick<ZdAutoProposal, "policy">>,
   value = p.valueNet,
   lines = p.lines
 ): ZdMinimumNoticeItem[] {
@@ -61,5 +62,13 @@ export function zdProposalMinimumNotice(
   }
   const unpriced = lines.filter((l) => l.priceNet == null).length;
   if (unpriced) out.push({ tone: "muted", text: `${poz(unpriced)} bez ceny - wartość niepełna.` });
+  const skipped = Number(p.policy?.reorderSkipped) || 0;
+  if (skipped > 0) {
+    const days = Number(p.policy?.reorderDays) || 0;
+    out.push({
+      tone: "muted",
+      text: `${poz(skipped)} poza propozycją - zapasu starczy do kolejnej dostawy${days > 0 ? ` (ponad ${Math.round(days)} dni)` : ""}. Widać je w Kreatorze.`,
+    });
+  }
   return out;
 }

@@ -176,3 +176,11 @@ export function formatContactHref(notes: string, mails: string, extraInfo?: stri
   const ui = buildSupplierContactUi(notes, mails, extraInfo);
   return ui.contactLink?.href ?? (mergeContactFields(mails, extraInfo) || notes.trim());
 }
+
+/**
+ * Czy okno wysyłki ZD ma przygotować mail z OnTime. Karta „Przez internet” / „Telefonicznie” — nie: zamówienie idzie
+ * stroną albo telefonem, a gotowy mail kusił do wysłania drugą drogą (dostawca z kartą „Przez internet” dostawał gotowy mail).
+ */
+export function zdOrderGoesByMail(methodKind: OrderMethodKind): boolean {
+  return methodKind !== "web" && methodKind !== "phone";
+}

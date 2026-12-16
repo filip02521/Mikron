@@ -27,13 +27,14 @@
  */
 import { calculateBusinessDate, formatDateString, parseDateOnly } from "@/lib/orders/dates";
 import { quantilesFromSampleRows, selectSamplesForStats, type DeliveryStatsSampleRow } from "@/lib/orders/delivery-stats-samples";
-import { effectiveDniZapasu } from "@/lib/orders/zd-demand-policy";
+import { effectiveDniZapasu, zdStrategyRate, type ZdDemandRateMode } from "@/lib/orders/zd-demand-policy";
+import { zdLineAtReorderPoint, zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
 import type { ZdSalesTrackPolicy } from "@/lib/orders/zd-estimate-boost-presets";
 import { applyZdEstimateHistoryCuts } from "@/lib/orders/zd-estimate-history-track";
 import { computeManualOrderQty } from "@/lib/orders/zd-estimate-manual";
 import { computeZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
 import { computeSalesTrackedCel } from "@/lib/orders/zd-estimate-sales-track";
-import { resolveZdSalesProfile, sales90CappedFromProfile, ZD_SALES_PROFILE } from "@/lib/orders/zd-sales-profile";
+import { resolveZdSalesProfile, sales60CappedFromProfile, sales90CappedFromProfile, ZD_SALES_PROFILE } from "@/lib/orders/zd-sales-profile";
 import {
   normalizePackagingDocumentUnitMode,
   normalizeUnitsPerPackage,
@@ -129,7 +130,7 @@ export type ZdBacktestPolicy =
   /** Kreator dziś: cel = sprzedaż z okna × dni zapasu dostawcy, zamawiane co `cycleDays` (rytm dostawcy). */
   | { kind: "kreator"; days: number; cycleDays: number }
   /** Automat max30_90; `arrival` = kiedy przychodzi towar: z pierwszą dostawą albo dopiero z ostatnią. */
-  | { kind: "automat"; targetDays: number; cycleDays: number; arrival: "first" | "full" };
+  | { kind: "automat"; targetDays: number; cycleDays: number; arrival: "first" | "full"; rateMode?: ZdDemandRateMode };
 
 export type ZdBacktestMetrics = {
   /** % dni-towarów (aktywnych) z zerowym stanem na koniec dnia. */
@@ -446,6 +447,8 @@ export function zdBacktestImputedShare(input: ZdBacktestInput): number | null {
  */
 export function zdBacktestDecideOrder(a: {
   strategy: "classic" | "max30_90";
+  /** Reguła tempa strategii (`zdStrategyRate`); brak = „max”. */
+  rateMode?: ZdDemandRateMode;
   /** Okno sprzedaży (dni zapasu dostawcy). */
   windowDays: number;
   /** Dni zapasu w celu (strategia: `effectiveDniZapasu`). */
@@ -495,8 +498,14 @@ export function zdBacktestDecideOrder(a: {
       smoothKinds: ["spike"],
     });
     sales = gross > 0 ? gross * pm.factor : 0;
-    const sales90 = sales90CappedFromProfile(profile, a.floorProsba) ?? 0;
-    rate = Math.max(sales / W, sales90 / FLOOR_DAYS);
+    rate = zdStrategyRate({
+      mode: a.rateMode,
+      windowRate: sales / W,
+      sales90: sales90CappedFromProfile(profile, a.floorProsba) ?? 0,
+      sales60: sales60CappedFromProfile(profile, a.floorProsba),
+      stockoutApplied,
+      profileKind: pm.kind,
+    });
     sales = rate * W;
   } else {
     sales = gross;
@@ -544,6 +553,8 @@ export function simulateZdBacktest(
     holdMini?: boolean;
     /** Dziennik prób automatu (test zgodności harmonogramu). */
     log?: boolean;
+    /** Automat: punkt zamówienia jak nocny przebieg — domyślnie tak (false: test innych reguł w izolacji). */
+    reorderPoint?: boolean;
   } = {}
 ): ZdBacktestMetrics {
   const prep = prepare(input);
@@ -681,6 +692,8 @@ export function simulateZdBacktest(
         }
         const d = zdBacktestDecideOrder({
           strategy: automat ? "max30_90" : "classic",
+          // Pary i komplety: silnik liczy podłogę na scalonym wierszu tylko regułą „max” (trend — zwykłe karty).
+          rateMode: policy.kind === "automat" && !s.p.composite ? policy.rateMode : undefined,
           windowDays: W,
           dniZapasu: dec.dni,
           seenWindow: sum(s.cumSeen, i - W, i),
@@ -698,7 +711,7 @@ export function simulateZdBacktest(
         });
         cand.push({ s, qty: zdBacktestPackPieces(d.pieces, s.p.pack), rate: d.rate, celTracked: d.celTracked, position: dostepne + onOrder });
       }
-      const gate = zdBacktestGate(cand, { terms, cycleDays: R, leadDays: dec.lead, hasAbc, holdMini });
+      const gate = zdBacktestGate(cand, { terms, cycleDays: R, leadDays: dec.lead, hasAbc, holdMini, reorderPoint: automat && options.reorderPoint !== false });
       if (gate.kind === "order" || gate.kind === "deferred") lastRowT = t;
       for (const [c, qty] of gate.qty) {
         if (!(qty > 0)) continue;
@@ -812,8 +825,26 @@ export const zdBacktestCoverDays = (c: { position: number; rate: number }) =>
  */
 export function zdBacktestGate<C extends { qty: number; rate: number; celTracked: number; position: number; s: { p: ZdBacktestProduct & { cost: number } } }>(
   cand: readonly C[],
-  ctx: { terms: ZdBacktestOrderTerms | null; cycleDays: number; leadDays: number; hasAbc: boolean; holdMini: boolean }
+  ctx: {
+    terms: ZdBacktestOrderTerms | null;
+    cycleDays: number;
+    leadDays: number;
+    hasAbc: boolean;
+    holdMini: boolean;
+    /** Automat: punkt zamówienia jak `zdProposalReorderFilter` (pary i komplety bez zmian). Kreator: bez. */
+    reorderPoint?: boolean;
+  }
 ): { kind: ZdBacktestAttempt["kind"]; qty: Map<C, number>; attempt: Omit<ZdBacktestAttempt, "t"> } {
+  if (ctx.reorderPoint) {
+    const reorderDays = zdReorderPointDays(ctx.cycleDays, ctx.leadDays);
+    cand = cand.map((c) =>
+      c.qty > 0 &&
+      !c.s.p.composite &&
+      !zdLineAtReorderPoint({ positionPieces: c.position, ratePerDay: c.rate, minStockPieces: c.s.p.minStock ?? 0, prosbaPieces: 0 }, reorderDays)
+        ? { ...c, qty: 0 }
+        : c
+    );
+  }
   const proposed = cand.filter((c) => c.qty > 0);
   const urgent = proposed.some((c) => zdBacktestCoverDays(c) < ctx.cycleDays + ctx.leadDays);
   const size = (kind: ZdBacktestAttempt["kind"], lines: ReadonlyArray<{ qty: number; cost: number }>) => ({
