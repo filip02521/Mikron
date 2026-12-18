@@ -267,7 +267,13 @@ export function ZdAutoProposalSheet({
     if (!fresh || createLocked) return;
     setCreateError(null);
     setPhase("creating");
-    void actionAcceptZdAutoProposal({ supplierId, proposalId: fresh.id, edits, acceptDeferred: fresh.status === "deferred" }).then(
+    void actionAcceptZdAutoProposal({
+      supplierId,
+      proposalId: fresh.id,
+      edits,
+      acceptDeferred: fresh.status === "deferred",
+      requestKey: crypto.randomUUID(),
+    }).then(
       (r) => {
         if (!r.ok) {
           setPhase("review");
