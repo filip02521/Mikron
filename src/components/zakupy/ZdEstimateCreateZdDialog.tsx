@@ -382,6 +382,8 @@ export function ZdEstimateCreateZdDialog({
     const consumed = [...(consumedOrderIds ?? [])];
     const lineMetaSnap = lineMeta ?? null;
     const startedAt = Date.now();
+    // Jedno kliknięcie = jeden klucz: kopia żądania po zerwanym połączeniu nie tworzy drugiego ZD.
+    const submitKey = crypto.randomUUID();
     setProgressComplete(false);
     setProgressSnapshotOk(null);
     setProgressStartedAtMs(startedAt);
@@ -421,6 +423,7 @@ export function ZdEstimateCreateZdDialog({
           individualCatalogOrderIds: catalogIds,
           individualServiceOrderIds: serviceIdsForSubmit,
           consumedOrderIds: consumed,
+          requestKey: submitKey,
         });
       } catch {
         // Proxy ucina długie żądanie (ERR_EMPTY_RESPONSE), a serwer mógł już utworzyć ZD —
