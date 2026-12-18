@@ -8,6 +8,7 @@ import {
   ZD_DEFAULT_CUTOFF_TIME,
   parseZdAutoLevel,
   parseZdCutoffTime,
+  parseZdRateMode,
   type ZdSupplierOrderPolicyRow,
 } from "@/lib/data/zd-supplier-order-policy";
 import { ZD_SUPPLIER_ORDER_POLICY_CLASSIC } from "@/lib/orders/zd-demand-policy";
@@ -89,6 +90,9 @@ export async function loadZdAutomatSuppliers(): Promise<ZdAutomatSupplierRow[]> 
           autoProposals,
           autoLevel: Math.max(parseZdAutoLevel(p.auto_level), autoProposals ? 1 : 0) as ZdSupplierOrderPolicyRow["autoLevel"],
           cutoffTime: parseZdCutoffTime(p.cutoff_time) ?? ZD_DEFAULT_CUTOFF_TIME,
+          // Bez tego okno ustawień z tej tabeli startowało z „Max” i zapis cofał „Trend” (baza bez mig. 223: max).
+          rateMode: parseZdRateMode(p.rate_mode),
+          rateModeSince: p.rate_mode_since ? new Date(String(p.rate_mode_since)).toISOString() : null,
           updatedAt: p.updated_at ? new Date(String(p.updated_at)).toISOString() : null,
         }
       : { ...ZD_SUPPLIER_ORDER_POLICY_CLASSIC, supplierId: r.id, autoProposals: false, autoLevel: 0, cutoffTime: ZD_DEFAULT_CUTOFF_TIME, updatedAt: null };

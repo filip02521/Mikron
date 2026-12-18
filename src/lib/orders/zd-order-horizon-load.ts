@@ -13,6 +13,35 @@ import {
 import { resolveZdOrderHorizon, type ZdOrderHorizon } from "@/lib/orders/zd-order-horizon";
 import { quantilesFromSampleRows, selectSamplesForStats } from "@/lib/orders/delivery-stats-samples";
 import { loadSubiektLeadRowsBySupplier } from "@/lib/data/subiekt-automat-lead";
+import { createAdminClient } from "@/lib/db/admin";
+import { parseVacationPeriodRow, type VacationPeriod } from "@/lib/orders/vacations";
+
+/** Aktywne urlopy dostawców, które jeszcze trwają albo są przed nami. Błąd odczytu = bez urlopów (jak przed zmianą). */
+async function loadActiveVacationsBySupplier(
+  supplierIds: readonly string[],
+  todayKey: string
+): Promise<Map<string, VacationPeriod[]>> {
+  const out = new Map<string, VacationPeriod[]>();
+  if (supplierIds.length === 0) return out;
+  const { data, error } = await createAdminClient()
+    .from("vacations")
+    .select("supplier_id, start_date, end_date, last_order_date")
+    .in("supplier_id", [...supplierIds])
+    .eq("active", true)
+    .gte("end_date", todayKey);
+  if (error) {
+    console.error("[zd-order-horizon] urlopy dostawców", error);
+    return out;
+  }
+  for (const row of (data ?? []) as { supplier_id: string; start_date: string; end_date: string; last_order_date: string }[]) {
+    const period = parseVacationPeriodRow(row);
+    if (!period) continue;
+    const list = out.get(row.supplier_id) ?? [];
+    list.push(period);
+    out.set(row.supplier_id, list);
+  }
+  return out;
+}
 
 export async function loadZdOrderHorizons(input: {
   suppliers: readonly SupplierWithSchedule[];
@@ -28,6 +57,10 @@ export async function loadZdOrderHorizons(input: {
     console.error("[zd-order-horizon] ZD → FZ z Subiekta dla automatu", e);
     return new Map<string, never[]>();
   });
+  const vacationsBySupplierId = await loadActiveVacationsBySupplier(
+    input.suppliers.map((s) => s.id),
+    input.todayKey
+  );
   const out = new Map<string, ZdOrderHorizon>();
   for (const s of input.suppliers) {
     const stockDays = input.stockDaysBySupplierId.get(s.id);
@@ -45,6 +78,8 @@ export async function loadZdOrderHorizons(input: {
         onDemand: isSupplierOrderOnDemand(s),
         nextOrderDate: s.schedule?.computed_next_date ?? null,
         interval: resolveSupplierInterval(s.interval_raw, s.interval_weeks),
+        vacations: vacationsBySupplierId.get(s.id) ?? [],
+        location: s.location,
         lead: bucket ? { p50: bucket.p50, p90: bucket.p90, nOrders: bucket.nOrders, p90FirstReceipt: bucket.firstReceiptP90 } : null,
         automatLead: (() => {
           const rows = automatRows.get(s.id);

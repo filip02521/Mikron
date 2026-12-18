@@ -30,6 +30,8 @@ export type ZdAutoProposalLine = {
   /** Cel i korekta śledzenia sprzedaży w chwili propozycji — zapis ZD w historii jak z Kreatora. */
   celAtLink?: number | null;
   deltaAtLink?: number | null;
+  /** Mnożnik pamięci korekt zawarty w `zdUnits`; brak/null = bez (albo propozycja sprzed tego pola). */
+  patternFactor?: number | null;
   /** Bezpieczniki (zadanie 4) — linia z flagą wymaga akceptacji człowieka. */
   flags?: ZdProposalLineFlag[];
   /** Krótko, z liczbami, dlaczego bezpiecznik oznaczył linię (zadanie 4); brak = stara propozycja. */
@@ -46,11 +48,14 @@ export type ZdAutoProposalStatus = "pending" | "accepted" | "rejected" | "expire
  */
 export type ZdAutoProposalOrigin = "night" | "manual" | "review";
 
+/** Polityka zapisana w propozycji + ślad punktu zamówienia (ile linii czeka, bo zapasu starczy do kolejnej dostawy). */
+export type ZdAutoProposalPolicy = ZdSupplierOrderPolicy & { reorderSkipped?: number; reorderDays?: number };
+
 export type ZdAutoProposal = {
   id: string;
   supplierId: string;
   createdAt: string;
-  policy: ZdSupplierOrderPolicy;
+  policy: ZdAutoProposalPolicy;
   dataOd: string;
   dataDo: string;
   lines: ZdAutoProposalLine[];
@@ -91,7 +96,7 @@ type Row = {
   id: string;
   supplier_id: string;
   created_at: Date | string;
-  policy: ZdSupplierOrderPolicy;
+  policy: ZdAutoProposalPolicy;
   data_od: Date | string;
   data_do: Date | string;
   lines: ZdAutoProposalLine[];
@@ -210,7 +215,7 @@ const EXPIRE_OPEN_LEGACY_SQL = `UPDATE zd_auto_proposals SET status = 'expired',
 
 type ZdAutoProposalWrite = {
   supplierId: string;
-  policy: ZdSupplierOrderPolicy;
+  policy: ZdAutoProposalPolicy;
   dataOd: string;
   dataDo: string;
   lines: ZdAutoProposalLine[];

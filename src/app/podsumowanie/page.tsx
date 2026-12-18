@@ -21,7 +21,7 @@ import {
 } from "@/lib/stock-watch/data";
 import { warsawNowParts } from "@/lib/time/warsaw";
 import { listPendingZdAutoProposals } from "@/lib/data/zd-auto-proposals";
-import { listSuppliersWithZdLinkedToday } from "@/lib/data/zd-today-suppliers";
+import { listSuppliersWithZdLinkedToday, type ZdTodaySupplier } from "@/lib/data/zd-today-suppliers";
 import type { DailyZdProposal } from "@/components/summary/DailyZdProposals";
 import { loadZdAutomatDaily } from "@/lib/data/zd-automat-daily";
 import type { ZdAutomatDailyData } from "@/lib/orders/zd-automat-daily";
@@ -72,7 +72,7 @@ export default async function PodsumowaniePage() {
   let stockSignalBySupplierId: Record<string, StockWatchSupplierSignal> = {};
   let autoProposals: DailyZdProposal[] = [];
   let zdAutomat: ZdAutomatDailyData | null = null;
-  let zdTodaySupplierIds: string[] = [];
+  let zdTodaySuppliers: ZdTodaySupplier[] = [];
   const nowIso = new Date().toISOString();
 
   try {
@@ -101,7 +101,7 @@ export default async function PodsumowaniePage() {
           })
         : Promise.resolve([]),
     ]);
-    zdTodaySupplierIds = zdToday;
+    zdTodaySuppliers = zdToday;
     autoProposals = pendingProposals;
     zdAutomat = automat;
     offPlanSuppliers = offPlan;
@@ -148,7 +148,7 @@ export default async function PodsumowaniePage() {
           offPlanSuppliers={offPlanSuppliers}
           autoProposals={autoProposals}
           zdAutomat={zdAutomat}
-          zdTodaySupplierIds={zdTodaySupplierIds}
+          zdTodaySuppliers={zdTodaySuppliers}
           nowIso={nowIso}
           suppliers={suppliers}
           supplierDirectory={supplierDirectory}

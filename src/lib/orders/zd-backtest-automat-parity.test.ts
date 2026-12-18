@@ -158,8 +158,9 @@ describe("harmonogram prób automatu: backtest = nocny przebieg", () => {
 
   it("mini-ZD: bez reguły automat wysyła 1 × 1; z regułą je wstrzymuje, a pilne 1 × 1 nadal idą", () => {
     const policy = { kind: "automat" as const, targetDays: 25, cycleDays: 1, arrival: "first" as const };
-    const off = simulateZdBacktest(slowInput(), policy, { holdMini: false });
-    const on = simulateZdBacktest(slowInput(), policy, { log: true });
+    // Bez punktu zamówienia — test samej reguły mini-ZD (próg sam usuwa drobne ZD, patrz test niżej).
+    const off = simulateZdBacktest(slowInput(), policy, { holdMini: false, reorderPoint: false });
+    const on = simulateZdBacktest(slowInput(), policy, { log: true, reorderPoint: false });
     expect(off.sizes!.singleOne).toBeGreaterThan(3);
     expect(off.sizes!.held).toBe(0);
     expect(on.sizes!.held).toBeGreaterThan(0);
@@ -172,5 +173,15 @@ describe("harmonogram prób automatu: backtest = nocny przebieg", () => {
     let k = addDaysKey(START, on.attempts![held]!.t + 1);
     while (!isZdAutomatWorkday(k)) k = addDaysKey(k, 1);
     expect(addDaysKey(START, next.t)).toBe(k);
+  });
+
+  it("punkt zamówienia: drobne ZD „do celu” znikają, braków nie przybywa", () => {
+    const policy = { kind: "automat" as const, targetDays: 25, cycleDays: 1, arrival: "first" as const };
+    const off = simulateZdBacktest(slowInput(), policy, { holdMini: false, reorderPoint: false });
+    const on = simulateZdBacktest(slowInput(), policy, { holdMini: false });
+    expect(off.sizes!.singleOne).toBeGreaterThan(3);
+    expect(on.sizes!.singleOne).toBe(0);
+    expect(on.orders).toBeLessThan(off.orders);
+    expect(on.zeroShare!).toBeLessThanOrEqual(off.zeroShare!);
   });
 });

@@ -67,7 +67,7 @@ const LOCK_TTL_SEC = 45 * 60;
 export type ZdBacktestParams = { targetDays: number; cycleDays: number };
 
 export type ZdBacktestVariant = {
-  key: "kreator" | "automat" | "pessimistic";
+  key: "kreator" | "automat" | "pessimistic" | "trend";
   label: string;
   /** Opis ustawień wariantu („co 7 dni, cel 25 dni”). */
   settings: string;
@@ -80,8 +80,9 @@ export type ZdBacktestResult = {
    * 3: ustawienia dobiera backtest (`zdBacktestSearch`) — `params` = znalezione najlepsze, null = nic (za mało danych).
    * 4: automat próbuje jak nocny przebieg (po pustej / wstrzymanej mini-propozycji znów kolejnej nocy), mini-ZD
    *    bez pilnych wstrzymane; w metrykach epizody braku (`stockouts`) i wielkość ZD (`sizes`).
+   * 5: punkt zamówienia automatu (`zd-reorder-point.ts`) i wariant „trend” (mig. 223).
    */
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   period: { from: string; to: string };
   params: ZdBacktestParams | null;
   reality: { zeroShare: number | null; avgStock: number; cycleDays: number } & Partial<Omit<ZdBacktestReality, "zeroShare" | "avgStock">>;
@@ -738,6 +739,8 @@ export async function evaluateZdBacktest(
   const kreator = simulateZdBacktest(input, { kind: "kreator", days: kreatorDays, cycleDays: supplierCycle });
   const automat = params ? simulateZdBacktest(input, { kind: "automat", ...params, arrival: "first" }) : null;
   const pessimistic = params ? simulateZdBacktest(input, { kind: "automat", ...params, arrival: "full" }) : null;
+  // Porównanie reguły tempa (mig. 223) na tych samych ustawieniach — decyzja o przełączeniu dostawcy na „trend”.
+  const trend = params ? simulateZdBacktest(input, { kind: "automat", ...params, arrival: "first", rateMode: "trend" }) : null;
   const settings = params ? `${zdBacktestCycleText(params.cycleDays)}, cel ${params.targetDays} dni` : "";
   const variants: ZdBacktestVariant[] = [
     { key: "kreator", label: "Kreator dziś", settings: `${kreatorDays} dni sprzedaży, ${zdBacktestCycleText(supplierCycle)}`, metrics: kreator },
@@ -746,6 +749,9 @@ export async function evaluateZdBacktest(
           { key: "automat" as const, label: "Automat", settings, metrics: automat },
           { key: "pessimistic" as const, label: "Automat, opóźnione dostawy", settings: "towar dopiero z ostatnią dostawą zamówienia", metrics: pessimistic },
         ]
+      : []),
+    ...(trend
+      ? [{ key: "trend" as const, label: "Automat, tempo Trend", settings: `${settings}, górki z 30 dni ograniczone do średniej 60 dni`, metrics: trend }]
       : []),
   ];
   const active = products.filter((p) => p.active);
@@ -804,7 +810,7 @@ export async function evaluateZdBacktest(
 
   const round1 = (v: number | null) => (v == null ? null : Math.round(v * 10) / 10);
   return {
-    version: 4,
+    version: 5,
     period: { from: simStart, to: simEnd },
     params,
     reality: { ...reality, cycleDays: supplierCycle },

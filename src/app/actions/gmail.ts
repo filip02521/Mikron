@@ -3,6 +3,7 @@
 // Wysyłka z Gmaila zalogowanej osoby (OAuth gmail.send) — zawsze „jako ja”, nigdy w czyimś imieniu.
 // Odczyt (gmail.readonly) — wątki wysłanych ZD (karta dostawcy); maile od dostawców — Poczta dostawców (supplier-mail).
 import { revalidatePath } from "next/cache";
+import { oncePerRequest, requestKey } from "@/lib/once-per-request";
 import {
   getSessionUser,
   getSessionUserForMutation,
@@ -154,7 +155,15 @@ const sendingDokIds = new Set<number>();
  * ZD → mail do dostawcy z Gmaila użytkownika. Załącznik: formularz dostawcy (Wiedent, Sirona…)
  * albo wydruk ZD z Subiekta z terminem realizacji na dziś (nasz termin dostawy ustawia się po wysyłce).
  */
-export async function actionSendZdToSupplier(input: {
+export async function actionSendZdToSupplier(
+  input: Parameters<typeof sendZdToSupplier>[0] & { requestKey?: string | null }
+): Promise<SendZdToSupplierResult> {
+  // Powtórzone żądanie (zerwane połączenie) czeka na wynik pierwszego, zamiast odbić się od `sendingDokIds`.
+  const user = await requireZdEstimateAdmin("mutate");
+  return oncePerRequest(`zd-mail:${user.id}`, requestKey(input.requestKey), () => sendZdToSupplier(input));
+}
+
+async function sendZdToSupplier(input: {
   dokId: number;
   supplierId: string;
   to: string;

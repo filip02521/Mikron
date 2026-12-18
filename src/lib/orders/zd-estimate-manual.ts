@@ -79,6 +79,8 @@ export type ManualZdEstimateLine = {
   salesProfile?: ZdSalesProfileLineMeta;
   /** Strategia testowa: średnia 90 d podniosła tempo (szt / dzień przed i po). */
   demandFloor?: { sales90: number; rateBefore: number; rateAfter: number };
+  /** Tryb tempa „trend” (mig. 223): górka z okna ograniczona do średniej 60 d (szt / dzień przed i po). */
+  demandCap?: { sales60: number; sales90: number; rateBefore: number; rateAfter: number };
   /** Dni braku w oknie (historia stanów): sprzedaż przeliczona na dni ze stanem. */
   stockoutAdjust?: import("@/lib/stock-watch/stock-history").StockoutAdjustMeta;
   /** Zaległe otwarte ZD (po terminie) odjęte od „w drodze” — jednostki dokumentu i dokumenty. */
@@ -442,6 +444,9 @@ export function mapZdEstimateLineToManual(
       : {}),
     ...((line as { demandFloor?: ManualZdEstimateLine["demandFloor"] }).demandFloor
       ? { demandFloor: (line as { demandFloor?: ManualZdEstimateLine["demandFloor"] }).demandFloor }
+      : {}),
+    ...((line as { demandCap?: ManualZdEstimateLine["demandCap"] }).demandCap
+      ? { demandCap: (line as { demandCap?: ManualZdEstimateLine["demandCap"] }).demandCap }
       : {}),
     ...((line as { staleOpenZd?: ManualZdEstimateLine["staleOpenZd"] }).staleOpenZd
       ? { staleOpenZd: (line as { staleOpenZd?: ManualZdEstimateLine["staleOpenZd"] }).staleOpenZd }

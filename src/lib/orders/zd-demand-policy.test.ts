@@ -7,8 +7,65 @@ import {
   effectiveDniZapasu,
   sales90FromProfile,
   ZD_SUPPLIER_ORDER_POLICY_CLASSIC,
+  zdStrategyRate,
   type ZdSupplierOrderPolicy,
 } from "./zd-demand-policy";
+import { zdBacktestDecideOrder } from "./zd-backtest";
+import { policyForBoostPreset } from "./zd-estimate-boost-presets";
+
+describe("tempo strategii (zdStrategyRate)", () => {
+  const exa = { windowRate: 112 / 30, sales90: 73 + 54 + 112, sales60: 54 + 112 };
+  it("max: wyższe z okna i średniej 90 d (jak dotąd)", () => {
+    expect(zdStrategyRate({ mode: "max", ...exa })).toBeCloseTo(112 / 30, 6);
+    expect(zdStrategyRate({ mode: undefined, ...exa })).toBeCloseTo(112 / 30, 6);
+  });
+  it("trend: górka z 30 d najwyżej do średniej 60 d", () => {
+    expect(zdStrategyRate({ mode: "trend", ...exa })).toBeCloseTo(166 / 60, 6);
+  });
+  it("trend: nigdy poniżej średniej 90 d", () => {
+    expect(zdStrategyRate({ mode: "trend", windowRate: 1, sales90: 180, sales60: 60 })).toBeCloseTo(2, 6);
+  });
+  it("trend: okno niższe niż 60 d zostaje (nie podnosi)", () => {
+    expect(zdStrategyRate({ mode: "trend", windowRate: 2.5, sales90: 180, sales60: 180 })).toBeCloseTo(2.5, 6);
+  });
+  it("trend: wzrost, nowość i dni braku — pełne okno", () => {
+    for (const extra of [{ profileKind: "rising" }, { profileKind: "new" }, { stockoutApplied: true }]) {
+      expect(zdStrategyRate({ mode: "trend", ...exa, ...extra })).toBeCloseTo(112 / 30, 6);
+    }
+  });
+  it("trend bez 60 d (pary i komplety w silniku) — jak „max”", () => {
+    expect(zdStrategyRate({ mode: "trend", ...exa, sales60: null })).toBeCloseTo(112 / 30, 6);
+  });
+  it("bez profilu — tempo z okna", () => {
+    expect(zdStrategyRate({ mode: "trend", windowRate: 3, sales90: null, sales60: null })).toBe(3);
+  });
+  it("silikon X (dostawca B, 14.12.2026): max 102 szt, trend wyraźnie mniej", () => {
+    const decide = (rateMode: "max" | "trend") =>
+      zdBacktestDecideOrder({
+        strategy: "max30_90",
+        rateMode,
+        windowDays: 30,
+        dniZapasu: 40,
+        seenWindow: 112,
+        prosbaWindow: 0,
+        floorGross: [73, 54, 112],
+        floorProsba: [0, 0, 0],
+        profileHistory: [60, 70, 55, 65, 72, 58, 61, 66, 70],
+        stockout: null,
+        dostepne: 69,
+        onOrder: 0,
+        trackPolicy: policyForBoostPreset("gentle"),
+        lastOrder: null,
+        nowMs: Date.parse("2026-12-14T05:30:00Z"),
+        minStock: 0,
+      });
+    const max = decide("max");
+    const trend = decide("trend");
+    expect(max.pieces).toBe(102);
+    expect(trend.rate).toBeCloseTo(166 / 60, 6);
+    expect(trend.pieces).toBeLessThan(70);
+  });
+});
 import { zdProsbaFloorWindowRanges, zdProsbaPiecesByFloorWindow } from "./zd-sales-profile";
 
 const test: ZdSupplierOrderPolicy = { strategy: "max30_90", targetDays: 21, cycleDays: 3 };

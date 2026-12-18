@@ -40,13 +40,31 @@ describe("fetchZdSupplierOrderPolicy", () => {
     expect(p).toMatchObject({ autoProposals: true, autoLevel: 2, cutoffTime: "10:00", cycleDays: 7 });
   });
 
-  it("baza bez migracji 194: strategia działa, propozycje = stopień 1, odcięcie 14:00", async () => {
+  it("czyta tryb tempa (mig. 223); brak wartości = max", async () => {
+    queryMock.mockResolvedValueOnce({ rows: [{ ...row, rate_mode: "trend", rate_mode_since: "2026-12-14T08:00:00Z" }] });
+    expect(await fetchZdSupplierOrderPolicy("s1")).toMatchObject({ rateMode: "trend", rateModeSince: "2026-12-14T08:00:00.000Z" });
+    queryMock.mockResolvedValueOnce({ rows: [{ ...row }] });
+    expect(await fetchZdSupplierOrderPolicy("s1")).toMatchObject({ rateMode: "max", rateModeSince: null });
+  });
+
+  it("baza bez migracji 223: tryb max, reszta czytana jak dotąd", async () => {
     queryMock
-      .mockRejectedValueOnce(Object.assign(new Error("column auto_level does not exist"), { code: "42703" }))
+      .mockRejectedValueOnce(Object.assign(new Error("column rate_mode does not exist"), { code: "42703" }))
+      .mockResolvedValueOnce({ rows: [{ ...row, auto_proposals: true, auto_level: 2, cutoff_time: "10:00:00" }] });
+    const p = await fetchZdSupplierOrderPolicy("s1");
+    expect(p).toMatchObject({ rateMode: "max", autoLevel: 2, cutoffTime: "10:00" });
+    expect(queryMock.mock.calls[1][0]).not.toContain("rate_mode");
+  });
+
+  it("baza bez migracji 194: strategia działa, propozycje = stopień 1, odcięcie 14:00", async () => {
+    const missing = () => Object.assign(new Error("column does not exist"), { code: "42703" });
+    queryMock
+      .mockRejectedValueOnce(missing())
+      .mockRejectedValueOnce(missing())
       .mockResolvedValueOnce({ rows: [{ ...row, auto_proposals: true }] });
     const p = await fetchZdSupplierOrderPolicy("s1");
     expect(p).toMatchObject({ strategy: "max30_90", autoLevel: 1, cutoffTime: "14:00" });
-    expect(queryMock.mock.calls[1][0]).not.toContain("auto_level");
+    expect(queryMock.mock.calls[2][0]).not.toContain("auto_level");
   });
 
   it("inny błąd bazy leci dalej", async () => {

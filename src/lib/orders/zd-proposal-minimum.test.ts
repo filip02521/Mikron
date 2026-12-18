@@ -349,4 +349,15 @@ describe("zdProposalMinimumNotice", () => {
     const items = zdProposalMinimumNotice(p({ supplierTerms: { minOrderValue: 200, minOrderCurrency: "EUR", freeShippingThreshold: null } }));
     expect(items).toEqual([{ tone: "muted", text: "Minimum dostawcy 200 EUR - nie porównuję z wartością w zł." }]);
   });
+
+  it("punkt zamówienia: ile pozycji czeka poza propozycją", () => {
+    const base = p({ supplierTerms: null });
+    const items = zdProposalMinimumNotice({
+      ...base,
+      policy: { strategy: "max30_90", targetDays: 21, cycleDays: 2, reorderSkipped: 3, reorderDays: 6.5 },
+    });
+    expect(items).toEqual([
+      { tone: "muted", text: "3 pozycje poza propozycją - zapasu starczy do kolejnej dostawy (ponad 7 dni). Widać je w Kreatorze." },
+    ]);
+  });
 });

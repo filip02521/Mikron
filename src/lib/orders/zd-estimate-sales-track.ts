@@ -96,9 +96,10 @@ const DELTA_EPS = 1e-9;
 
 export const SALES_TRACK_REASON_SHORT: Record<SalesTrackReason, string> = {
   thin_cover: "cienkie pokrycie",
-  sell_through: "wysoka sprzedaż",
+  // Udział sprzedaży w (sprzedaż + stan), nie poziom sprzedaży — „wysoka sprzedaż” myliła przy małych liczbach.
+  sell_through: "stan szybko schodzi",
   fat_cover: "grube pokrycie",
-  low_sell_through: "niska sprzedaż",
+  low_sell_through: "stan schodzi wolno",
   dead_stock: "brak sprzedaży",
   history_slow: "wolne po ZD",
   sales_spike: "skok sprzedaży",
@@ -677,9 +678,9 @@ export function formatSalesTrackHint(
 
   const bits: string[] = [];
   if (adj.reasons.includes("thin_cover")) bits.push("cienkie pokrycie");
-  if (adj.reasons.includes("sell_through")) bits.push("wysoka sprzedaż");
+  if (adj.reasons.includes("sell_through")) bits.push(SALES_TRACK_REASON_SHORT.sell_through);
   if (adj.reasons.includes("fat_cover")) bits.push("grube pokrycie");
-  if (adj.reasons.includes("low_sell_through")) bits.push("niska sprzedaż");
+  if (adj.reasons.includes("low_sell_through")) bits.push(SALES_TRACK_REASON_SHORT.low_sell_through);
   if (adj.reasons.includes("dead_stock")) bits.push("brak sprzedaży");
   if (adj.reasons.includes("history_slow")) bits.push("wolne po ZD");
   if (adj.reasons.includes("sales_spike")) bits.push("skok sprzedaży");

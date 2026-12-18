@@ -85,6 +85,39 @@ export function zdLineDecisionPattern(rows: readonly ZdLineDecisionRow[]): ZdLin
   return null;
 }
 
+/**
+ * ZD z Kreatora, które odpowiada na propozycję automatu: propozycją jest lista automatu, nie lista Kreatora.
+ * 14.12.2026 dostawca B — automat silikon X 103, Kreator na oknie 90 d 51, ZD 51; dziennik zapisał „51 → 51”
+ * i pamięć korekt nie dowiedziała się, że automat dał dwa razy za dużo. Pozycje automatu, których nie ma na ZD,
+ * idą jako zdjęte (final 0); dopisane w Kreatorze — bez propozycji (null). `patternFactor` z linii automatu
+ * (silnik nakłada pamięć korekt także nocą), żeby stosunek liczył się do surowej propozycji jak w Kreatorze.
+ * Wołający podaje bieżącą listę propozycji (`lines`, po ewentualnym przeliczeniu w panelu) — to jest to,
+ * co automat wysłałby w chwili tworzenia ZD.
+ */
+export function zdLineDecisionsAgainstProposal(
+  created: readonly { twId: number; symbol?: string | null; nazwa?: string | null; finalUnits: number }[],
+  proposal: readonly { twId: number; symbol: string; nazwa: string; zdUnits: number; patternFactor?: number | null }[]
+): ZdLineDecisionInput[] {
+  const factor = (v: number | null | undefined) => (v != null && Number.isFinite(v) && v > 0 && v <= 100 ? v : null);
+  const byTw = new Map(proposal.map((l) => [Math.trunc(l.twId), l]));
+  const out: ZdLineDecisionInput[] = created.map((c) => {
+    const p = byTw.get(Math.trunc(c.twId));
+    byTw.delete(Math.trunc(c.twId));
+    return {
+      twId: c.twId,
+      symbol: c.symbol ?? p?.symbol ?? null,
+      nazwa: c.nazwa ?? p?.nazwa ?? null,
+      proposedUnits: p && p.zdUnits > 0 ? p.zdUnits : null,
+      finalUnits: c.finalUnits,
+      patternFactor: p && p.zdUnits > 0 ? factor(p.patternFactor) : null,
+    };
+  });
+  for (const p of byTw.values()) {
+    if (p.zdUnits > 0) out.push({ twId: p.twId, symbol: p.symbol, nazwa: p.nazwa, proposedUnits: p.zdUnits, finalUnits: 0, patternFactor: factor(p.patternFactor) });
+  }
+  return out;
+}
+
 export type ZdLineDecisionCorrection = {
   /** % jednostek propozycji zmienionych (|ZD − propozycja| / propozycja), wartościowo gdy znane ceny. */
   pct: number | null;
@@ -198,6 +231,11 @@ export async function loadZdLineDecisionsForPeriod(input: {
 export async function loadZdLineDecisionPatterns(input: {
   supplierId: string;
   twIds: readonly number[];
+  /**
+   * Tylko decyzje od tej chwili (ISO) — zmiana reguły tempa (mig. 223): korekty z poprzedniej reguły
+   * mnożyłyby nową listę drugi raz. Brak = cała historia.
+   */
+  since?: string | null;
 }): Promise<Map<number, ZdLineDecisionPattern>> {
   const ids = [...new Set(input.twIds.map((x) => Math.trunc(Number(x) || 0)).filter((x) => x > 0))];
   const out = new Map<number, ZdLineDecisionPattern>();
@@ -216,9 +254,10 @@ export async function loadZdLineDecisionPatterns(input: {
               row_number() OVER (PARTITION BY d.subiekt_tw_id ORDER BY d.decided_at DESC, d.id DESC) AS rn
          FROM zd_line_decisions d
         WHERE d.supplier_id = $1 AND d.subiekt_tw_id = ANY($2::int[]) AND d.proposed_units > 0
+          AND ($4::timestamptz IS NULL OR d.decided_at >= $4::timestamptz)
      ) t WHERE rn <= $3
      ORDER BY tw, rn`,
-    [input.supplierId, ids, ZD_LINE_PATTERN_WINDOW * 2]
+    [input.supplierId, ids, ZD_LINE_PATTERN_WINDOW * 2, input.since ?? null]
   );
   const byTw = new Map<number, ZdLineDecisionRow[]>();
   for (const r of res.rows) {

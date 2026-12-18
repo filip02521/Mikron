@@ -36,6 +36,7 @@ import {
   type ZdPackOrderQty,
 } from "@/lib/orders/zd-estimate-packaging";
 import { zdEstimateDaysOfCover } from "@/lib/orders/zd-estimate-sort";
+import { ZD_CAN_WAIT_TITLE, zdLineCanWait } from "@/lib/orders/zd-reorder-point";
 import { SCROLL_LOCK_ALLOW_ATTR, useBodyScrollLock } from "@/lib/ui/page-scroll-lock";
 import { sidePanelBackdropClass, sidePanelCloseButtonClass, sidePanelHeaderClass } from "@/lib/ui/surfaces";
 import { useAnimatedClose } from "@/lib/ui/use-animated-close";
@@ -216,6 +217,7 @@ export function ZdEstimateProductCard({
   minStockSzt,
   overrideZdUnits,
   leadDays,
+  reorderDays = null,
   salesWindow = null,
   comparePieces = null,
   supplierName,
@@ -236,6 +238,8 @@ export function ZdEstimateProductCard({
   minStockSzt?: number | null;
   overrideZdUnits?: number | null;
   leadDays?: number | null;
+  /** Dni do dostawy z kolejnego zamówienia (+ bufor) — znacznik „może poczekać”; null = nie liczymy. */
+  reorderDays?: number | null;
   /** Okno sprzedaży tego Policz (domyślny zakres osi „Ruch towaru”). */
   salesWindow?: { dataOd: string; dataDo: string } | null;
   /** Strategia testowa: sztuki wg „jak dotąd” (null = bez porównania). */
@@ -396,6 +400,18 @@ export function ZdEstimateProductCard({
   const pair = line.pair?.role === "pack" && !line.pair.partnerMissing ? line.pair : null;
   const days = zdEstimateDaysOfCover(line);
   const lead = leadDays != null && leadDays > 0 ? leadDays : null;
+  const canWait =
+    !status.excluded &&
+    !line.pair &&
+    !line.bom &&
+    zdLineCanWait({
+      orderPieces: qty.piecesArriving,
+      positionPieces: (Number(line.dostepne) || 0) + Math.max(0, openZdPieces),
+      ratePerDay: Number(line.sprzedazDziennie) || 0,
+      minStockPieces: minStockSzt ?? 0,
+      prosbaPieces: extraPieces,
+      reorderDays,
+    });
   const preview = qty.piecesNeeded > 0 ? formatZdPackDialogPreview(qty) : null;
   const shownUnits = overrideZdUnits != null && Number.isFinite(overrideZdUnits) ? Math.trunc(overrideZdUnits) : qty.zdUnits;
   const steps = explainZdOrderQty({
@@ -487,6 +503,11 @@ export function ZdEstimateProductCard({
                 {status.onRequest ? <Badge variant="warning">tylko na prośbę</Badge> : null}
                 {status.excluded ? <Badge variant="default">wykluczony</Badge> : null}
                 {minStockSzt != null && minStockSzt > 0 ? <Badge variant="default">minimum {formatQty(minStockSzt)} szt</Badge> : null}
+                {canWait ? (
+                  <span title={ZD_CAN_WAIT_TITLE}>
+                    <Badge variant="default">może poczekać</Badge>
+                  </span>
+                ) : null}
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1">

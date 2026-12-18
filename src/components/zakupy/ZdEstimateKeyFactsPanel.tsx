@@ -13,10 +13,12 @@ import type { OrderInterval } from "@/lib/orders/dates";
 import {
   zdCoverageNeed,
   zdIntervalLabel,
+  zdLeadSourceNote,
   zdNextOrderDistance,
   zdNextOrderFact,
   zdStockDayPresets,
 } from "@/lib/orders/zd-estimate-key-facts";
+import type { ZdSupplierTiming } from "@/lib/orders/zd-order-horizon";
 import { zdEstimateScopeKindLabel } from "@/lib/orders/zd-estimate-ui-copy";
 import { panelChoiceChipClass, panelChoiceChipIdleClass, panelChoiceChipSelectedClass } from "@/lib/ui/ontime-theme";
 
@@ -181,6 +183,7 @@ export function ZdEstimateKeyFactsPanel({
   canEditStock,
   listComputed,
   leadDays,
+  supplierTiming = null,
   dataOd,
   dataDo,
 }: {
@@ -202,6 +205,8 @@ export function ZdEstimateKeyFactsPanel({
   canEditStock: boolean;
   listComputed: boolean;
   leadDays: number | null;
+  /** Z Policz: skąd czas dostawy i czy kolejne zamówienie przesunął urlop dostawcy. */
+  supplierTiming?: ZdSupplierTiming | null;
   dataOd: string;
   dataDo: string;
 }) {
@@ -211,7 +216,10 @@ export function ZdEstimateKeyFactsPanel({
   const hasSupplier = Boolean(supplierId);
   const next = hasSupplier ? zdNextOrderFact({ todayKey, computedNextDate, onDemand: orderOnDemand }) : null;
   const intervalText = zdIntervalLabel(interval);
-  const coverage = next ? zdCoverageNeed({ next, interval, leadDays, stockDays }) : null;
+  const vacation = supplierTiming?.nextOrderVacation ?? null;
+  const coverage = next
+    ? zdCoverageNeed({ next, interval, leadDays, stockDays, vacationNextDays: vacation ? supplierTiming!.nextOrderDays : null })
+    : null;
   const windowDays = Math.round((Date.parse(dataDo) - Date.parse(dataOd)) / 86_400_000) + 1;
   const setDays = (n: number) => {
     setEditing(false);
@@ -334,7 +342,7 @@ export function ZdEstimateKeyFactsPanel({
           ) : null}
         </Fact>
 
-        <Fact label="Dostawa trwa" sub={leadDays != null ? "zwykle, z historii dostaw" : "brak historii dostaw"}>
+        <Fact label="Dostawa trwa" sub={zdLeadSourceNote(supplierTiming?.leadSource ?? null, leadDays != null)}>
           {leadDays != null ? (
             <span>
               ~{leadDays} {dayWord(leadDays)}
@@ -371,6 +379,11 @@ export function ZdEstimateKeyFactsPanel({
             <span className="font-medium">Zapas {stockDays} {dayWord(stockDays)} nie starczy do kolejnej dostawy.</span>{" "}
             <span className="text-amber-800">
               Kolejne zamówienie za {coverage.untilNextDays} {dayWord(coverage.untilNextDays)}
+              {coverage.afterVacation && vacation
+                ? vacation.note === "PRZESUNIETE_PO"
+                  ? ` (po urlopie dostawcy do ${plShort(vacation.vacationEnd)})`
+                  : ` (przed urlopem dostawcy)`
+                : ""}
               {leadDays != null ? ` + dostawa ~${leadDays} ${dayWord(leadDays)}` : ""} = {coverage.needDays} {dayWord(coverage.needDays)}.
             </span>
           </p>

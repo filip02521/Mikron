@@ -49,7 +49,7 @@ import {
   formatPostCreateCandidatesHint,
   ZD_ESTIMATE_UI,
 } from "@/lib/orders/zd-estimate-ui-copy";
-import { buildSupplierContactUi } from "@/lib/orders/supplier-contact";
+import { buildSupplierContactUi, zdOrderGoesByMail } from "@/lib/orders/supplier-contact";
 import { supplierCardsHref, supplierHubContextForRole } from "@/lib/supplier-hub";
 import { copyTextToClipboard } from "@/lib/ui/copy-text-to-clipboard";
 import { userFacingErrorTextFromMessage } from "@/lib/ui/user-facing-error";
@@ -356,6 +356,7 @@ export function ZdEstimatePostCreatePanel({
     session.dokNrPelny?.trim() || ZD_ESTIMATE_UI.postCreateDokUnconfirmed;
   const needLink = postCreateNeedsHistoryLink(session);
   const contactUi = buildSupplierContactUi(notes, mails, extraInfo);
+  const orderByMail = zdOrderGoesByMail(contactUi.methodKind);
   const email =
     contactUi.email ??
     (contactUi.contactLink?.kind === "mailto"
@@ -499,7 +500,11 @@ export function ZdEstimatePostCreatePanel({
     <div className="space-y-2">
       {contactError ? <p className="text-sm text-amber-900">{contactError}</p> : null}
       <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200/80">
-        {!email
+        {!orderByMail
+          ? contactUi.methodKind === "web"
+            ? `${session.supplierName} zamawiamy przez stronę dostawcy - złóż tam zamówienie wg listy poniżej.`
+            : `${session.supplierName} zamawiamy telefonicznie - zamów wg listy poniżej.`
+          : !email
           ? `${session.supplierName} nie ma na karcie adresu do zamówień - zamów jak zwykle (portal, telefon).`
           : gmail?.configured && !gmailEmail
             ? "Twój Gmail nie jest połączony z OnTime - wyślij ze swojej poczty albo połącz Gmaila (nowa karta) i wróć tutaj."
@@ -519,7 +524,7 @@ export function ZdEstimatePostCreatePanel({
         </a>
       ) : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {mailtoSeed ? (
+        {mailtoSeed && orderByMail ? (
           <a
             href={mailtoSeed.href}
             className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-md bg-card px-4 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 sm:w-auto"
@@ -782,13 +787,13 @@ export function ZdEstimatePostCreatePanel({
           ) : (
             <ZdSendWorkspace
               // Wcześniejsza wysyłka dociera asynchronicznie — okno musi ją pokazać, a nie pusty formularz.
-              key={`${session.dokId}|${gmailEmail ?? "-"}|${email ?? "-"}|${previousSend ? "sent" : "new"}`}
+              key={`${session.dokId}|${gmailEmail ?? "-"}|${email ?? "-"}|${orderByMail ? "mail" : "inna"}|${previousSend ? "sent" : "new"}`}
               dokId={session.dokId}
               supplierId={session.supplierId}
               supplierName={session.supplierName}
               previewOnly={previewOnly}
               // Wysyłka z OnTime tylko z połączonym Gmailem i adresem dostawcy; inaczej tryb ręczny (portal, telefon).
-              gmail={canGmailCompose && gmailEmail && email ? { email: gmailEmail, signature: gmail.signature } : null}
+              gmail={canGmailCompose && gmailEmail && email && orderByMail ? { email: gmailEmail, signature: gmail.signature } : null}
               toSeed={email ?? ""}
               subjectSeed={mailtoSeed?.subject ?? (session.dokNrPelny?.trim() || "ZD")}
               bodySeed={mailtoSeed?.body ?? ""}
