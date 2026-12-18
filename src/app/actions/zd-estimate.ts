@@ -1,6 +1,7 @@
 "use server";
 
 import { isUndefinedTableError, query } from "@/lib/db/pool";
+import { oncePerRequest, requestKey } from "@/lib/once-per-request";
 import {
   detectOnRequestPattern,
   isOnRequestDeliveryArrived,
@@ -1882,7 +1883,15 @@ export async function actionGetZdAutoProposalProsby(input: {
 /** Szybka blokada w procesie; właściwa jest w bazie (claimZdAutoProposalCreate). */
 const acceptingProposalIds = new Set<string>();
 
-export async function actionAcceptZdAutoProposal(input: {
+/** Akceptacja propozycji automatu. `requestKey` jak w `actionCreateZdFromEstimate`. */
+export async function actionAcceptZdAutoProposal(
+  input: Parameters<typeof acceptZdAutoProposal>[0] & { requestKey?: string | null }
+): ReturnType<typeof acceptZdAutoProposal> {
+  const user = await requireZdEstimateAdmin("mutate");
+  return oncePerRequest(`zd-accept:${user.id}`, requestKey(input.requestKey), () => acceptZdAutoProposal(input));
+}
+
+async function acceptZdAutoProposal(input: {
   supplierId: string;
   proposalId: string;
   /** Korekty z panelu: twId → jednostki ZD (0 = usuń); tylko towary z propozycji. */
@@ -4093,7 +4102,15 @@ export type ZdEstimateCreateZdResult =
  * kontrahentId zawsze z DB po supplierId — nie z klienta.
  * Nie oznacza próśb ani planu — to decyzja w panelu po create.
  */
-export async function actionCreateZdFromEstimate(input: {
+/** Utwórz ZD z Kreatora. `requestKey` jednego kliknięcia: powtórzone żądanie (zerwane połączenie) nie tworzy drugiego ZD. */
+export async function actionCreateZdFromEstimate(
+  input: Parameters<typeof createZdFromEstimate>[0] & { requestKey?: string | null }
+): Promise<ZdEstimateCreateZdResult> {
+  const user = await requireZdEstimateAdmin("mutate");
+  return oncePerRequest(`zd-create:${user.id}`, requestKey(input.requestKey), () => createZdFromEstimate(input));
+}
+
+async function createZdFromEstimate(input: {
   supplierId: string;
   uwagi?: string | null;
   scopeMode?: ZdEstimateSnapshotScopeMode | null;

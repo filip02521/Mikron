@@ -553,6 +553,7 @@ export function ZdSendWorkspace({
           extraFiles: extras.map((x) => x.file),
           primaryOverride: manualPrimary?.file,
           ...merged,
+          requestKey: crypto.randomUUID(),
         }).catch((e: unknown) => ({
           ok: false as const,
           message: userFacingErrorTextFromMessage(e instanceof Error ? e.message : String(e), "Nie udało się wysłać zamówienia."),
