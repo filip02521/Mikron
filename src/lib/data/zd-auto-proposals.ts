@@ -586,3 +586,19 @@ export async function reconcileUnconfirmedZdAutoProposals(todayKey: string): Pro
   }
   return out;
 }
+
+/**
+ * Otwarte propozycje automatu (czekające i odłożone) od dnia `since` dla wszystkich dostawców — odczyt dla organizacji AI
+ * (GET /api/firma/automat). Tylko SELECT; nazwa dostawcy z `suppliers`.
+ */
+export async function listOpenZdAutoProposalsSince(
+  since: string,
+  limit = 100
+): Promise<Array<ZdAutoProposal & { supplierName: string | null }>> {
+  const res = await query<Row & { supplier_name: string | null }>(
+    `SELECT p.*, (SELECT s.name FROM suppliers s WHERE s.id = p.supplier_id) AS supplier_name
+       FROM (${SELECT} WHERE status IN ('pending', 'deferred') AND created_at >= $1::date ORDER BY created_at DESC LIMIT $2) p`,
+    [since, Math.min(500, Math.max(1, Math.trunc(limit)))]
+  );
+  return res.rows.map((r) => ({ ...map(r), supplierName: r.supplier_name ?? null }));
+}
