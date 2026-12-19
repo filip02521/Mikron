@@ -24,6 +24,8 @@ predicate isAuthFunction(string fnName) {
     "requireSupplierManagement",
     "requireSubiektLookup",
     "authorizeCronRequest",
+    // Organizacja AI działu dostaw: osobny token tylko do odczytu (src/lib/services/firma-auth.ts)
+    "authorizeFirmaRequest",
     "authorizeHealthRequest",
     // Lokalne sesje (post-Supabase): walidacja cookie ontime_session
     "validateSession"
