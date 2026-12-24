@@ -30,7 +30,7 @@ describe("widoki /api/firma", () => {
     const view = vi.spyOn(FIRMA_VIEWS, "prosby").mockResolvedValue({ razem: 0 });
     const res = await call("prosby", TOKEN, "?dostawca=%20Import%20Med%20&limit=9999");
     expect(await res.json()).toMatchObject({ widok: "prosby", razem: 0, odczytano: expect.stringMatching(/^\d{4}-\d\d-\d\d \d\d:\d\d$/) });
-    expect(view).toHaveBeenCalledWith({ dostawca: "import med", q: "", limit: 200 });
+    expect(view).toHaveBeenCalledWith({ dostawca: "import med", q: "", limit: 200, tabela: "", id: "" });
     for (const zly of ["usun", "constructor", "__proto__"]) expect((await call(zly)).status).toBe(404);
   });
 

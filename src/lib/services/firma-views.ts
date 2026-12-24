@@ -6,11 +6,12 @@ import { fetchUpcomingDeliveries } from "@/lib/data/upcoming-deliveries";
 import { fetchZdSupplierOrderPolicy } from "@/lib/data/zd-supplier-order-policy";
 import { listSuppliersWithZdLinkedToday } from "@/lib/data/zd-today-suppliers";
 import { loadDhlShipments } from "@/lib/customs/dhl-data";
-import { query } from "@/lib/db/pool";
 import { inquiryNeedsAttention } from "@/lib/department-board/supplier-inquiry";
 import type { WeekDayPlan } from "@/lib/orders/summary-workspace";
 import { getLatestStockWatchRun, listStockWatchItems, listStockWatchSupplierOrders } from "@/lib/stock-watch/data";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { FIRMA_DATA_VIEWS, odprawySzczegoly } from "@/lib/services/firma-data-views";
+import { cut, has, parseFirmaParams, type FirmaParams } from "@/lib/services/firma-params";
 import { warsawNowParts } from "@/lib/time/warsaw";
 import type { IndividualOrder } from "@/types/database";
 
@@ -19,26 +20,7 @@ import type { IndividualOrder } from "@/types/database";
  * Nie wołać stąd funkcji ekranów, które przy okazji zapisują: `fetchVerificationOrders`, `fetchDepartmentBoard` (zamyka
  * stare pytania), `ensureGadkiSite`, `runOrderMaintenanceBeforePageLoad`. Pilnuje tego `scripts/verify-firma-readonly.ts`.
  */
-export type FirmaParams = { dostawca: string; q: string; limit: number };
-
-const LIMIT_DEFAULT = 40;
-const LIMIT_MAX = 200;
-
-export function parseFirmaParams(search: URLSearchParams): FirmaParams {
-  const text = (key: string) => (search.get(key) ?? "").trim().slice(0, 100).toLocaleLowerCase("pl");
-  const limit = Number(search.get("limit"));
-  return {
-    dostawca: text("dostawca"),
-    q: text("q"),
-    limit: Number.isInteger(limit) && limit > 0 ? Math.min(limit, LIMIT_MAX) : LIMIT_DEFAULT,
-  };
-}
-
-const has = (needle: string, ...values: Array<string | null | undefined>) =>
-  !needle || values.some((v) => v?.toLocaleLowerCase("pl").includes(needle));
-
-/** Ucięta lista zawsze mówi, ile było całości: inaczej brak na liście wygląda jak brak w systemie. */
-const cut = <T>(rows: T[], limit: number) => ({ razem: rows.length, pokazano: Math.min(rows.length, limit), lista: rows.slice(0, limit) });
+export { parseFirmaParams, type FirmaParams };
 
 const warsawTime = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Warsaw", dateStyle: "short", timeStyle: "short" });
 
@@ -54,6 +36,9 @@ const addDays = (dateKey: string, days: number) =>
 
 type BoardAuthorLike = { role?: string | null; sales_person?: { name: string } | null } | null | undefined;
 const author = (a: BoardAuthorLike) => a?.sales_person?.name ?? (a?.role ? `konto: ${a.role}` : null);
+
+/** Treść pliku oddaje widok `plik` z tym id. */
+const files = (list?: Array<{ id: string; file_name: string }> | null) => (list ?? []).map((f) => ({ id: f.id, nazwa: f.file_name }));
 
 export function mapBoardQuestion(q: DepartmentBoardQuestion) {
   const inquiries = q.supplierInquiries ?? [];
@@ -78,8 +63,8 @@ export function mapBoardQuestion(q: DepartmentBoardQuestion) {
               ? "czeka na dostawcę"
               : "odpowiedziane",
     zapytaniaDoDostawcow: inquiries.map((i) => ({ dostawca: i.supplierName, wyslano: i.sentAt, odpowiedz: i.replyAt ?? null, zwrot: Boolean(i.bounced) })),
-    wpisy: q.posts.map((p) => ({ kiedy: p.created_at, kto: author(p.author), tresc: p.body, zdjecia: p.attachments?.length ?? 0 })),
-    zdjecia: q.attachments.length,
+    wpisy: q.posts.map((p) => ({ kiedy: p.created_at, kto: author(p.author), tresc: p.body, pliki: files(p.attachments) })),
+    pliki: files(q.attachments),
   };
 }
 
@@ -249,24 +234,12 @@ async function dostawy({ dostawca, q, limit }: FirmaParams) {
   return { dzis: today, ...cut(rows, limit) };
 }
 
-/** Odprawy celne z OnTime i prośby agencji DHL, które czekają na odpowiedź. */
-async function odprawy({ dostawca, q, limit }: FirmaParams) {
-  const [{ rows }, dhl] = await Promise.all([
-    query<{ id: string; supplier: string | null; invoice_number: string; invoice_date: string | null; zd_number: string | null; status: string; created_at: Date; sent_at: Date | null; pozycji: number }>(
-      `SELECT c.id, s.name AS supplier, c.invoice_number, c.invoice_date::text AS invoice_date, c.zd_number, c.status, c.created_at, c.sent_at,
-              (SELECT count(*)::int FROM customs_clearance_lines l WHERE l.clearance_id = c.id) AS pozycji
-         FROM customs_clearances c LEFT JOIN suppliers s ON s.id = c.supplier_id
-        ORDER BY c.created_at DESC LIMIT 200`
-    ),
-    loadDhlShipments(),
-  ]);
+/** Odprawy celne z OnTime, przesyłki DHL i prośby agencji, które czekają na odpowiedź. */
+async function odprawy(params: FirmaParams) {
+  const { dostawca, q } = params;
+  const [szczegoly, dhl] = await Promise.all([odprawySzczegoly(params), loadDhlShipments()]);
   return {
-    odprawy: cut(
-      rows
-        .filter((r) => has(dostawca, r.supplier) && has(q, r.invoice_number, r.zd_number))
-        .map((r) => ({ id: r.id, dostawca: r.supplier, faktura: r.invoice_number, dataFaktury: r.invoice_date, zd: r.zd_number, stan: r.status === "sent" ? "wysłana do agencji" : "szkic", pozycji: r.pozycji, utworzono: r.created_at, wyslano: r.sent_at })),
-      limit
-    ),
+    ...szczegoly,
     dhlDoOdpowiedzi: (dhl ?? [])
       .filter((s) => has(dostawca, s.sellerName) && has(q, s.awb, s.ticket))
       .map((s) => ({ awb: s.awb, nadawca: s.sellerName, prosbaZ: s.requestedAt, ponaglen: s.reminderCount, uwaga: s.note, fakturaWMailu: s.hasInvoice, etap: s.stage, cloDo: s.dutiesDueAt, cloZaplacone: s.dutiesPaidAt })),
@@ -296,4 +269,6 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
   );
 }
 
-export const FIRMA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = { tablica, prosby, harmonogram, braki, dostawy, odprawy, dostawcy };
+export const FIRMA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
+  tablica, prosby, harmonogram, braki, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
+};
