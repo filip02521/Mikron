@@ -30,11 +30,15 @@ pg.Client.prototype.query = function (this: pg.Client, ...args: unknown[]) {
 
 async function main() {
   const { FIRMA_VIEWS, parseFirmaParams } = await import("../src/lib/services/firma-views");
+  const { FIRMA_TABLES } = await import("../src/lib/services/firma-data-views");
   const { fetchDepartmentBoardQuestions } = await import("../src/lib/data/department-board");
   const { getPool } = await import("../src/lib/db/pool");
   let failed = false;
   for (const [name, view] of Object.entries(FIRMA_VIEWS)) {
-    for (const search of ["", "dostawca=a", "q=a&limit=3"]) {
+    const searches = ["", "dostawca=a", "q=a&limit=3"];
+    if (name === "plik") searches.push("id=00000000-0000-4000-8000-000000000000");
+    if (name === "dane") searches.push(...Object.keys(FIRMA_TABLES).map((t) => `tabela=${t}&dostawca=a&q=a&limit=2`));
+    for (const search of searches) {
       blocked.length = 0;
       try {
         const out = JSON.stringify(await view(parseFirmaParams(new URLSearchParams(search))), null, process.argv.includes("--pokaz") ? 1 : 0);

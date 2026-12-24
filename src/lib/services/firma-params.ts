@@ -1,0 +1,23 @@
+/** Wspólne parametry i listy widoków `/api/firma/*`. */
+export type FirmaParams = { dostawca: string; q: string; limit: number; tabela: string; id: string };
+
+const LIMIT_DEFAULT = 40;
+const LIMIT_MAX = 200;
+
+export function parseFirmaParams(search: URLSearchParams): FirmaParams {
+  const text = (key: string) => (search.get(key) ?? "").trim().slice(0, 100).toLocaleLowerCase("pl");
+  const limit = Number(search.get("limit"));
+  return {
+    dostawca: text("dostawca"),
+    q: text("q"),
+    limit: Number.isInteger(limit) && limit > 0 ? Math.min(limit, LIMIT_MAX) : LIMIT_DEFAULT,
+    tabela: text("tabela"),
+    id: text("id"),
+  };
+}
+
+export const has = (needle: string, ...values: Array<string | null | undefined>) =>
+  !needle || values.some((v) => v?.toLocaleLowerCase("pl").includes(needle));
+
+/** Ucięta lista zawsze mówi, ile było całości: inaczej brak na liście wygląda jak brak w systemie. */
+export const cut = <T>(rows: T[], limit: number) => ({ razem: rows.length, pokazano: Math.min(rows.length, limit), lista: rows.slice(0, limit) });
