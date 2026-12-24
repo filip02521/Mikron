@@ -75,4 +75,12 @@ describe("panel propozycji automatu — przeliczenie przy otwarciu", () => {
     expect(createNow).not.toHaveBeenCalled();
     expect(screen.getAllByText("Folia testowa").length).toBeGreaterThan(0);
   });
+
+  it("korekty z firmy AI są wstawione w pola, z powodem", () => {
+    const p = morning(new Date(Date.now() - 10 * 60_000).toISOString());
+    p.policy.firma = { zapisano: p.createdAt, powod: "Dostawca ma przerwę do 4 stycznia", ilosci: { "7": [4, 9] } };
+    render(<ZdAutoProposalSheet supplierId="22222222-2222-4222-8222-222222222222" supplierName="Dostawca A" morning={p} onClose={() => {}} />);
+    expect(screen.getByText(/Korekty z firmy AI: 1 pozycja wstawiona\. Powód: Dostawca ma przerwę/)).toBeTruthy();
+    expect(screen.getAllByDisplayValue("9").length).toBeGreaterThan(0);
+  });
 });

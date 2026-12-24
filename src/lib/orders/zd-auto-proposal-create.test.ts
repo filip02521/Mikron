@@ -3,6 +3,7 @@ import type { ZdAutoProposalLine } from "@/lib/data/zd-auto-proposals";
 import type { ZdEstimatePendingIndividualOrder } from "@/lib/orders/zd-estimate-individual";
 import {
   applyZdAutoProposalEdits,
+  firmaCorrectionEdits,
   buildZdCreateInputFromAutoProposal,
   diffZdAutoProposalLines,
   zdAutoProposalBlockReason,
@@ -89,6 +90,19 @@ describe("diffZdAutoProposalLines", () => {
       [4, "added", null],
       [3, "removed", 1],
     ]);
+  });
+});
+
+describe("firmaCorrectionEdits", () => {
+  const policy = { firma: { zapisano: "2026-12-24T10:00:00Z", powod: "test", ilosci: { "1": [3, 5], "2": [4, 0], "3": [1, 1], "9": [2, 6] } } };
+
+  it("wstawia korekty, a pozycję policzoną teraz inaczej albo usuniętą zostawia człowiekowi", () => {
+    const r = firmaCorrectionEdits({ lines: [line(1, 3), line(2, 7), line(3, 1)], policy: policy as never });
+    expect(r).toEqual({ edits: { "1": 5 }, skipped: 2 });
+  });
+
+  it("propozycja bez korekt nic nie zmienia", () => {
+    expect(firmaCorrectionEdits({ lines: [line(1, 3)], policy: {} as never })).toEqual({ edits: {}, skipped: 0 });
   });
 });
 

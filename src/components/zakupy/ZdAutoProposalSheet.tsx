@@ -19,7 +19,7 @@ import { ZdProposalProsbaList, ZdProposalProsbaToggle, type ZdProposalProsbyStat
 import { cn } from "@/lib/cn";
 import type { ZdAutoProposal, ZdAutoProposalLine } from "@/lib/data/zd-auto-proposals";
 import { polishPluralWord } from "@/lib/email/polish-plural";
-import { ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS, diffZdAutoProposalLines } from "@/lib/orders/zd-auto-proposal-create";
+import { ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS, diffZdAutoProposalLines, firmaCorrectionEdits } from "@/lib/orders/zd-auto-proposal-create";
 import type { ZdPostCreateSession } from "@/lib/orders/zd-estimate-post-create";
 import { formatQty } from "@/lib/orders/zd-estimate-manual";
 import { zdProposalListCurrent } from "@/lib/orders/zd-automat-daily";
@@ -126,6 +126,20 @@ function UnitsStepper({
  * Panel dzienny: propozycja ZD automatu w panelu bocznym — sprawdzenie z korektą ilości,
  * utworzenie ZD w Subiekcie i wysyłka (ten sam panel co po „Utwórz ZD” w Kreatorze) w jednym miejscu.
  */
+/** Korekty z firmy AI są już wstawione w pola; pozycje policzone od tamtej pory inaczej zostają do decyzji człowieka. */
+function FirmaCorrectionsNote({ proposal }: { proposal: ZdAutoProposal }) {
+  const { edits, skipped } = firmaCorrectionEdits(proposal);
+  const count = Object.keys(edits).length;
+  if (!count && !skipped) return null;
+  return (
+    <span className="mt-1 block text-slate-700">
+      {count ? `Korekty z firmy AI: ${count} ${polishPluralWord(count, "pozycja wstawiona", "pozycje wstawione", "pozycji wstawionych")}. ` : ""}
+      {skipped ? `Pominięte: ${skipped}, bo automat policzył je teraz inaczej. ` : ""}
+      Powód: {proposal.policy.firma!.powod}
+    </span>
+  );
+}
+
 export function ZdAutoProposalSheet({
   supplierId,
   supplierName,
@@ -154,7 +168,7 @@ export function ZdAutoProposalSheet({
   const [recomputedHere, setRecomputedHere] = useState(false);
   /** Przeliczenie nie wyszło — pokazana jest lista sprzed niego (powód w nagłówku listy). */
   const [recomputeFailed, setRecomputeFailed] = useState<string | null>(null);
-  const [edits, setEdits] = useState<Record<string, number>>({});
+  const [edits, setEdits] = useState<Record<string, number>>(() => (listFromToday ? firmaCorrectionEdits(morning).edits : {}));
   const [createError, setCreateError] = useState<string | null>(null);
   /** Subiekt nie potwierdził zapisu (timeout, zerwane połączenie) — ZD mogło powstać; jak w Kreatorze bez ponowienia. */
   // Poprzednia próba nie dostała potwierdzenia z Subiekta — ZD mogło powstać; od razu bez drugiego zatwierdzenia.
@@ -213,6 +227,7 @@ export function ZdAutoProposalSheet({
       if (seq !== recomputeSeq.current) return;
       setRecomputeFailed(message);
       setFresh(previous);
+      setEdits(firmaCorrectionEdits(previous).edits);
       setRecompute({ status: "ok" });
       setListReady(true);
     };
@@ -227,6 +242,7 @@ export function ZdAutoProposalSheet({
         if (!r.proposal)
           return setRecompute({ status: "error", message: "Na aktualnych stanach nie ma nic do zamówienia - propozycja wygasła." });
         setFresh(r.proposal);
+        setEdits(firmaCorrectionEdits(r.proposal).edits);
         setRecomputedHere(true);
         setRecompute({ status: "ok" });
         // Ponowne przeliczenie w trakcie pauzy nie może odsłonić listy za wcześnie.
@@ -473,6 +489,7 @@ export function ZdAutoProposalSheet({
                       <>Lista automatu z {formatWhen(fresh?.refreshedAt ?? fresh?.createdAt ?? morning.createdAt)}. </>
                     )}
                     Popraw ilości, jeśli trzeba - zatwierdzisz dokładnie to, co widzisz.
+                    {fresh ? <FirmaCorrectionsNote proposal={fresh} /> : null}
                   </p>
                   {/* Przy niepotwierdzonym ZD przeliczenie jest w ostrzeżeniu niżej („Przelicz na nowo”). */}
                   {createLocked ? null : (

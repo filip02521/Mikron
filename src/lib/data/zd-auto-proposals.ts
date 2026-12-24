@@ -49,7 +49,19 @@ export type ZdAutoProposalStatus = "pending" | "accepted" | "rejected" | "expire
 export type ZdAutoProposalOrigin = "night" | "manual" | "review";
 
 /** Polityka zapisana w propozycji + ślad punktu zamówienia (ile linii czeka, bo zapasu starczy do kolejnej dostawy). */
-export type ZdAutoProposalPolicy = ZdSupplierOrderPolicy & { reorderSkipped?: number; reorderDays?: number };
+export type ZdAutoProposalPolicy = ZdSupplierOrderPolicy & {
+  reorderSkipped?: number;
+  reorderDays?: number;
+  /** Korekty ilości z organizacji AI, zatwierdzone przez właściciela; panel wstawia je do pól, ZD tworzy człowiek. */
+  firma?: ZdFirmaCorrections;
+};
+
+export type ZdFirmaCorrections = {
+  zapisano: string;
+  powod: string;
+  /** twId → [jednostki ZD z propozycji w chwili korekty, jednostki po korekcie; 0 = usuń]. */
+  ilosci: Record<string, [number, number]>;
+};
 
 export type ZdAutoProposal = {
   id: string;
@@ -313,7 +325,8 @@ export async function refreshZdAutoProposal(id: string, input: ZdAutoProposalWri
     const res = await query(
       `UPDATE zd_auto_proposals
           SET original_lines = COALESCE(original_lines, lines),
-              lines = $3::jsonb, line_count = $4, value_net = $5, policy = $6::jsonb,
+              lines = $3::jsonb, line_count = $4, value_net = $5,
+              policy = $6::jsonb || CASE WHEN policy ? 'firma' THEN jsonb_build_object('firma', policy->'firma') ELSE '{}'::jsonb END,
               data_od = $7::date, data_do = $8::date, service_order_ids = $9::jsonb, flags = $10::jsonb,
               deferred_reason = $11, status = CASE WHEN $11::text IS NULL THEN 'pending' ELSE 'deferred' END,
               refreshed_at = now()
@@ -338,6 +351,16 @@ export async function refreshZdAutoProposal(id: string, input: ZdAutoProposalWri
     if (isUndefinedColumn(e)) return null;
     throw e;
   }
+}
+
+/** Zapis korekt z organizacji AI przy otwartej propozycji; false = propozycja już nie czeka albo trwa tworzenie ZD. */
+export async function saveZdFirmaCorrections(id: string, corrections: ZdFirmaCorrections): Promise<boolean> {
+  const res = await query(
+    `UPDATE zd_auto_proposals SET policy = policy || jsonb_build_object('firma', $2::jsonb)
+      WHERE id = $1 AND status IN ('pending', 'deferred') AND create_attempted_at IS NULL`,
+    [id, JSON.stringify(corrections)]
+  );
+  return (res.rowCount ?? 0) > 0;
 }
 
 export async function fetchZdAutoProposalById(id: string): Promise<ZdAutoProposal | null> {
