@@ -140,16 +140,17 @@ describe("my-order-delivery-timing-display", () => {
   });
 
   it("buduje blok oczekiwania na sync ZD", () => {
+    // Data liczona od „dziś”: wpisana na sztywno minęła 22.12.2026 i test zaczął padać.
+    const future = formatDateString(addDays(todayInWarsaw(), 10), "dd.MM.yyyy");
     const display = buildMyOrderDeliveryTimingDisplay(
       row({
-        // Data w przyszłości względem „dziś” w teście (nie „po terminie”).
-        timingLabel: "ok. 22.12.2026 (~5 dni rob.)",
+        timingLabel: `ok. ${future} (~5 dni rob.)`,
         zdEtaPending: true,
       })
     );
     // Obok tytułu stoi data z historii, więc tytuł ją nazywa; o sprawdzaniu mówi druga linia.
     expect(display?.title).toBe(MY_ORDER_HISTORY_ESTIMATE_TITLE);
-    expect(display?.estimate).toContain("22.12.2026");
+    expect(display?.estimate).toContain(future);
     expect(display?.detail).toBe(MY_ORDER_HISTORY_ESTIMATE_ZD_PENDING_REPLACE_DETAIL);
   });
 
