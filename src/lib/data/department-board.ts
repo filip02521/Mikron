@@ -110,11 +110,16 @@ async function autoCloseStaleBoardQuestions(): Promise<void> {
   await staleQuery;
 }
 
-/** Tylko pytania — dla /tablica handlowca (bez ogłoszeń). */
-export async function fetchDepartmentBoardQuestions(): Promise<DepartmentBoardQuestionsSlice> {
+/**
+ * Tylko pytania — dla /tablica handlowca (bez ogłoszeń).
+ * `autoClose: false` — czysty odczyt (trasy `/api/firma/*`), bez zamykania starych wątków.
+ */
+export async function fetchDepartmentBoardQuestions(
+  options: { autoClose?: boolean } = {}
+): Promise<DepartmentBoardQuestionsSlice> {
   const supabase = createAdminClient();
 
-  await autoCloseStaleBoardQuestions();
+  if (options.autoClose !== false) await autoCloseStaleBoardQuestions();
 
   const [activeRes, closedRes] = await Promise.all([
     supabase
