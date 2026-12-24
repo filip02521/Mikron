@@ -131,7 +131,7 @@
     "happy-dom": "^21.0.4",
     "postal-mime": "4.2.1",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }
