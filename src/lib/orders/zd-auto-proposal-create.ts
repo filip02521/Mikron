@@ -4,7 +4,7 @@
  * Mikran = PLU); usługi = te, które automat uznał za usługi na pełnej liście zakresu (prośba na
  * towar z zakresu, którego nie zamawiamy, usługą nie jest). Serwer sam przycina blok do limitu uwag.
  */
-import type { ZdAutoProposalLine } from "@/lib/data/zd-auto-proposals";
+import type { ZdAutoProposalLine, ZdAutoProposalPolicy } from "@/lib/data/zd-auto-proposals";
 import type { ZdProductBomRef } from "@/lib/orders/zd-estimate-bom";
 import {
   buildIndividualEstimateExtras,
@@ -113,6 +113,23 @@ export function diffZdAutoProposalLines(
 
 /** Najwyżej tyle jednostek ZD na pozycję w korekcie — literówka (dopisane zero) nie trafi do Subiekta. */
 export const ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS = 9999;
+
+/**
+ * Korekty z organizacji AI jako poprawki w panelu. Pozycja, którą przeliczenie zmieniło albo usunęło, nie dostaje korekty:
+ * powstała dla innej ilości, więc decyduje człowiek (`skipped` mówi, ile ich jest).
+ */
+export function firmaCorrectionEdits(
+  proposal: { lines: readonly ZdAutoProposalLine[]; policy: ZdAutoProposalPolicy }
+): { edits: Record<string, number>; skipped: number } {
+  const edits: Record<string, number> = {};
+  let skipped = 0;
+  const units = new Map(proposal.lines.map((l) => [String(l.twId), l.zdUnits]));
+  for (const [twId, [before, after]] of Object.entries(proposal.policy.firma?.ilosci ?? {})) {
+    if (units.get(twId) !== before) skipped += 1;
+    else if (after !== before) edits[twId] = after;
+  }
+  return { edits, skipped };
+}
 
 /**
  * Korekty z panelu (twId → jednostki ZD, 0 = usuń). Tylko towary z propozycji — nic spoza listy
