@@ -122,10 +122,6 @@ function UnitsStepper({
   );
 }
 
-/**
- * Panel dzienny: propozycja ZD automatu w panelu bocznym — sprawdzenie z korektą ilości,
- * utworzenie ZD w Subiekcie i wysyłka (ten sam panel co po „Utwórz ZD” w Kreatorze) w jednym miejscu.
- */
 /** Korekty z firmy AI są już wstawione w pola; pozycje policzone od tamtej pory inaczej zostają do decyzji człowieka. */
 function FirmaCorrectionsNote({ proposal }: { proposal: ZdAutoProposal }) {
   const { edits, skipped } = firmaCorrectionEdits(proposal);
@@ -140,6 +136,10 @@ function FirmaCorrectionsNote({ proposal }: { proposal: ZdAutoProposal }) {
   );
 }
 
+/**
+ * Panel dzienny: propozycja ZD automatu w panelu bocznym — sprawdzenie z korektą ilości,
+ * utworzenie ZD w Subiekcie i wysyłka (ten sam panel co po „Utwórz ZD” w Kreatorze) w jednym miejscu.
+ */
 export function ZdAutoProposalSheet({
   supplierId,
   supplierName,

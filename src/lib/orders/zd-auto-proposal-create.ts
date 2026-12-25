@@ -115,10 +115,6 @@ export function diffZdAutoProposalLines(
 export const ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS = 9999;
 
 /**
- * Korekty z panelu (twId → jednostki ZD, 0 = usuń). Tylko towary z propozycji — nic spoza listy
- * nie wchodzi tą drogą; sztuki przeliczane w tej samej proporcji co w propozycji.
- */
-/**
  * Korekty z organizacji AI jako poprawki w panelu. Pozycja, którą przeliczenie zmieniło albo usunęło, nie dostaje korekty:
  * powstała dla innej ilości, więc decyduje człowiek (`skipped` mówi, ile ich jest).
  */
@@ -135,6 +131,10 @@ export function firmaCorrectionEdits(
   return { edits, skipped };
 }
 
+/**
+ * Korekty z panelu (twId → jednostki ZD, 0 = usuń). Tylko towary z propozycji — nic spoza listy
+ * nie wchodzi tą drogą; sztuki przeliczane w tej samej proporcji co w propozycji.
+ */
 export function applyZdAutoProposalEdits(
   lines: readonly ZdAutoProposalLine[],
   edits: Readonly<Record<string, number>> | null | undefined
