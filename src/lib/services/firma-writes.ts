@@ -1,12 +1,13 @@
 /**
  * Zapisy organizacji AI działu dostaw (`POST /api/firma/zapis`): odpowiedź na tablicy, termin realizacji ZD i korekty ilości
- * w propozycji Automatu. Każdy zapis zatwierdza wcześniej właściciel w biurze firmy AI; tutaj jest podpisany jego kontem
- * (`FIRMA_WRITE_USER_EMAIL`). Nic tu nie tworzy ani nie wysyła ZD, niczego nie usuwa i nie zmienia ustawień.
+ * w propozycji Automatu. Każdy zapis zatwierdza wcześniej właściciel w biurze firmy AI; tutaj jest podpisany kontem osoby,
+ * która włączyła zapis w Ustawieniach (`data/firma-writer-setting.ts`). Nic tu nie tworzy ani nie wysyła ZD, niczego nie usuwa i nie zmienia ustawień.
  *
  * Ponowienie po zerwanym połączeniu jest bezpieczne: ta sama odpowiedź nie doda się drugi raz, a termin i ilości są ustawiane wprost.
  */
 import { canAccessZdEstimate, isAdmin } from "@/lib/auth-roles";
 import { DEPARTMENT_BOARD_THREAD_SELECT, type DepartmentBoardThreadRow } from "@/lib/data/department-board";
+import { fetchFirmaWriterId } from "@/lib/data/firma-writer-setting";
 import { fetchZdAutoProposalById, saveZdFirmaCorrections, type ZdFirmaCorrections } from "@/lib/data/zd-auto-proposals";
 import {
   BOARD_SUPPLIER_FILE_MAX_BYTES,
@@ -48,11 +49,11 @@ function text(input: Input, key: string, max: number): string {
   return value.trim();
 }
 
-/** Konto, którym podpisane są zapisy; null = nie ustawione albo bez prawa do tablicy zakupów i Kreatora. */
+/** Konto, którym podpisane są zapisy; null = nikt nie włączył zapisu albo to konto straciło prawo do tablicy zakupów i Kreatora. */
 export async function firmaWriter(): Promise<FirmaWriter | null> {
-  const email = (process.env.FIRMA_WRITE_USER_EMAIL ?? "").trim().toLowerCase();
-  if (!email) return null;
-  const { data, error } = await createAdminClient().from("profiles").select("id, role, assigned_workspaces").eq("email", email).maybeSingle();
+  const userId = await fetchFirmaWriterId();
+  if (!userId) return null;
+  const { data, error } = await createAdminClient().from("profiles").select("id, role, assigned_workspaces").eq("id", userId).maybeSingle();
   if (error) throw new Error(error.message);
   const row = data as { id: string; role: UserRole; assigned_workspaces: Workspace[] | null } | null;
   return row && (isAdmin(row.role) || canAccessZdEstimate(row.role, row.assigned_workspaces ?? [])) ? { id: row.id, role: row.role } : null;

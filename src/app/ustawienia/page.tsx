@@ -5,8 +5,11 @@ import { AutoRefreshSettingsSection } from "@/components/settings/AutoRefreshSet
 import { AppearanceSettingsSection } from "@/components/settings/AppearanceSettingsSection";
 import { SettingsWorkspace } from "@/components/settings/SettingsWorkspace";
 import { GmailSettingsSection } from "@/components/settings/GmailSettingsSection";
+import { FirmaSettingsSection } from "@/components/settings/FirmaSettingsSection";
 import { SalesOnboardingSettingsSection } from "@/components/settings/SalesOnboardingSettingsSection";
-import { gmailConnectPurposeFor, isSalesAccount } from "@/lib/auth-roles";
+import { canAccessZdEstimate, gmailConnectPurposeFor, isAdmin, isSalesAccount } from "@/lib/auth-roles";
+import { fetchFirmaWriterForSettings } from "@/lib/data/firma-writer-setting";
+import { firmaTokenHash } from "@/lib/services/firma-auth";
 import { getGmailOAuthConfig } from "@/lib/google/gmail";
 import { getEmailSignature, getGmailConnection } from "@/lib/google/gmail-connections";
 import { shadowGmails } from "@/lib/sales/zk-from-mail/shadow";
@@ -32,6 +35,14 @@ export default async function UstawieniaPage() {
     : null;
   const [gmail, signature] = gmailData ?? [null, ""];
   const gmailUnavailable = showGmail && !gmailData;
+  const admin = isAdmin(user.role);
+  const firma =
+    firmaTokenHash() && (admin || canAccessZdEstimate(user.role, user.assignedWorkspaces))
+      ? await fetchFirmaWriterForSettings().catch((e: unknown) => {
+          console.error("[ustawienia] firma AI", e);
+          return undefined;
+        })
+      : undefined;
 
   return (
     <div className={salesWorkspaceShellClass}>
@@ -50,6 +61,12 @@ export default async function UstawieniaPage() {
             unavailable={gmailUnavailable}
             purpose={gmailPurpose ?? "send"}
             shadowLearning={Boolean(gmail?.email && shadowGmails().includes(gmail.email.toLowerCase()))}
+          /> : null}
+
+        {firma !== undefined ? <FirmaSettingsSection
+            mine={firma?.id === user.id}
+            otherEmail={firma && firma.id !== user.id ? firma.email : null}
+            canTakeOver={admin}
           /> : null}
 
         <AppearanceSettingsSection uniformBackground={user.uniformBackground} fontScale={user.fontScale} theme={user.theme} />

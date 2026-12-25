@@ -5,11 +5,11 @@ import { FIRMA_WRITES, FirmaWriteError, firmaWriter } from "@/lib/services/firma
 
 export const dynamic = "force-dynamic";
 
-const NO_ACCOUNT = "FIRMA_WRITE_USER_EMAIL nie wskazuje konta z dostępem do zakupów";
+const NO_ACCOUNT = "Zapis jest wyłączony. Włącza go osoba z zakupów w OnTime: Ustawienia, „Firma AI”";
 
 /** Czy zapis jest gotowy: firma AI pyta o to, zanim pokaże właścicielowi, że zapisze sama. */
 export async function GET(request: Request) {
-  const denied = authorizeFirmaRequest(request.headers.get("authorization"), "FIRMA_WRITE_TOKEN_SHA256");
+  const denied = authorizeFirmaRequest(request.headers.get("authorization"));
   if (denied) return denied;
   if (!(await firmaWriter())) return NextResponse.json({ error: NO_ACCOUNT }, { status: 503 });
   return NextResponse.json({ operacje: Object.keys(FIRMA_WRITES) });
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
 /** Jeden zatwierdzony zapis: `{ operacja, ...pola }`. Lista operacji i ich granice: `firma-writes.ts`. */
 export async function POST(request: Request) {
-  const denied = authorizeFirmaRequest(request.headers.get("authorization"), "FIRMA_WRITE_TOKEN_SHA256");
+  const denied = authorizeFirmaRequest(request.headers.get("authorization"));
   if (denied) return denied;
   const input = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const operacja = input && typeof input === "object" && typeof input.operacja === "string" ? input.operacja : "";

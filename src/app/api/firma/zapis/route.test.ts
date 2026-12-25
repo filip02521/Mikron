@@ -13,28 +13,28 @@ import { FirmaWriteError } from "@/lib/services/firma-writes";
 import { GET, POST } from "./route";
 
 const sha = (t: string) => createHash("sha256").update(t).digest("hex");
-const WRITE = "token-zapisu-firmy-ai-1234567", READ = "token-odczytu-firmy-ai-123456";
-const post = (body: string, token = WRITE) => POST(new Request("https://ontime.example/api/firma/zapis", { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
+const TOKEN = "token-firmy-ai-1234567890123";
+const post = (body: string, token = TOKEN) => POST(new Request("https://ontime.example/api/firma/zapis", { method: "POST", headers: { authorization: `Bearer ${token}` }, body }));
 
 beforeEach(() => {
-  vi.stubEnv("FIRMA_WRITE_TOKEN_SHA256", sha(WRITE));
-  vi.stubEnv("FIRMA_API_TOKEN_SHA256", sha(READ));
+  vi.stubEnv("FIRMA_API_TOKEN_SHA256", sha(TOKEN));
   writer.mockResolvedValue({ id: "u1", role: "admin" });
   run.mockReset().mockResolvedValue({ jest: "2027-01-12" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
-it("token odczytu nie zapisuje, a bez tokenu zapisu w środowisku trasa jest wyłączona", async () => {
-  expect((await post('{"operacja":"termin_zd"}', READ)).status).toBe(401);
-  vi.stubEnv("FIRMA_WRITE_TOKEN_SHA256", "");
+it("obcy token nie zapisuje, a bez tokenu w środowisku trasa jest wyłączona", async () => {
+  expect((await post('{"operacja":"termin_zd"}', "inny-token-1234567890123456")).status).toBe(401);
+  vi.stubEnv("FIRMA_API_TOKEN_SHA256", "");
   expect((await post('{"operacja":"termin_zd"}')).status).toBe(503);
   expect(run).not.toHaveBeenCalled();
 });
 
-it("bez konta zapisu nic nie rusza, a pytanie o gotowość to mówi", async () => {
+it("dopóki nikt nie włączył zapisu w Ustawieniach, dobry token niczego nie zmienia", async () => {
   writer.mockResolvedValue(null);
   expect((await post('{"operacja":"termin_zd"}')).status).toBe(503);
-  const req = new Request("https://ontime.example/api/firma/zapis", { headers: { authorization: `Bearer ${WRITE}` } });
+  expect(run).not.toHaveBeenCalled();
+  const req = new Request("https://ontime.example/api/firma/zapis", { headers: { authorization: `Bearer ${TOKEN}` } });
   expect((await GET(req)).status).toBe(503);
   writer.mockResolvedValue({ id: "u1" });
   expect(await (await GET(req)).json()).toEqual({ operacje: ["termin_zd"] });
