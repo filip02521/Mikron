@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const writerId = vi.hoisted(() => vi.fn());
 const db = vi.hoisted(() => ({ profile: null as unknown, thread: null as unknown, posts: [] as unknown[] }));
 const saveBoardReply = vi.hoisted(() => vi.fn());
 const subiekt = vi.hoisted(() => ({ search: vi.fn(), get: vi.fn(), set: vi.fn() }));
@@ -19,6 +20,7 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
   }),
 }));
+vi.mock("@/lib/data/firma-writer-setting", () => ({ fetchFirmaWriterId: writerId }));
 vi.mock("@/lib/department-board/board-reply", () => ({ saveBoardReply }));
 vi.mock("@/lib/data/department-board", () => ({ DEPARTMENT_BOARD_THREAD_SELECT: "*" }));
 vi.mock("@/lib/subiekt/api", () => ({ searchSubiektOrdersZd: subiekt.search, getSubiektOrdersZd: subiekt.get, setSubiektOrdersZdTermin: subiekt.set }));
@@ -45,15 +47,14 @@ it("lista zapisów jest zamknięta: nic nie wysyła ZD, nie usuwa i nie zmienia 
 });
 
 describe("konto zapisu", () => {
-  it("bez adresu albo z kontem bez zakupów zapis jest wyłączony", async () => {
-    vi.stubEnv("FIRMA_WRITE_USER_EMAIL", "");
+  it("nikt nie włączył albo konto straciło zakupy: zapis jest wyłączony", async () => {
+    writerId.mockResolvedValue(null);
     db.profile = { id: "x", role: "admin", assigned_workspaces: [] };
     expect(await firmaWriter()).toBeNull();
-    vi.stubEnv("FIRMA_WRITE_USER_EMAIL", "osoba@firma.example");
+    writerId.mockResolvedValue("x");
     expect(await firmaWriter()).toEqual({ id: "x", role: "admin" });
     db.profile = { id: "x", role: "sales", assigned_workspaces: [] };
     expect(await firmaWriter()).toBeNull();
-    vi.unstubAllEnvs();
   });
 });
 
