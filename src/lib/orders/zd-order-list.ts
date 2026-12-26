@@ -30,6 +30,7 @@ import {
   piecesArrivingForZdUnitsFromQty,
   resolveOrderQtyForLine,
   type PackagingLookup,
+  type ZdPackOrderQty,
 } from "@/lib/orders/zd-estimate-packaging";
 import {
   resolveProsbaReservationDedupeMaps,
@@ -50,6 +51,8 @@ export type ZdOrderListLine = {
   packageLabel: string | null;
   /** true = ZD liczone w opakowaniach (cena ZD też za opakowanie). */
   packagesMode: boolean;
+  /** Pełny wynik zaokrąglenia — do „Dlaczego tyle”. */
+  qty: ZdPackOrderQty;
 };
 
 export type ZdOrderList = {
@@ -163,6 +166,7 @@ export function buildZdOrderList(input: {
       unitsPerPackage: qty.hasPackaging ? qty.unitsPerPackage : null,
       packageLabel: pack?.packageLabel ?? null,
       packagesMode: qty.hasPackaging && qty.documentUnitMode === "packages",
+      qty,
     };
   });
 

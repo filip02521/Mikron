@@ -1,7 +1,6 @@
-import { fetchAllRows } from "@/lib/data/fetch-all-rows";
 import { fetchDepartmentBoardAnnouncements, fetchDepartmentBoardQuestions } from "@/lib/data/department-board";
 import type { DepartmentBoardQuestion } from "@/lib/data/department-board-shared";
-import { fetchSummaryWorkspace, fetchSuppliersPlannedVacation, fetchSuppliersWithSchedules } from "@/lib/data/queries";
+import { fetchProcurementFlagDefinitions, fetchSummaryWorkspace, fetchSuppliersPlannedVacation, fetchSuppliersWithSchedules } from "@/lib/data/queries";
 import { fetchUpcomingDeliveries } from "@/lib/data/upcoming-deliveries";
 import { fetchZdSupplierOrderPolicy } from "@/lib/data/zd-supplier-order-policy";
 import { listSuppliersWithZdLinkedToday } from "@/lib/data/zd-today-suppliers";
@@ -9,11 +8,11 @@ import { loadDhlShipments } from "@/lib/customs/dhl-data";
 import { inquiryNeedsAttention } from "@/lib/department-board/supplier-inquiry";
 import type { WeekDayPlan } from "@/lib/orders/summary-workspace";
 import { getLatestStockWatchRun, listStockWatchItems, listStockWatchSupplierOrders } from "@/lib/stock-watch/data";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { FIRMA_DATA_VIEWS, odprawySzczegoly } from "@/lib/services/firma-data-views";
-import { cut, has, parseFirmaParams, type FirmaParams } from "@/lib/services/firma-params";
+import { cut, has, parseFirmaParams, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { warsawNowParts } from "@/lib/time/warsaw";
-import type { IndividualOrder } from "@/types/database";
+import { loadOpenRequestDecisions, mapRequest, openRequests } from "@/lib/services/firma-requests";
+import { kreator } from "@/lib/services/firma-kreator";
 
 /**
  * Widoki `/api/firma/<widok>` dla organizacji AI działu dostaw (repo mikran-firma-ai): wyłącznie odczyt.
@@ -84,57 +83,26 @@ async function tablica({ q, limit }: FirmaParams) {
   };
 }
 
-const OPEN_STATUSES = ["Nowe", "Weryfikacja", "Zamowione", "Czesciowo_zrealizowane"] as const;
-
-export function mapRequest(o: IndividualOrder) {
-  return {
-    id: o.id,
-    dostawca: o.supplier?.name ?? null,
-    handlowiec: o.sales_person?.name ?? null,
-    rodzaj: o.request_kind,
-    zeby: Boolean(o.is_teeth),
-    status: o.status,
-    symbol: o.symbol,
-    kodMikran: o.mikran_code ?? null,
-    twId: o.subiekt_tw_id ?? null,
-    produkt: o.products,
-    ilosc: o.quantity,
-    dostarczono: o.delivered_quantity,
-    klient: o.sales_client_name ?? null,
-    uwagi: o.sales_request_note ?? null,
-    flagaZakupow: o.procurement_flag ?? null,
-    flagaOpis: o.procurement_flag_note ?? null,
-    zlozono: o.created_at ?? null,
-    zamowiono: o.ordered_at,
-    zd: o.zd_fulfillment_dok_nr ?? null,
-    terminZd: o.zd_fulfillment_deadline ?? null,
-    zk: o.source_zk_number ?? null,
-    wycofane: o.sales_cancelled_at ?? null,
-  };
-}
-
-async function openRequests(): Promise<IndividualOrder[]> {
-  return fetchAllRows<IndividualOrder>(() =>
-    createAdminClient()
-      .from("individual_orders")
-      .select("*, supplier:suppliers(*), sales_person:sales_people(*)")
-      .in("status", [...OPEN_STATUSES])
-      .is("sales_acknowledged_at", null)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })
-  );
-}
-
-/** Otwarte prośby handlowców: nowe, do weryfikacji, zamówione i częściowo dostarczone. */
+/** Otwarte prośby handlowców: nowe, do weryfikacji, zamówione i częściowo dostarczone. Nowe z podpowiedzią „teraz czy z głównym zamówieniem”. */
 async function prosby({ dostawca, q, limit }: FirmaParams) {
-  const rows = (await openRequests()).filter(
-    (o) =>
-      has(dostawca, o.supplier?.name) &&
-      has(q, o.id, o.symbol, o.products, o.mikran_code, o.status, o.sales_person?.name, o.sales_client_name, o.zd_fulfillment_dok_nr, o.source_zk_number)
-  );
+  const [open, flags] = await Promise.all([openRequests(), fetchProcurementFlagDefinitions()]);
+  const decisions = await loadOpenRequestDecisions(open);
+  const rows = open
+    .map((o) => mapRequest(o, flags, decisions.get(o.id)))
+    .filter(
+      (r) =>
+        has(dostawca, r.dostawca) &&
+        has(q, r.id, r.symbol, r.produkt, r.kodMikran, r.status, r.handlowiec, r.klient, r.zd, r.zk, r.flagaZakupow, r.podpowiedz?.wynik, r.rodzaj)
+    );
   const statusy: Record<string, number> = {};
-  for (const o of rows) statusy[o.status] = (statusy[o.status] ?? 0) + 1;
-  return { statusy, ...cut(rows.map(mapRequest), limit) };
+  const doDecyzji: Record<string, number> = {};
+  for (const r of rows) {
+    statusy[r.status] = (statusy[r.status] ?? 0) + 1;
+    if (r.podpowiedz) doDecyzji[r.podpowiedz.wynik] = (doDecyzji[r.podpowiedz.wynik] ?? 0) + 1;
+  }
+  // Najpierw to, co czeka na decyzję zakupów: przy długiej liście reszta może się nie zmieścić.
+  rows.sort((a, b) => Number(Boolean(b.podpowiedz)) - Number(Boolean(a.podpowiedz)));
+  return { statusy, doDecyzji, ...cut(rows, limit) };
 }
 
 /** Panel dzienny: u kogo zamawiamy dziś i zaległe, plan tygodni, dostawcy na zgłoszenie. */
@@ -177,6 +145,7 @@ async function harmonogram({ dostawca }: FirmaParams) {
       ];
     }),
     plan: [...workspace.thisWeekDays, ...workspace.nextWeekDays, ...workspace.weekAfterNextDays].filter((d) => d.dateKey >= today).map(day),
+    zdDzisUtworzone: zdToday.map((s) => s.name).filter((name) => has(dostawca, name)),
     naZgloszenie: workspace.onDemandSuppliers.filter((s) => has(dostawca, s.supplierName)).map((s) => s.supplierName),
   };
 }
@@ -261,7 +230,7 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
         dostawca: s.name, aktywny: s.is_active, rodzaj: s.location, naZgloszenie: s.order_on_demand, coIle: s.interval_raw ?? (s.interval_weeks != null ? `${s.interval_weeks} tyg.` : null), zapasNa: s.stock_raw,
         ostatnieZamowienie: s.schedule?.order_date ?? null, przesunieteNa: s.schedule?.shift_date ?? null, nastepne: s.schedule?.computed_next_date ?? null,
         minimum: s.min_order_value ?? null, minimumWaluta: s.min_order_currency ?? null, progDarmowejDostawyNettoPln: s.free_shipping_threshold ?? null,
-        odbiorWlasny: s.pickup_mikran, odbiorPaleta: s.pickup_pallet, khId: s.subiekt_kh_id ?? null, kraj: s.subiekt_country_name ?? null, maile: s.mails, notatki: s.notes, dodatkowe: s.extra_info,
+        odbiorWlasny: s.pickup_mikran, odbiorPaleta: s.pickup_pallet, khId: s.subiekt_kh_id ?? null, kraj: s.subiekt_country_name ?? null, maile: s.mails, notatki: withoutCredentials(s.notes), dodatkowe: withoutCredentials(s.extra_info),
         planowanyUrlop: vacations[s.id] ?? null, reguly: withPolicy ? await fetchZdSupplierOrderPolicy(s.id) : null,
       }))
     ).then((list) => [...list, ...rows.slice(limit).map((s) => ({ dostawca: s.name }))]),
@@ -270,5 +239,5 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
 }
 
 export const FIRMA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
-  tablica, prosby, harmonogram, braki, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
+  tablica, prosby, harmonogram, braki, kreator, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
 };

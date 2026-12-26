@@ -174,12 +174,14 @@ async function loadScopeProfiles(scope: ZdSalesProfileScope): Promise<Map<number
 export async function ensureZdSalesProfiles(input: {
   scopes: readonly ZdSalesProfileScope[];
   endDate: string;
-  refresh?: "sync" | "background";
+  /** "readonly" = jak "background", ale bez odświeżania i bez zapisu; brakujący profil liczy tylko na to wywołanie. */
+  refresh?: "sync" | "background" | "readonly";
 }): Promise<Map<number, number[]>> {
   const perScope = await Promise.all(
     input.scopes.map(async (scope) => {
       const age = await scopeAge(scope, input.endDate);
       if (age === "fresh") return loadScopeProfiles(scope);
+      if (input.refresh === "readonly") return age === "usable" || age === "newer" ? loadScopeProfiles(scope) : computeScopeProfiles(scope, input.endDate);
       if (age === "usable" && input.refresh === "background") {
         void refreshScope(scope, input.endDate).catch((e: unknown) =>
           console.warn("[zd-sales-profile] odświeżenie w tle", scope, e)
