@@ -25,11 +25,12 @@ vi.mock("@/lib/department-board/board-reply", () => ({ saveBoardReply }));
 vi.mock("@/lib/data/department-board", () => ({ DEPARTMENT_BOARD_THREAD_SELECT: "*" }));
 vi.mock("@/lib/subiekt/api", () => ({ searchSubiektOrdersZd: subiekt.search, getSubiektOrdersZd: subiekt.get, setSubiektOrdersZdTermin: subiekt.set }));
 vi.mock("@/lib/data/zd-auto-proposals", () => ({ fetchZdAutoProposalById: proposals.byId, saveZdFirmaCorrections: proposals.save }));
+vi.mock("@/lib/services/firma-kreator", () => ({ zdSprawdz: vi.fn(), zdUtworz: vi.fn(), zdOznacz: vi.fn() }));
 vi.mock("@/lib/time/warsaw", () => ({ todayDateKeyInWarsaw: () => "2026-12-24" }));
 
 import { FIRMA_WRITES, firmaWriter } from "./firma-writes";
 
-const WRITER = { id: "aaaaaaaa-0000-4000-8000-000000000001", role: "admin" as const };
+const WRITER = { id: "aaaaaaaa-0000-4000-8000-000000000001", role: "admin" as const, email: "zakupy@example.com" };
 const THREAD = "bbbbbbbb-0000-4000-8000-000000000002";
 const PROPOSAL = "cccccccc-0000-4000-8000-000000000003";
 const reply = (extra: object = {}) =>
@@ -42,17 +43,17 @@ beforeEach(() => {
   saveBoardReply.mockResolvedValue({ post: { id: "p1" } });
 });
 
-it("lista zapisów jest zamknięta: nic nie wysyła ZD, nie usuwa i nie zmienia ustawień", () => {
-  expect(Object.keys(FIRMA_WRITES)).toEqual(["tablica_odpowiedz", "termin_zd", "kreator_ilosci"]);
+it("lista zapisów jest zamknięta: nic nie wysyła maila z ZD, nie usuwa i nie zmienia ustawień", () => {
+  expect(Object.keys(FIRMA_WRITES)).toEqual(["tablica_odpowiedz", "termin_zd", "kreator_ilosci", "zd_sprawdz", "zd_utworz", "zd_oznacz"]);
 });
 
 describe("konto zapisu", () => {
   it("nikt nie włączył albo konto straciło zakupy: zapis jest wyłączony", async () => {
     writerId.mockResolvedValue(null);
-    db.profile = { id: "x", role: "admin", assigned_workspaces: [] };
+    db.profile = { id: "x", role: "admin", email: "a@example.com", assigned_workspaces: [] };
     expect(await firmaWriter()).toBeNull();
     writerId.mockResolvedValue("x");
-    expect(await firmaWriter()).toEqual({ id: "x", role: "admin" });
+    expect(await firmaWriter()).toEqual({ id: "x", role: "admin", email: "a@example.com" });
     db.profile = { id: "x", role: "sales", assigned_workspaces: [] };
     expect(await firmaWriter()).toBeNull();
   });

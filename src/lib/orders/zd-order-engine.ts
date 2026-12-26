@@ -436,8 +436,8 @@ export type ZdOrderEngineInput = {
    * Profil (znaczniki) liczy się zawsze — wygładzenie tylko przy tej opcji.
    */
   salesSmoothing?: boolean;
-  /** Kreator: "background" (nie czeka na odświeżenie profilu do 14 dni). Nocny przebieg: "sync". */
-  salesProfileRefresh?: "sync" | "background";
+  /** Kreator: "background" (nie czeka na odświeżenie profilu do 14 dni). Nocny przebieg: "sync". Odczyt firmy AI: "readonly" (niczego nie zapisuje). */
+  salesProfileRefresh?: "sync" | "background" | "readonly";
   /**
    * Strategia dostawcy (zd_supplier_order_policy). Brak = wczytana z bazy dla `supplierId`
    * (bez dostawcy: classic). Podgląd / testy mogą ją podać wprost.

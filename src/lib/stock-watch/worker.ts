@@ -134,7 +134,7 @@ function round(value: number, digits: number): number {
 }
 
 /** Dni zapasu jak w Kreatorze po wyborze dostawcy (karta, inaczej domyślne). */
-function supplierStockDays(supplier: { stock_raw: string | null; stock: unknown }): number {
+export function supplierStockDays(supplier: { stock_raw: string | null; stock: unknown }): number {
   const rawDni = stockPeriodToDniZapasu(
     supplier.stock_raw,
     supplier.stock != null ? Number(supplier.stock) : null
@@ -353,13 +353,64 @@ export async function runStockWatchWorker(input: {
   }
 }
 
+type SupplierScope = Awaited<ReturnType<typeof listZdEstimateSupplierScopes>>[number];
+type SupplierCard = { id: string; name: string; stock_raw: string | null; stock: unknown };
+
+/** Silnik i lista „Do ZD” jednego dostawcy, bez żadnego zapisu: nocny przebieg i odczyt firmy AI liczą to samo. */
+export async function runSupplierZdOrder(input: {
+  scope: SupplierScope;
+  supplier: SupplierCard;
+  salesEndDate: string;
+  ordersBaseUrl: string;
+  horizon: ZdOrderHorizon | null;
+  salesProfileRefresh?: "sync" | "readonly";
+}) {
+  const { scope, supplier, horizon } = input;
+  const scopeId = (scope.mode === "grupa" ? scope.grupaId : scope.cechaId) ?? 0;
+  if (!(scopeId > 0)) return { ok: false as const, reason: "no_scope" as const, message: "Zakres dostawcy bez grupy / cechy." };
+  // Te same dni zapasu i okno co Kreator po wyborze dostawcy.
+  const dniZapasu = supplierStockDays(supplier);
+  const window = salesWindowFromDniZapasu(dniZapasu, input.salesEndDate);
+  const engine = await runZdOrderEngine({
+    scope:
+      scope.mode === "grupa"
+        ? { mode: "grupa", grupaId: scopeId, cechaId: null }
+        : { mode: "cecha", grupaId: null, cechaId: scopeId },
+    supplierId: supplier.id,
+    dniZapasu,
+    orderTiming: horizon ? { leadDays: horizon.automatLeadDays, nextOrderDays: horizon.nextOrderDays } : null,
+    dataOd: window.dataOd,
+    dataDo: window.dataDo,
+    zapasMin: ZD_ESTIMATE_UI_PREFS_DEFAULTS.zapasMin,
+    ordersBaseUrl: input.ordersBaseUrl,
+    salesProfileRefresh: input.salesProfileRefresh,
+  });
+  if (!engine.ok) return { ok: false as const, reason: "rules" as const, message: engine.feedback.message };
+  const list = buildZdOrderList({
+    lines: engine.result.pozycje,
+    packagingLookup: engine.packagingLookup,
+    hardExcludedTwIds: engine.hardExcludedTwIds,
+    onRequestTwIds: engine.onRequestTwIds,
+    productPairs: engine.productPairs,
+    bomRefs: engine.bomRefs,
+    missingBomTwIds: engine.missingBomTwIds,
+    teethTwIds: engine.teethTwIds,
+    pendingIndividuals: engine.pendingIndividuals,
+    // Jak Workbench po Policz: brak resolve = pusta mapa (bez korekty overlap).
+    prosbaReservedByTwId: engine.prosbaReservedByTwId ?? new Map(),
+    extrasPolicy: engine.extrasPolicy,
+    minStockByTwId: engine.minStockByTwId,
+  });
+  return { ok: true as const, engine, list, window, dniZapasu, scopeId };
+}
+
 /**
  * Jeden dostawca: silnik (jak „Policz”) → lista „Do ZD” (jak tabela Kreatora)
  * → zapis pozycji i podsumowania. `message` = częściowy problem do pokazania w panelu.
  */
 async function computeSupplierOrder(input: {
-  scope: Awaited<ReturnType<typeof listZdEstimateSupplierScopes>>[number];
-  supplier: { id: string; name: string; stock_raw: string | null; stock: unknown };
+  scope: SupplierScope;
+  supplier: SupplierCard;
   runId: string;
   salesEndDate: string;
   ordersBaseUrl: string;
@@ -378,54 +429,15 @@ async function computeSupplierOrder(input: {
   stockSnapshotDayKey?: string;
 }): Promise<{ itemsWritten: number; message: string | null; proposal?: ZdAutoProposalOutcome }> {
   const { scope, supplier, runId, salesEndDate, prices, horizon } = input;
-  const scopeId = (scope.mode === "grupa" ? scope.grupaId : scope.cechaId) ?? 0;
-  if (!(scopeId > 0)) {
-    const message = "Zakres dostawcy bez grupy / cechy.";
+  const calc = await runSupplierZdOrder({ scope, supplier, salesEndDate, ordersBaseUrl: input.ordersBaseUrl, horizon });
+  if (!calc.ok) {
+    if (calc.reason === "rules") return { itemsWritten: 0, message: calc.message, proposal: { kind: "skipped", reason: calc.message } };
     if (input.proposalTodayKey && input.proposalMode !== "review") {
-      await recordZdAutomatAttempt(supplier.id, { kind: "skipped", detail: message });
+      await recordZdAutomatAttempt(supplier.id, { kind: "skipped", detail: calc.message });
     }
-    return { itemsWritten: 0, message };
+    return { itemsWritten: 0, message: calc.message };
   }
-  // Te same dni zapasu i okno co Kreator po wyborze dostawcy.
-  const dniZapasu = supplierStockDays(supplier);
-  const window = salesWindowFromDniZapasu(dniZapasu, salesEndDate);
-
-  const engine = await runZdOrderEngine({
-    scope:
-      scope.mode === "grupa"
-        ? { mode: "grupa", grupaId: scopeId, cechaId: null }
-        : { mode: "cecha", grupaId: null, cechaId: scopeId },
-    supplierId: supplier.id,
-    dniZapasu,
-    orderTiming: horizon ? { leadDays: horizon.automatLeadDays, nextOrderDays: horizon.nextOrderDays } : null,
-    dataOd: window.dataOd,
-    dataDo: window.dataDo,
-    zapasMin: ZD_ESTIMATE_UI_PREFS_DEFAULTS.zapasMin,
-    ordersBaseUrl: input.ordersBaseUrl,
-  });
-  if (!engine.ok) {
-    return {
-      itemsWritten: 0,
-      message: engine.feedback.message,
-      proposal: { kind: "skipped", reason: engine.feedback.message },
-    };
-  }
-
-  const list = buildZdOrderList({
-    lines: engine.result.pozycje,
-    packagingLookup: engine.packagingLookup,
-    hardExcludedTwIds: engine.hardExcludedTwIds,
-    onRequestTwIds: engine.onRequestTwIds,
-    productPairs: engine.productPairs,
-    bomRefs: engine.bomRefs,
-    missingBomTwIds: engine.missingBomTwIds,
-    teethTwIds: engine.teethTwIds,
-    pendingIndividuals: engine.pendingIndividuals,
-    // Jak Workbench po Policz: brak resolve = pusta mapa (bez korekty overlap).
-    prosbaReservedByTwId: engine.prosbaReservedByTwId ?? new Map(),
-    extrasPolicy: engine.extrasPolicy,
-    minStockByTwId: engine.minStockByTwId,
-  });
+  const { engine, list, window, dniZapasu, scopeId } = calc;
   const orderByTw = new Map(list.lines.map((l) => [l.line.tw_Id, l]));
 
   let orderValue = 0;
@@ -833,23 +845,18 @@ export function zdAutoProposalNowInFlight(supplierId: string): Promise<unknown> 
   return proposalNowInFlight.get(supplierId) ?? null;
 }
 
-async function computeSingleSupplier(
-  supplierId: string,
-  options?: { proposalMode?: ZdAutoProposalOrigin; proposalRefreshId?: string }
-): Promise<ZdAutoProposalNowResult> {
+/** Dane do policzenia jednego dostawcy na żądanie: zakres, karta, okno sprzedaży, ceny i harmonogram. */
+export async function loadSupplierOrderContext(supplierId: string) {
   const orders = resolveSubiektOrdersConfig();
-  if (!orders.ok) return { status: "not_configured" };
+  if (!orders.ok) return { status: "not_configured" as const };
   const scope = groupZdEstimateScopesBySupplier(await listZdEstimateSupplierScopes())
     .get(supplierId)?.[0];
-  if (!scope) return { status: "no_scope" };
+  if (!scope) return { status: "no_scope" as const };
   const [supplier] = await fetchSuppliersWithSchedules(undefined, {
     activeOnly: false,
     supplierIds: [supplierId],
   });
-  // Wiersze należą do przebiegu — bez żadnego nocnego przebiegu panel i tak nic nie pokazuje.
-  const run = await getLatestStockWatchRun();
-  if (!supplier) return { status: "no_scope" };
-  if (!run) return { status: "no_run" };
+  if (!supplier) return { status: "no_scope" as const };
   const todayKey = warsawNowParts().dateKey;
   const [salesEndDate, prices, horizons] = await Promise.all([
     resolveSalesEndDate(todayKey),
@@ -860,16 +867,28 @@ async function computeSingleSupplier(
       todayKey,
     }).catch(() => new Map<string, ZdOrderHorizon>()),
   ]);
+  return { status: "ok" as const, scope, supplier, todayKey, salesEndDate, prices, horizon: horizons.get(supplier.id) ?? null, ordersBaseUrl: orders.config.baseUrl };
+}
+
+async function computeSingleSupplier(
+  supplierId: string,
+  options?: { proposalMode?: ZdAutoProposalOrigin; proposalRefreshId?: string }
+): Promise<ZdAutoProposalNowResult> {
+  const ctx = await loadSupplierOrderContext(supplierId);
+  if (ctx.status !== "ok") return { status: ctx.status };
+  // Wiersze należą do przebiegu — bez żadnego nocnego przebiegu panel i tak nic nie pokazuje.
+  const run = await getLatestStockWatchRun();
+  if (!run) return { status: "no_run" };
   const outcome = await computeSupplierOrder({
-    scope,
-    supplier,
+    scope: ctx.scope,
+    supplier: ctx.supplier,
     runId: run.id,
-    salesEndDate,
-    ordersBaseUrl: orders.config.baseUrl,
-    prices,
-    horizon: horizons.get(supplier.id) ?? null,
+    salesEndDate: ctx.salesEndDate,
+    ordersBaseUrl: ctx.ordersBaseUrl,
+    prices: ctx.prices,
+    horizon: ctx.horizon,
     ...(options?.proposalMode
-      ? { proposalTodayKey: todayKey, proposalMode: options.proposalMode, proposalRefreshId: options.proposalRefreshId }
+      ? { proposalTodayKey: ctx.todayKey, proposalMode: options.proposalMode, proposalRefreshId: options.proposalRefreshId }
       : {}),
   });
   return { status: "ok", proposal: outcome.proposal };

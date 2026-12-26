@@ -1,7 +1,8 @@
 /**
  * Zapisy organizacji AI działu dostaw (`POST /api/firma/zapis`): odpowiedź na tablicy, termin realizacji ZD i korekty ilości
  * w propozycji Automatu. Każdy zapis zatwierdza wcześniej właściciel w biurze firmy AI; tutaj jest podpisany kontem osoby,
- * która włączyła zapis w Ustawieniach (`data/firma-writer-setting.ts`). Nic tu nie tworzy ani nie wysyła ZD, niczego nie usuwa i nie zmienia ustawień.
+ * która włączyła zapis w Ustawieniach (`data/firma-writer-setting.ts`). ZD powstaje tylko drogą Kreatora (`firma-kreator.ts`). Nic tu nie wysyła maila z ZD,
+ * niczego nie usuwa i nie zmienia ustawień.
  *
  * Ponowienie po zerwanym połączeniu jest bezpieczne: ta sama odpowiedź nie doda się drugi raz, a termin i ilości są ustawiane wprost.
  */
@@ -23,19 +24,11 @@ import { zdTerminError } from "@/lib/orders/zd-send-plan";
 import { getSubiektOrdersZd, searchSubiektOrdersZd, setSubiektOrdersZdTermin } from "@/lib/subiekt/api";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayDateKeyInWarsaw } from "@/lib/time/warsaw";
+import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
+import { zdOznacz, zdSprawdz, zdUtworz } from "@/lib/services/firma-kreator";
 import type { UserRole, Workspace } from "@/types/database";
 
-/** Odmowa z powodem dla człowieka: 400 złe dane, 404 nie ma, 409 stan się zmienił od zatwierdzenia. */
-export class FirmaWriteError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409,
-    message: string
-  ) {
-    super(message);
-  }
-}
-
-export type FirmaWriter = { id: string; role: UserRole };
+export { FirmaWriteError, type FirmaWriter };
 type Input = Record<string, unknown>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,10 +46,10 @@ function text(input: Input, key: string, max: number): string {
 export async function firmaWriter(): Promise<FirmaWriter | null> {
   const userId = await fetchFirmaWriterId();
   if (!userId) return null;
-  const { data, error } = await createAdminClient().from("profiles").select("id, role, assigned_workspaces").eq("id", userId).maybeSingle();
+  const { data, error } = await createAdminClient().from("profiles").select("id, role, email, assigned_workspaces").eq("id", userId).maybeSingle();
   if (error) throw new Error(error.message);
-  const row = data as { id: string; role: UserRole; assigned_workspaces: Workspace[] | null } | null;
-  return row && (isAdmin(row.role) || canAccessZdEstimate(row.role, row.assigned_workspaces ?? [])) ? { id: row.id, role: row.role } : null;
+  const row = data as { id: string; role: UserRole; email: string | null; assigned_workspaces: Workspace[] | null } | null;
+  return row && (isAdmin(row.role) || canAccessZdEstimate(row.role, row.assigned_workspaces ?? [])) ? { id: row.id, role: row.role, email: row.email ?? "" } : null;
 }
 
 function files(raw: unknown): BoardSupplierFileData[] {
@@ -159,4 +152,7 @@ export const FIRMA_WRITES: Record<string, (input: Input, writer: FirmaWriter) =>
   tablica_odpowiedz: tablicaOdpowiedz,
   termin_zd: terminZd,
   kreator_ilosci: kreatorIlosci,
+  zd_sprawdz: zdSprawdz,
+  zd_utworz: zdUtworz,
+  zd_oznacz: zdOznacz,
 };

@@ -106,6 +106,8 @@ export type ZdCreateClientLineInput = {
   /** Opcjonalnie — do serwerowego matchu próśb (symbol / PLU). */
   symbol?: string | null;
   plu?: string | null;
+  /** Cena netto w PLN za jednostkę dokumentu; brak = cena z kartoteki Subiekta. */
+  cenaNetto?: number | null;
 };
 
 /** Wszystkie kh dostawcy (primary + aliasy) — filtr historii snapshotów. */
@@ -347,6 +349,7 @@ export function buildZdCreateApiBody(input: {
     pozycje: input.lines.map((l) => ({
       towarId: Math.trunc(l.twId),
       ilosc: Number(l.ilosc),
+      ...(l.cenaNetto != null ? { cenaNetto: l.cenaNetto } : {}),
     })),
   };
 }
@@ -431,6 +434,7 @@ export function validateZdCreateClientLines(
       ilosc,
       ...(symbolRaw ? { symbol: symbolRaw } : {}),
       ...(pluRaw ? { plu: pluRaw } : {}),
+      ...(raw.cenaNetto != null && Number.isFinite(raw.cenaNetto) && raw.cenaNetto >= 0 ? { cenaNetto: raw.cenaNetto } : {}),
     });
   }
   return { ok: true, lines: normalized };

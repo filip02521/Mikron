@@ -33,6 +33,7 @@ function row(tw: number, o: RowOpts): ZdOrderListLine {
     unitsPerPackage: null,
     packageLabel: null,
     packagesMode: false,
+    qty: {} as ZdOrderListLine["qty"],
   };
 }
 

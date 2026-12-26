@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   if (!writer) return NextResponse.json({ error: NO_ACCOUNT }, { status: 503 });
   try {
     const wynik = await FIRMA_WRITES[operacja]!(input, writer);
-    revalidatePath("/", "layout");
+    if (operacja !== "zd_sprawdz") revalidatePath("/", "layout"); // sama kontrola niczego nie zmienia
     return NextResponse.json({ ok: true, ...wynik });
   } catch (e) {
     if (e instanceof FirmaWriteError) return NextResponse.json({ error: e.message }, { status: e.status });

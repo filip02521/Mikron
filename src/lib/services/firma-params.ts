@@ -19,5 +19,15 @@ export function parseFirmaParams(search: URLSearchParams): FirmaParams {
 export const has = (needle: string, ...values: Array<string | null | undefined>) =>
   !needle || values.some((v) => v?.toLocaleLowerCase("pl").includes(needle));
 
+/**
+ * W uwagach na karcie dostawcy ktoś może wpisać dane logowania. Pracownikowi firmy AI nie są potrzebne, a trafiłyby
+ * do notatek spraw, więc wiersz, w którym o nich mowa, i wiersz po nim zostają w OnTime.
+ */
+export function withoutCredentials(text: string | null | undefined): string {
+  const lines = (text ?? "").split(/\r?\n/);
+  const secret = lines.map((l) => /has[łl]o|has[łl]em|password|passwd|\bpass\b|\blogin\b|\bpin\b/i.test(l));
+  return lines.map((l, i) => (secret[i] || (secret[i - 1] && l.trim()) ? "(dane logowania są tylko w OnTime)" : l)).filter((l, i, all) => l !== all[i - 1] || !l.startsWith("(dane")).join("\n");
+}
+
 /** Ucięta lista zawsze mówi, ile było całości: inaczej brak na liście wygląda jak brak w systemie. */
 export const cut = <T>(rows: T[], limit: number) => ({ razem: rows.length, pokazano: Math.min(rows.length, limit), lista: rows.slice(0, limit) });

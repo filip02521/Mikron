@@ -6,7 +6,8 @@ import { isScheduledItem } from "@/lib/data/teeth-queue-shared";
 import { withClient } from "@/lib/db/pool";
 import { migrationFiles, migrationKey } from "@/lib/db/migrations";
 import { fetchCronMonitorSnapshot } from "@/lib/services/cron-monitor";
-import { cut, has, type FirmaParams } from "@/lib/services/firma-params";
+import { cut, has, type FirmaParams, withoutCredentials } from "@/lib/services/firma-params";
+import { setRule } from "@/lib/orders/firma-zd-lines";
 import { listZdPurchaseLinesForTw } from "@/lib/stock-watch/data";
 import { folderForDbPrefix } from "@/lib/storage/local";
 
@@ -88,12 +89,13 @@ async function towar({ dostawca, q, limit }: FirmaParams) {
   const limits = await byId(`SELECT subiekt_tw_id AS tw, 'zapas minimalny' AS regula, min_stock_szt AS sztuk, note AS uwaga FROM zd_estimate_min_stock WHERE subiekt_tw_id = ANY($1::int[])
           UNION ALL SELECT subiekt_tw_id, 'tylko na prośbę', NULL, note FROM zd_estimate_on_request WHERE subiekt_tw_id = ANY($1::int[])
           UNION ALL SELECT subiekt_tw_id, 'wykluczony z Kreatora', NULL, note FROM zd_estimate_exclusions WHERE subiekt_tw_id = ANY($1::int[])`);
-  const sets = await byId(`SELECT b.parent_tw_id AS tw, 'składa się z' AS relacja, c.component_symbol AS symbol, c.component_nazwa AS nazwa, c.qty_per_parent AS ile
+  const setRuleSql = `CASE b.purchase_target ${["as_sold", "kit_only", "kit_from_components"].map((t) => `WHEN '${t}' THEN '${setRule(t)}'`).join(" ")} ELSE '${setRule("components")}' END`;
+  const sets = await byId(`SELECT b.parent_tw_id AS tw, 'składa się z' AS relacja, c.component_symbol AS symbol, c.component_nazwa AS nazwa, c.qty_per_parent AS ile, ${setRuleSql} AS "coKupujemy"
             FROM zd_product_boms b JOIN zd_product_bom_components c ON c.bom_id = b.id WHERE b.parent_tw_id = ANY($1::int[])
-          UNION ALL SELECT c.component_tw_id, 'wchodzi w skład', b.parent_symbol, b.parent_nazwa, c.qty_per_parent
+          UNION ALL SELECT c.component_tw_id, 'wchodzi w skład', b.parent_symbol, b.parent_nazwa, c.qty_per_parent, ${setRuleSql}
             FROM zd_product_boms b JOIN zd_product_bom_components c ON c.bom_id = b.id WHERE c.component_tw_id = ANY($1::int[])
-          UNION ALL SELECT pack_tw_id, 'opakowanie towaru', piece_symbol, piece_nazwa, units_per_pack FROM zd_product_pairs WHERE pack_tw_id = ANY($1::int[])
-          UNION ALL SELECT piece_tw_id, 'sztuka z opakowania', pack_symbol, pack_nazwa, units_per_pack FROM zd_product_pairs WHERE piece_tw_id = ANY($1::int[])`);
+          UNION ALL SELECT pack_tw_id, 'opakowanie towaru', piece_symbol, piece_nazwa, units_per_pack, 'zamawia się to opakowanie' FROM zd_product_pairs WHERE pack_tw_id = ANY($1::int[])
+          UNION ALL SELECT piece_tw_id, 'sztuka z opakowania', pack_symbol, pack_nazwa, units_per_pack, 'zamawia się opakowanie, nie sztukę' FROM zd_product_pairs WHERE piece_tw_id = ANY($1::int[])`);
   // Funkcja karty produktu: wie, które stare ZD mają ilość w sztukach, a nie w opakowaniach, i kiedy przyszła faktura.
   const purchases = new Map<number, Row[]>();
   for (const id of ids) {
@@ -135,7 +137,7 @@ async function towar({ dostawca, q, limit }: FirmaParams) {
   };
 }
 
-async function gadkiLines() {
+export async function gadkiLines() {
   const site = await fetchGadkiSite();
   if (!site) return [];
   const { links } = await fetchGadkiPageData(site.id);
@@ -452,6 +454,10 @@ export const FIRMA_TABLES: Record<string, string> = {
   zd_product_supplier_assignments: "updated_at", zd_purchase_lines: "dok_date", zd_sales_profiles: "computed_at", zd_sku_class: "computed_at", zd_supplier_order_policy: "updated_at",
 };
 
+/** Pola uwag, w których mogą być dane logowania. */
+const withoutSecretFields = (row: Row): Row =>
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" && ["extra_info", "notes"].includes(k) ? withoutCredentials(v) : v]));
+
 /** Surowe wiersze jednej tabeli z listy. Bez `tabela` oddaje spis tabel z kolumnami. */
 async function dane({ tabela, dostawca, q, limit }: FirmaParams) {
   if (!tabela) {
@@ -471,7 +477,7 @@ async function dane({ tabela, dostawca, q, limit }: FirmaParams) {
       ORDER BY x.${FIRMA_TABLES[tabela]} DESC NULLS LAST LIMIT ${limit}`,
     [like(q), like(dostawca)]
   );
-  return { tabela, razem: Number(rows[0]?.razem ?? 0), pokazano: rows.length, lista: rows.map((r) => ({ ...(r.dostawca ? { dostawca: r.dostawca } : {}), ...(r.wiersz as Row) })) };
+  return { tabela, razem: Number(rows[0]?.razem ?? 0), pokazano: rows.length, lista: rows.map((r) => ({ ...(r.dostawca ? { dostawca: r.dostawca } : {}), ...withoutSecretFields(r.wiersz as Row) })) };
 }
 
 export const FIRMA_DATA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
