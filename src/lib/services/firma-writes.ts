@@ -22,6 +22,7 @@ import { saveBoardReply, type BoardSupplierFileData } from "@/lib/department-boa
 import { ZD_AUTO_PROPOSAL_EDIT_MAX_UNITS } from "@/lib/orders/zd-auto-proposal-create";
 import { zdTerminError } from "@/lib/orders/zd-send-plan";
 import { getSubiektOrdersZd, searchSubiektOrdersZd, setSubiektOrdersZdTermin } from "@/lib/subiekt/api";
+import { query } from "@/lib/db/pool";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { todayDateKeyInWarsaw } from "@/lib/time/warsaw";
 import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
@@ -92,6 +93,13 @@ async function tablicaOdpowiedz(input: Input, writer: FirmaWriter) {
   if (same) return { wpis: same.id, juzBylo: true };
   if (thread.archived_at) throw new FirmaWriteError(409, "To pytanie jest już zakończone.");
   if (newer.length) throw new FirmaWriteError(409, "Od przygotowania odpowiedzi w wątku pojawił się nowy wpis. Przeczytaj go i przygotuj odpowiedź jeszcze raz.");
+  // Odpowiedź handlowcowi zamyka w Poczcie odpowiedzi dostawców z tego wątku, więc nie może wyprzedzić takiej, której nikt jeszcze nie widział.
+  const { rows: odDostawcy } = await query(
+    `SELECT 1 FROM supplier_mail_messages m JOIN supplier_inquiry_emails i ON i.id = m.case_id
+      WHERE m.case_kind = 'inquiry' AND i.thread_id = $1 AND m.kind IN ('supplier', 'bounce') AND m.handled_at IS NULL AND m.created_at > $2 LIMIT 1`,
+    [threadId, new Date(prepared).toISOString()]
+  );
+  if (odDostawcy.length) throw new FirmaWriteError(409, "Od przygotowania odpowiedzi przyszedł do tego pytania mail od dostawcy. Przeczytaj go i przygotuj odpowiedź jeszcze raz.");
   const { post } = await saveBoardReply({ thread, userId: writer.id, isProcurement: true, isSales: false, body, supplierFileData });
   return { wpis: (post as { id: string }).id, juzBylo: false };
 }

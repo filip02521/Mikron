@@ -6,6 +6,8 @@ const saveBoardReply = vi.hoisted(() => vi.fn());
 const subiekt = vi.hoisted(() => ({ search: vi.fn(), get: vi.fn(), set: vi.fn() }));
 const proposals = vi.hoisted(() => ({ byId: vi.fn(), save: vi.fn() }));
 
+const query = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/db/pool", () => ({ query }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
@@ -40,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   db.thread = { id: THREAD, kind: "question", archived_at: null };
   db.posts = [];
+  query.mockResolvedValue({ rows: [] });
   saveBoardReply.mockResolvedValue({ post: { id: "p1" } });
 });
 
@@ -68,6 +71,13 @@ describe("odpowiedź na tablicy", () => {
   it("ponowienie po zerwanym połączeniu nie dodaje drugiego wpisu", async () => {
     db.posts = [{ id: "p9", created_by: WRITER.id, body: "Będzie 12.01.", created_at: "2026-12-24T10:05:00Z" }];
     expect(await reply()).toEqual({ wpis: "p9", juzBylo: true });
+    expect(saveBoardReply).not.toHaveBeenCalled();
+  });
+
+  it("mail od dostawcy, którego przygotowana odpowiedź nie uwzględnia, zatrzymuje zapis", async () => {
+    query.mockResolvedValue({ rows: [{}] });
+    await expect(reply()).rejects.toMatchObject({ status: 409, message: expect.stringContaining("mail od dostawcy") });
+    expect(query.mock.calls[0]![1]).toEqual([THREAD, "2026-12-24T10:00:00.000Z"]);
     expect(saveBoardReply).not.toHaveBeenCalled();
   });
 

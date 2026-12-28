@@ -38,7 +38,7 @@ export function FirmaSettingsSection({ mine, otherEmail, canTakeOver }: { mine: 
                 {canTakeOver ? "Włączenie przeniesie zapisy na Twoje konto." : "Zmieni to ta osoba albo administrator."}
               </>
             ) : (
-              "Odpowiedzi na tablicy, terminy ZD i korekty ilości w propozycjach Automatu, z Twoim podpisem. ZD do dostawcy dalej wysyłasz z OnTime."
+              "Dostawcy, terminy zamówień, prośby, tablica, zamówienia, cenniki, odprawy, zęby i Gądki: tylko to, co wcześniej zatwierdzisz w biurze, i z Twoim podpisem. Kont, ustawień i usuwania nie ma na liście."
             )
           }
           checked={mine}
