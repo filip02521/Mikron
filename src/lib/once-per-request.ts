@@ -40,3 +40,8 @@ export function oncePerRequest<T>(scope: string, key: string | null, run: () => 
   map.set(id, entry);
   return entry.promise as Promise<T>;
 }
+
+/** Pewna odmowa (nic nie zapisano): następna próba z tym samym kluczem ma ruszyć od nowa. */
+export function forgetRequest(scope: string, key: string): void {
+  store().delete(`${scope}:${key}`);
+}

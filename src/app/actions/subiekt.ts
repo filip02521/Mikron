@@ -2,7 +2,8 @@
 
 // @service-role-ok — autoryzacja require*(); service role z pełnym scope po warstwie aplikacji.
 
-import { revalidatePath, updateTag } from "next/cache";
+import { revalidatePath, revalidateTag, updateTag } from "next/cache";
+import { actingUserId } from "@/lib/auth/acting-user";
 import {
   requireAdmin,
   requireAdminForMutation,
@@ -1028,7 +1029,9 @@ export async function actionSetSupplierSubiektKhId(
 }
 
 function revalidateSupplierSubiektKhCaches() {
-  updateTag("app-supplier-refs");
+  // Zapis firmy AI idzie trasą, a tam `updateTag` rzuca błąd już po zapisie w bazie.
+  if (actingUserId()) revalidateTag("app-supplier-refs", { expire: 0 });
+  else updateTag("app-supplier-refs");
   revalidatePath("/admin/dostawcy");
   revalidatePath("/admin/produkty");
   revalidatePath("/zakupy/dostawcy");
