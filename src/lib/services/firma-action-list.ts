@@ -36,6 +36,7 @@ import {
 import { shipmentFromRow, type CustomsShipmentRow } from "@/lib/customs/customs-shipment";
 import { fetchZdSupplierOrderPolicy } from "@/lib/data/zd-supplier-order-policy";
 import { query } from "@/lib/db/pool";
+import { parseInterval } from "@/lib/orders/dates";
 import { PRICE_LIST_PROFILES } from "@/lib/price-lists/price-list";
 import { czynnosc, odmowa, type Czynnosc, type Product } from "@/lib/services/firma-actions";
 import { withoutCredentials } from "@/lib/services/firma-params";
@@ -57,13 +58,18 @@ const zle = (message: string) => new FirmaWriteError(400, message);
 // --- pola używane w kilku czynnościach ------------------------------------------------------------------------------------------
 const DOSTAWCA = { typ: "dostawca", opis: "pełna nazwa dostawcy z OnTime" } as const;
 const TOWAR = { typ: "towar", opis: "symbol albo twId" } as const;
+/** OnTime rozumie „4 tygodnie”, a „co 4 tygodnie” zapisałby bez liczby i dostawca zostałby bez terminów zamówień. */
+function okres(v: string): string | null {
+  const bezCo = v.replace(/^co\s+/i, "");
+  return /^\d+\s*(tyg|mies)/i.test(bezCo) && parseInterval(bezCo) ? bezCo : null;
+}
 const PROSBY = { typ: "lista_id", opis: "id próśb z odczytu prosby" } as const;
 const PROSBA = { typ: "id", opis: "id prośby z odczytu prosby" } as const;
 const NOTATKA = { typ: "tekst", opis: "krótka notatka", opcja: true, max: 500 } as const;
 const KARTA = {
   rodzaj: { typ: "tekst", opis: "skąd dostarcza", wybor: ["POLSKA", "ZAGRANICA", "IMPORT"], opcja: true },
-  coIle: { typ: "tekst", opis: "rytm zamówień jak na karcie, np. „co 2 tygodnie”", opcja: true, czysci: true, max: 120 },
-  zapasNa: { typ: "tekst", opis: "na jak długo zamawiamy, np. „6 tygodni”", opcja: true, czysci: true, max: 120 },
+  coIle: { typ: "tekst", opis: "rytm zamówień: liczba tygodni albo miesięcy, np. „4 tygodnie” lub „2 miesiące”", opcja: true, czysci: true, max: 120, norma: okres },
+  zapasNa: { typ: "tekst", opis: "na jak długo zamawiamy: liczba tygodni albo miesięcy, np. „6 tygodni”", opcja: true, czysci: true, max: 120, norma: okres },
   naZgloszenie: { typ: "tak_nie", opis: "zamawiamy tylko na zgłoszenie", opcja: true },
   sposob: { typ: "tekst", opis: "jak zamawiamy", wybor: ["mail", "telefon", "internet"], opcja: true },
   kontakt: { typ: "tekst", opis: "adresy e-mail do zamówień, telefon albo strona, zgodnie ze sposobem zamawiania", opcja: true, max: 1000 },
@@ -221,14 +227,14 @@ const dostawcy = {
   dostawca_urlop: czynnosc({
     dzial: "dostawcy", opis: "Wpisuje przerwę dostawcy albo zmienia istniejącą; OnTime przelicza terminy zamówień.",
     pola: {
-      dostawca: DOSTAWCA, od: { typ: "data", opis: "pierwszy dzień przerwy" }, do: { typ: "data", opis: "ostatni dzień przerwy" }, ostatnieZamowienie: { typ: "data", opis: "do kiedy jeszcze przyjmą zamówienie" },
+      dostawca: DOSTAWCA, od: { typ: "data", opis: "pierwszy dzień przerwy" }, do: { typ: "data", opis: "ostatni dzień przerwy" }, zamowieniaDo: { typ: "data", opis: "do kiedy jeszcze przyjmą zamówienie" },
       urlop: { typ: "id", opis: "id istniejącej przerwy, gdy ją zmieniasz", opcja: true }, aktywny: { typ: "tak_nie", opis: "false: przerwa odwołana", opcja: true },
     },
     stan: async (p) => ({
       ...(await harmonogram(p.dostawca.id)),
-      przerwy: await wiersze(`SELECT id, start_date::text AS od, end_date::text AS "do", last_order_date::text AS "ostatnieZamowienie", active AS aktywna FROM vacations WHERE supplier_id = $1 ORDER BY start_date DESC LIMIT 10`, [p.dostawca.id]),
+      przerwy: await wiersze(`SELECT id, start_date::text AS od, end_date::text AS "do", last_order_date::text AS "zamowieniaDo", active AS aktywna FROM vacations WHERE supplier_id = $1 ORDER BY start_date DESC LIMIT 10`, [p.dostawca.id]),
     }),
-    zapisz: (p) => actionUpsertVacation({ id: p.urlop, supplier_id: p.dostawca.id, start_date: p.od, end_date: p.do, last_order_date: p.ostatnieZamowienie, active: p.aktywny ?? true }),
+    zapisz: (p) => actionUpsertVacation({ id: p.urlop, supplier_id: p.dostawca.id, start_date: p.od, end_date: p.do, last_order_date: p.zamowieniaDo, active: p.aktywny ?? true }),
   }),
   dostawca_zasady: czynnosc({
     dzial: "dostawcy", opis: "Zasady liczenia zamówienia dla dostawcy: Kreator i Automat. Sposób liczenia zmienia się tylko w OnTime, po próbie na historii.",

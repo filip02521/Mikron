@@ -83,16 +83,17 @@ async function main() {
   const spis = (await (await fetch(`${URL_}zapis`, { headers })).json()) as { operacje: string[]; czynnosci: Record<string, { opis: string }> };
   sprawdz(spis.operacje?.length > 50 && spis.czynnosci?.dostawca_dodaj?.opis, `spis: ${spis.operacje?.length} operacji`, spis);
 
-  await czynnosc("dostawca_dodaj", { nazwa: "Gamma", rodzaj: "ZAGRANICA", coIle: "4 tygodnie", sposob: "mail", kontakt: "zamowienia@gamma.example", minimum: 500, minimumWaluta: "EUR" }, async () => (await jeden<{ n: string }>("SELECT count(*) AS n FROM suppliers s JOIN supplier_schedules h ON h.supplier_id = s.id WHERE name = 'Gamma' AND min_order_value = 500")).n === "1");
+  await czynnosc("dostawca_dodaj", { nazwa: "Gamma", rodzaj: "ZAGRANICA", coIle: "co 4 tygodnie", sposob: "mail", kontakt: "zamowienia@gamma.example", minimum: 500, minimumWaluta: "EUR" }, async () => (await jeden<{ n: string }>("SELECT count(*) AS n FROM suppliers s JOIN supplier_schedules h ON h.supplier_id = s.id WHERE name = 'Gamma' AND min_order_value = 500 AND interval_weeks = 4 AND interval_raw = '4 tygodnie'")).n === "1");
   await odmowa("dostawca_dodaj", { nazwa: "alfa", rodzaj: "POLSKA", sposob: "mail", kontakt: "a@alfa.example" }, 409, /już jest w OnTime/);
   await odmowa("dostawca_dodaj", { nazwa: "Delta", rodzaj: "MARS" }, 400, /jedno z/);
   await odmowa("dostawca_dodaj", { nazwa: "Delta", rodzaj: "POLSKA", sposob: "mail", kontakt: "a@b.example", haslo: "x" }, 400, /Nie ma pola/);
+  await odmowa("dostawca_zmien", { dostawca: "Alfa", coIle: "raz w miesiącu" }, 400, /liczba tygodni/);
   await czynnosc("dostawca_zmien", { dostawca: "Alfa", coIle: "3 tygodnie", dopisz: "Od stycznia nowy adres" }, async () => /tajne[\s\S]*nowy adres/.test((await jeden<{ notes: string }>("SELECT extra_info AS notes FROM suppliers WHERE name = 'Alfa' AND interval_weeks = 3 AND mails = 'biuro@alfa.example'"))?.notes ?? ""));
   await odmowa("dostawca_zmien", { dostawca: "Alfa", dodatkowe: "Nowe" }, 409, /dane logowania/);
   await odmowa("dostawca_zmien", { dostawca: "Alf", coIle: "1" }, 404, /Podobne: Alfa/);
   const karta = await zapis({ operacja: "dostawca_zmien", dostawca: "Alfa", coIle: "3 tygodnie", sprawdz: true });
   sprawdz(!JSON.stringify(karta).includes("tajne"), "hasło z karty dostawcy nie wychodzi w podglądzie", karta);
-  await czynnosc("dostawca_urlop", { dostawca: "Beta", od: "2027-02-08", do: "2027-02-19", ostatnieZamowienie: "2027-02-03" }, async () => (await jeden<{ n: string }>("SELECT count(*) AS n FROM vacations WHERE supplier_id = $1 AND active", [d.beta])).n === "1");
+  await czynnosc("dostawca_urlop", { dostawca: "Beta", od: "2027-02-08", do: "2027-02-19", zamowieniaDo: "2027-02-03" }, async () => (await jeden<{ n: string }>("SELECT count(*) AS n FROM vacations WHERE supplier_id = $1 AND active", [d.beta])).n === "1");
   await czynnosc("dostawca_zasady", { dostawca: "Alfa", godzinaOdciecia: "12:30" }, async (w) => (w.po as Json).godzinaOdciecia === "12:30");
   await odmowa("dostawca_zasady", { dostawca: "Alfa", automat: true }, 409, /strategii|backtestu/);
   await czynnosc("dostawca_aktywny", { dostawca: "Gamma", aktywny: false }, async () => (await jeden<{ a: boolean }>("SELECT is_active AS a FROM suppliers WHERE name = 'Gamma'")).a === false);

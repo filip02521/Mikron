@@ -29,6 +29,8 @@ type Pole<T extends keyof Typy = keyof Typy> = {
   max?: number;
   min?: number;
   calkowita?: true;
+  /** Zapis, który OnTime naprawdę zrozumie; null = nie zrozumie, więc odmowa zamiast cichej straty. */
+  norma?: (v: string) => string | null;
 };
 type Schemat = Record<string, Pole>;
 type Wartosc<P extends Pole> = Typy[P["typ"]] | (P extends { czysci: true } ? null : never) | (P extends { opcja: true } ? undefined : never);
@@ -94,7 +96,9 @@ async function wartosc(nazwa: string, p: Pole, v: unknown): Promise<unknown> {
     case "tekst": {
       const t = tekst();
       if (p.wybor && !p.wybor.includes(t)) throw zle(`Pole „${nazwa}”: jedno z: ${p.wybor.join(", ")}.`);
-      return t;
+      const n = p.norma ? p.norma(t) : t;
+      if (n === null) throw zle(`Pole „${nazwa}”: ${p.opis}.`);
+      return n;
     }
     case "data": {
       const t = tekst();
