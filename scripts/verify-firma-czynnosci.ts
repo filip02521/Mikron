@@ -171,6 +171,12 @@ async function main() {
   const pdf = { nazwa: "faktura.pdf", tresc: Buffer.from("%PDF-1.4\n%%EOF").toString("base64") };
   await czynnosc("odprawa_faktura", { odprawa: odp, plik: pdf }, async (w) => (w.po as Json).plikFaktury === "faktura.pdf");
   await czynnosc("dokument_celny_dodaj", { dostawca: "Beta", plik: { ...pdf, nazwa: "deklaracja.pdf" }, opis: "Deklaracja zgodności", kody: "K-1\nK-2" }, async () => (await jeden<{ n: string }>("SELECT count(*) AS n FROM customs_document_articles")).n === "2");
+  const podglad = await zapis({ operacja: "odprawa_wyslij", odprawa: odp, do: "agencja@example.com", sprawdz: true });
+  const list = podglad.przed as Json;
+  sprawdz(String(list?.tresc).includes("Uchwyt stalowy") && String(list?.temat).includes("INV-1") && JSON.stringify(list?.pliki).includes("faktura.pdf") && !("_wersje" in (list ?? {})), "odprawa_wyslij: podgląd ma temat, treść i pliki maila", list);
+  await zapis({ operacja: "odprawa_faktura", odprawa: odp, plik: pdf, zgoda: zgoda(), odcisk: (await zapis({ operacja: "odprawa_faktura", odprawa: odp, plik: pdf, sprawdz: true })).odcisk });
+  const podmieniona = await zapis({ operacja: "odprawa_wyslij", odprawa: odp, do: "agencja@example.com", odcisk: podglad.odcisk, zgoda: zgoda() });
+  sprawdz(podmieniona.kod === 409 && /coś się w OnTime zmieniło/.test(String(podmieniona.error)), "odprawa_wyslij: inna faktura pod tą samą nazwą unieważnia zgodę", podmieniona);
   const dhl = await id("INSERT INTO customs_dhl_shipments (awb) VALUES ('1234567890') RETURNING id");
   await czynnosc("odprawa_dhl", { przesylka: dhl, schowaj: true }, async (w) => (w.po as Json).schowana === true);
 
@@ -202,6 +208,13 @@ async function main() {
   if (cen) {
     await odmowa("cennik_zaznacz", { cennik: cen, symbole: "T-501", zapisac: true }, 404, /W cenniku nie ma/);
     await odmowa("cennik_zapisz", { cennik: cen, pozycji: 3 }, 409, /czeka 0 pozycji/);
+    for (const tw of [501, 502]) await db.query("INSERT INTO price_list_items (import_id, tw_id, tw_symbol, new_purchase, selected) VALUES ($1, $2, $3, 10, $4)", [cen, tw, `T-${tw}`, tw === 501]);
+    const ceny = await zapis({ operacja: "cennik_zapisz", cennik: cen, pozycji: 1, sprawdz: true });
+    await db.query("UPDATE price_list_items SET selected = NOT selected WHERE import_id = $1", [cen]);
+    const inne = await zapis({ operacja: "cennik_zapisz", cennik: cen, pozycji: 1, odcisk: ceny.odcisk, zgoda: zgoda() });
+    sprawdz(ceny.kod === 200 && inne.kod === 409 && /coś się w OnTime zmieniło/.test(String(inne.error)), "cennik_zapisz: zaznaczenie innej ceny unieważnia zgodę", { ceny, inne });
+    const bezPodgladu = await zapis({ operacja: "zd_utworz", znak: "[AI-9]", sprawdz: true });
+    sprawdz(bezPodgladu.kod === 400 && /nie ma podglądu/.test(String(bezPodgladu.error)), "zd_utworz z „sprawdz” niczego nie tworzy", bezPodgladu);
   }
 
   const bezOdcisku = await zapis({ operacja: "notatka_dodaj", tresc: "x" });

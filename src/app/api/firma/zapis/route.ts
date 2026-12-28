@@ -33,6 +33,10 @@ export async function POST(request: Request) {
   if (!input || (!czynnosc && !Object.hasOwn(FIRMA_WRITES, operacja))) {
     return NextResponse.json({ error: "Nie ma takiej operacji", operacje: wszystkie() }, { status: 400 });
   }
+  // Te zapisy nie mają podglądu: pominięte `sprawdz` utworzyłoby prawdziwy dokument.
+  if (!czynnosc && input.sprawdz !== undefined) {
+    return NextResponse.json({ error: `${operacja} nie ma podglądu${operacja.startsWith("zd_") ? "; zamówienie sprawdza zd_sprawdz" : ""}.` }, { status: 400 });
+  }
   const writer = await firmaWriter();
   if (!writer) return NextResponse.json({ error: NO_ACCOUNT }, { status: 503 });
   try {

@@ -468,7 +468,7 @@ export const FIRMA_TABLES: Record<string, string> = {
 
 /** Pola uwag, w których mogą być dane logowania. */
 const withoutSecretFields = (row: Row): Row =>
-  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" && ["extra_info", "notes"].includes(k) ? withoutCredentials(v) : v]));
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" && ["extra_info", "notes", "mails"].includes(k) ? withoutCredentials(v) : v]));
 
 /** Surowe wiersze jednej tabeli z listy. Bez `tabela` oddaje spis tabel z kolumnami. */
 async function dane({ tabela, dostawca, q, limit }: FirmaParams) {

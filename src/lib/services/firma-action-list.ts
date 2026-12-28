@@ -33,6 +33,9 @@ import {
   actionCreateZdAutoProposalNow, actionDeleteZdEstimateMinStock, actionMarkZdAutoProposalSentManually, actionRejectZdAutoProposal, actionSaveZdProductNote, actionSaveZdSupplierOrderPolicy, actionUpsertZdEstimateMinStock,
   actionUpsertZdEstimatePackaging, actionUpsertZdProductPair,
 } from "@/app/actions/zd-estimate";
+import { loadClearanceView } from "@/lib/customs/customs-data";
+import { customsEmailSubject } from "@/lib/customs/customs-email";
+import { listCustomsMailAttachments } from "@/lib/customs/customs-mail-attachments";
 import { shipmentFromRow, type CustomsShipmentRow } from "@/lib/customs/customs-shipment";
 import { fetchZdSupplierOrderPolicy } from "@/lib/data/zd-supplier-order-policy";
 import { query } from "@/lib/db/pool";
@@ -40,6 +43,7 @@ import { parseInterval } from "@/lib/orders/dates";
 import { PRICE_LIST_PROFILES } from "@/lib/price-lists/price-list";
 import { czynnosc, odmowa, type Czynnosc, type Product } from "@/lib/services/firma-actions";
 import { withoutCredentials } from "@/lib/services/firma-params";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { FirmaWriteError } from "@/lib/services/firma-write-types";
 import { TEETH_PRODUCT_LINES } from "@/lib/teeth/teeth-catalog";
 import type { IndividualOrder } from "@/types/database";
@@ -156,10 +160,12 @@ const cennik = (id: string) =>
   musiByc(
     "listy cen",
     `SELECT m.cecha_name AS cennik, m.file_name AS plik, m.valid_from::text AS "wazneOd", count(i.id)::int AS pozycji, count(i.id) FILTER (WHERE i.selected AND i.status = 'pending')::int AS "czekaNaZapis",
+            md5(string_agg(concat_ws(':', i.id, i.old_purchase, i.old_retail, i.new_purchase, i.new_retail), ',' ORDER BY i.id) FILTER (WHERE i.selected AND i.status = 'pending')) AS "_zaznaczone",
             (SELECT json_object_agg(z.status, z.ile ORDER BY z.status) FROM (SELECT status, count(*)::int AS ile FROM price_list_items WHERE import_id = m.id GROUP BY status) z) AS wyniki
        FROM price_list_imports m LEFT JOIN price_list_items i ON i.import_id = m.id WHERE m.id = $1 GROUP BY m.id`,
     [id]
   );
+const zaznaczone = async (id: string) => (await wiersze("SELECT id::text AS id FROM price_list_items WHERE import_id = $1 AND selected AND status = 'pending'", [id])).map((w) => String((w as Row).id));
 const produkt = (t: Product) => ({ subiektTwId: t.twId, twSymbol: t.symbol, twNazwa: t.nazwa });
 
 /** Karta z bazy z naniesionymi zmianami: akcja zapisuje całą kartę, więc pola, których pracownik nie podał, zostają. */
@@ -492,7 +498,10 @@ const cenniki = {
       const czeka = Number(((await cennik(p.cennik)) as Row).czekaNaZapis);
       if (czeka !== p.pozycji) throw new FirmaWriteError(409, `Na zapis czeka ${czeka} pozycji, a nie ${p.pozycji}.`);
       // Partie jak na ekranie; po 4 minutach oddaje wynik, a resztę zapisuje następna zgoda.
+      const zgodzone = new Set(await zaznaczone(p.cennik));
       for (const koniec = Date.now() + 240_000; ; ) {
+        // Ktoś mógł w tym czasie zaznaczyć na ekranie inne ceny, a na nie nie było zgody.
+        if ((await zaznaczone(p.cennik)).some((id) => !zgodzone.has(id))) return { ok: true, ostrzezenie: "W trakcie zapisu ktoś zmienił zaznaczenie, więc zapis się zatrzymał. Sprawdź wynik w cenniku." };
         const w = await actionApplyPriceListChunk(p.cennik);
         if (!w.ok || w.remaining === 0) return w;
         if (w.processed === 0 || Date.now() > koniec) return { ...w, ostrzezenie: `Zostało ${w.remaining} pozycji.` };
@@ -566,7 +575,20 @@ const odprawy = {
   odprawa_wyslij: czynnosc({
     dzial: "odprawy", opis: "Wysyła odprawę do agencji z Gmaila osoby, która włączyła zapis: gotowa treść z OnTime, faktura i dokumenty w załączniku.", mail: true,
     pola: { odprawa: ODPRAWA, do: { typ: "tekst", opis: "adres agencji" }, dw: { typ: "tekst", opis: "kopia", opcja: true }, excel: { typ: "tak_nie", opis: "dołącz zestawienie w Excelu", opcja: true } },
-    stan: async (p) => ({ ...(await odprawa(p.odprawa)), tresc: (await jeden("SELECT email_text FROM customs_clearances WHERE id = $1", [p.odprawa]))?.email_text }),
+    // Dokładnie ten mail, który pójdzie: treść i lista plików z tej samej drogi co wysyłka. `_wersje` łapie plik podmieniony pod tą samą nazwą.
+    stan: async (p) => {
+      const stan = await odprawa(p.odprawa);
+      const db = createAdminClient();
+      const view = await loadClearanceView(db, p.odprawa);
+      if (!view) throw new FirmaWriteError(404, "W OnTime nie ma tej odprawy.");
+      const pliki = await listCustomsMailAttachments(db, view, p.excel ?? true);
+      return {
+        ...stan, temat: view.dhlReply?.subject ?? customsEmailSubject(view), tresc: view.emailText, pliki: pliki.map((f) => f.filename),
+        _wersje: await wiersze(
+          `SELECT invoice_storage_path AS plik FROM customs_clearances WHERE id = $1
+           UNION ALL SELECT storage_path FROM supplier_customs_documents WHERE id = ANY($2::uuid[]) ORDER BY 1`, [p.odprawa, view.attachments.map((a) => a.id)]),
+      };
+    },
     zapisz: (p) => actionSendCustomsClearanceEmail(p.odprawa, { to: p.do, cc: p.dw, includeExcel: p.excel ?? true }),
   }),
   odprawa_wyslana: czynnosc({

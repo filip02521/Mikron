@@ -163,15 +163,18 @@ export function odmowa(w: unknown): string | null {
   return (tekst as string | undefined) ?? "OnTime odmówił zapisu.";
 }
 
-const odciskStanu = (stan: unknown) => createHash("sha256").update(JSON.stringify(stan) ?? "null").digest("hex");
-/** Loginy z kart dostawców nie wychodzą poza OnTime; odcisk liczy się z pełnej treści. */
-const widoczny = (stan: unknown) => JSON.parse(JSON.stringify(stan ?? null, (_k, v) => (typeof v === "string" ? withoutCredentials(v) : v)));
+const skrot = (v: unknown) => createHash("sha256").update(JSON.stringify(v, (_k, x) => (x instanceof File ? x.name : x)) ?? "null").digest("hex");
+/** Odmowa tylko z nazwy: mail mógł wyjść albo dokument mógł powstać, więc ponowienie zrobiłoby to drugi raz. */
+const MOGLO_SIE_STAC = /wysłan[yae],? ale|wyszedł z|sprawdź w subiekcie|sprawdź „wysłane”/i;
+/** Loginy z kart dostawców nie wychodzą poza OnTime, a pola z „_” (wersje plików, zaznaczenia) służą tylko odciskowi; ten liczy się z całości. */
+const widoczny = (stan: unknown) => JSON.parse(JSON.stringify(stan ?? null, (k, v) => (k.startsWith("_") ? undefined : typeof v === "string" ? withoutCredentials(v) : v)));
 
 export async function wykonajCzynnosc(nazwa: string, c: Czynnosc, input: Record<string, unknown>, writer: FirmaWriter): Promise<object> {
   return runAsUser(writer.id, async () => {
     const d = (await dane(c, input)) as never;
     const przed = await c.stan(d, writer);
-    const odcisk = odciskStanu(przed);
+    // Zgoda dotyczy tej czynności, tych pól i tego konta, a nie samego stanu: inny adresat z tym samym odciskiem to inna zmiana.
+    const odcisk = skrot([nazwa, writer.id, d, przed]);
     if (input.sprawdz === true) return { sprawdzone: true, przed: widoczny(przed), odcisk };
     if (typeof input.odcisk !== "string") throw zle("Najpierw sprawdz: true, potem zapis z odciskiem z tej odpowiedzi.");
     if (typeof input.zgoda !== "string" || !/^[\w-]{1,40}$/.test(input.zgoda)) throw zle("Podaj zgoda: numer decyzji właściciela.");
@@ -180,7 +183,7 @@ export async function wykonajCzynnosc(nazwa: string, c: Czynnosc, input: Record<
     const zapis = oncePerRequest(`firma:${nazwa}`, klucz, async () => {
       if (input.odcisk !== odcisk) throw new FirmaWriteError(409, "Od przygotowania tej zmiany coś się w OnTime zmieniło. Odczytaj stan i przygotuj ją jeszcze raz.");
       console.info(`[firma AI] ${nazwa}, zgoda ${input.zgoda}, konto ${writer.email}`);
-      const bezZmian = async () => odciskStanu(await c.stan(d, writer)) === odcisk;
+      const bezZmian = async () => skrot(await c.stan(d, writer)) === skrot(przed);
       let wynik: unknown;
       try {
         wynik = await c.zapisz(d, writer);
@@ -192,8 +195,7 @@ export async function wykonajCzynnosc(nazwa: string, c: Czynnosc, input: Record<
       }
       const nie = odmowa(wynik);
       if (nie) {
-        // „Mail wysłany, ale…” i „sprawdź w Subiekcie, czy…” to odmowa tylko z nazwy: część już się stała.
-        if (/wysłan[yae],? ale|sprawdź w subiekcie/i.test(nie) || !(await bezZmian().catch(() => false))) throw new Error(nie);
+        if (MOGLO_SIE_STAC.test(nie) || !(await bezZmian().catch(() => false))) throw new Error(nie);
         throw new FirmaWriteError(409, nie.slice(0, 300));
       }
       const w = (wynik ?? {}) as { warning?: unknown; ostrzezenie?: unknown };

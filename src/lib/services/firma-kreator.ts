@@ -36,6 +36,7 @@ import { resolveStockWatchLineFigures } from "@/lib/stock-watch/bom-stock";
 import { listStockWatchItems } from "@/lib/stock-watch/data";
 import { loadSupplierOrderContext, runSupplierZdOrder } from "@/lib/stock-watch/worker";
 import { classifySubiektException, feedbackFromException } from "@/lib/subiekt/feedback";
+import { searchSubiektOrdersZd } from "@/lib/subiekt/api";
 import { warsawNowParts } from "@/lib/time/warsaw";
 
 type Input = Record<string, unknown>;
@@ -344,6 +345,28 @@ async function supplierByKh(raw: unknown): Promise<SupplierRow | null> {
   return (await fetchSuppliersWithSchedules(undefined, { activeOnly: false, supplierIds: [rows[0]!.id] }))[0] ?? null;
 }
 
+/** ZD powstaje po numerze towaru, a właściciel czyta symbol: oba muszą mówić o tym samym. Nazwa z kartoteki, bo po niej poznajemy wykluczenia. */
+async function checkSymbols(lines: Array<{ twId: number; symbol: string; nazwa: string }>) {
+  const { rows } = await query<{ id: number; symbol: string | null; name: string | null }>("SELECT subiekt_tw_id AS id, symbol, name FROM subiekt_products WHERE subiekt_tw_id = ANY($1::int[])", [lines.map((l) => l.twId)]);
+  const card = new Map(rows.map((r) => [Number(r.id), r]));
+  const wrong = lines.filter((l) => card.get(l.twId)?.symbol && card.get(l.twId)!.symbol!.trim().toUpperCase() !== l.symbol.toUpperCase());
+  if (wrong.length) throw new FirmaWriteError(400, wrong.slice(0, 8).map((l) => `${l.symbol}: numer ${l.twId} to w Subiekcie ${card.get(l.twId)!.symbol}`).join("; "));
+  for (const l of lines) l.nazwa = card.get(l.twId)?.name || l.nazwa;
+}
+
+/** ZD z tym znakiem w uwagach. Pamięć procesu ginie przy restarcie OnTime, a dokument w Subiekcie zostaje. */
+async function findByMark(mark: string): Promise<{ dokId: number; numer: string } | null> {
+  const today = warsawNowParts().dateKey;
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 3 * 86_400_000).toISOString().slice(0, 10);
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const res = await searchSubiektOrdersZd({ dataOd: from, dataDo: today, page, pageSize: 200 });
+    const hit = (res.data ?? []).find((d) => String(d.dok_Uwagi ?? "").includes(mark));
+    if (hit) return { dokId: Number(hit.dok_Id), numer: String(hit.dok_NrPelny ?? `ZD/${hit.dok_Id}`) };
+    pages = Math.max(1, Math.trunc(Number(res.pagination?.totalPages) || 1));
+  }
+  return null;
+}
+
 async function parseOrder(input: Input): Promise<ZdOrder | null> {
   const supplier = await supplierByKh(input.kontrahent);
   if (!Array.isArray(input.pozycje) || !input.pozycje.length || input.pozycje.length > ZD_CREATE_MAX_LINES) throw new FirmaWriteError(400, "Podaj pozycje zamówienia.");
@@ -361,7 +384,9 @@ async function parseOrder(input: Input): Promise<ZdOrder | null> {
   if (ids.length > 200 || !ids.every((id) => typeof id === "string" && UUID_RE.test(id))) throw new FirmaWriteError(400, "Zły numer prośby: przepisz id z odczytu prosby albo kreator.");
   if (input.zamowienie !== "główne" && input.zamowienie !== "uzupełniające") throw new FirmaWriteError(400, "zamowienie: główne (przesuwa harmonogram dostawcy) albo uzupełniające (nie przesuwa).");
   if (!supplier) return null;
-  const scope = groupZdEstimateScopesBySupplier(await listZdEstimateSupplierScopes()).get(supplier.id)?.[0] ?? null;
+  await checkSymbols(lines);
+  // Kreator wystawia ZD na głównego kontrahenta dostawcy; na dodatkowego, na którego była zgoda, tworzy je firma AI wprost w Subiekcie.
+  const scope = supplier.subiekt_kh_id !== input.kontrahent ? null : groupZdEstimateScopesBySupplier(await listZdEstimateSupplierScopes()).get(supplier.id)?.[0] ?? null;
   return { supplier, scope, lines, requestIds: [...new Set((ids as string[]).map((id) => id.toLowerCase()))], main: input.zamowienie === "główne" };
 }
 
@@ -371,6 +396,9 @@ async function checkOrder(o: ZdOrder) {
     fetchZdEstimatePackaging(), fetchZdProductPairs(), fetchZdProductBoms(), fetchZdEstimateExclusions(), fetchZdEstimateOnRequests(), fetchTeethProductTwIdSet(),
     fetchZdEstimatePendingIndividualOrders(o.supplier.id), getZdScheduleMarkContext(o.supplier.id), fetchLatestZdAutoProposal(o.supplier.id), listSuppliersWithZdLinkedToday(today),
   ]);
+  if (latest?.createAttemptedAt && ["pending", "deferred"].includes(latest.status)) {
+    throw new FirmaWriteError(409, `U tego dostawcy ktoś właśnie tworzy ZD z propozycji Automatu (${latest.id}). Sprawdź w Subiekcie, czy powstało, zanim zamówisz.`);
+  }
   if (latest?.status === "pending") {
     throw new FirmaWriteError(409, `U tego dostawcy czeka propozycja Automatu (${latest.id}). Popraw w niej ilości zamiast tworzyć drugie ZD.`);
   }
@@ -453,6 +481,8 @@ export async function zdUtworz(input: Input, writer: FirmaWriter) {
   const mark = field(input, "znak", 24);
   if (!MARK_RE.test(mark)) throw new FirmaWriteError(400, "Zły znak zamówienia.");
   return oncePerRequest("firma-zd", requestKey(mark.slice(1, -1).padStart(8, "0")), async () => {
+    const jest = await findByMark(mark);
+    if (jest) return { ...jest, zamknietychBrakow: 0, juzBylo: true };
     const order = await parseOrder(input);
     if (!order?.scope) throw new FirmaWriteError(409, "Tego dostawcy nie ma w Kreatorze.");
     const { input: base, left, proposed } = await checkOrder(order);
@@ -484,6 +514,17 @@ export async function zdUtworz(input: Input, writer: FirmaWriter) {
   });
 }
 
+/** Prośby zmienione po zgodzie. `stanProsb` to ich stan z planu, który widział właściciel; starsza firma AI go nie podaje i wtedy nie ma z czym porównać. */
+async function changedRequests(o: ZdOrder, raw: unknown) {
+  const seen = new Map((Array.isArray(raw) ? (raw as Input[]) : []).map((r) => [String(r?.id).toLowerCase(), r]));
+  if (!seen.size) return [];
+  const { orders } = await fetchZdEstimatePendingIndividualOrders(o.supplier.id);
+  return orders.filter((r) => {
+    const s = o.requestIds.includes(r.id.toLowerCase()) ? seen.get(r.id.toLowerCase()) : undefined;
+    return s && (s.produkt !== (r.symbol || r.products) || s.sztuk !== r.qty);
+  });
+}
+
 /** Po utworzeniu ZD: prośby jako zamówione i plan dostawcy. Ponowienie nic nie psuje: oznaczone prośby i plan z dziś zostają. */
 export async function zdOznacz(input: Input, writer: FirmaWriter) {
   const order = await parseOrder(input);
@@ -491,8 +532,11 @@ export async function zdOznacz(input: Input, writer: FirmaWriter) {
   const user = { id: writer.id, email: writer.email };
   const uwagi: string[] = [];
   let oznaczone = 0;
-  if (order.requestIds.length) {
-    const res = await markZdIndividualsGlowne({ supplierId: order.supplier.id, orderIds: order.requestIds }, user);
+  const zmienione = order.requestIds.length ? await changedRequests(order, input.stanProsb) : [];
+  if (zmienione.length) uwagi.push(`prośby zmienione po zamówieniu, więc dalej czekają: ${zmienione.map((r) => `${r.symbol || r.products} ${r.qty} szt. (${r.salesPersonName})`).join(", ")}`);
+  const doOznaczenia = order.requestIds.filter((id) => !zmienione.some((r) => r.id.toLowerCase() === id));
+  if (doOznaczenia.length) {
+    const res = await markZdIndividualsGlowne({ supplierId: order.supplier.id, orderIds: doOznaczenia }, user);
     if (!res.ok) uwagi.push(`prośby: ${res.message}`);
     else {
       oznaczone = res.processedIds.length;

@@ -89,6 +89,7 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === "/documents/zd") return send({ data: zdDocs, pagination: { page: 1, pageSize: 200, totalCount: zdDocs.length, totalPages: 1 } });
   const one = url.pathname.match(/^\/documents\/zd\/(\d+)$/);
   if (one) return send({ data: zdDocs.find((d) => d.dok_Id === Number(one[1])) });
   if (url.pathname === "/documents/fs") return send({ data: [{ dok_DataWyst: key(-1) }], pagination: { totalPages: 1 } });
@@ -126,6 +127,9 @@ async function seed(db: pg.Client) {
     const id = (await q(`INSERT INTO zd_product_boms (parent_tw_id, parent_symbol, demand_allocation, purchase_target, stock_as_cover) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [parent, symbol, alloc, target, alloc === "explode"]))[0].id;
     for (const [c, s, n] of parts) await q(`INSERT INTO zd_product_bom_components (bom_id, component_tw_id, component_symbol, qty_per_parent) VALUES ($1,$2,$3,$4)`, [id, c, s, n]);
   }
+  for (const p of products) await q(`INSERT INTO subiekt_products (subiekt_tw_id, symbol, name) VALUES ($1,$2,$3) ON CONFLICT (subiekt_tw_id) DO UPDATE SET symbol = $2, name = $3`, [p.tw, p.s, name(p)]);
+  await q(`UPDATE suppliers SET mails = E'https://sklep.example\nLogin: demo\nHasło: Zx9-tajne' WHERE id = $1`, [alfa]);
+  await q(`INSERT INTO supplier_subiekt_kh_aliases (supplier_id, subiekt_kh_id) VALUES ($1, $2)`, [alfa, KH + 500]);
   await q(`INSERT INTO zd_estimate_on_request (subiekt_tw_id) VALUES ($1), ($2)`, [T.naProsbe, T.naProsbeBez]);
   await q(`INSERT INTO zd_estimate_exclusions (subiekt_tw_id) VALUES ($1)`, [T.wykluczony]);
   await q(`INSERT INTO zd_estimate_min_stock (subiekt_tw_id, min_stock_szt) VALUES ($1, 40)`, [T.minimum]);
@@ -155,6 +159,7 @@ async function main() {
   const { alfa, prosby, user } = await seed(db);
   const { FIRMA_VIEWS, parseFirmaParams } = await import("../src/lib/services/firma-views");
   const { zdSprawdz, zdUtworz, zdOznacz } = await import("../src/lib/services/firma-kreator");
+  const { forgetRequest, requestKey } = await import("../src/lib/once-per-request");
   const { loadSupplierOrderContext, refreshStockWatchSupplier, runSupplierZdOrder } = await import("../src/lib/stock-watch/worker");
   const { buildZdCreatePreviewFromOrderable } = await import("../src/lib/orders/zd-estimate-create-zd");
   const { buildIndividualEstimateExtras, individualExtraPiecesMap } = await import("../src/lib/orders/zd-estimate-individual");
@@ -238,19 +243,32 @@ async function main() {
   await refused("na prośbę bez prośby", { ...order, prosby: [prosby.czesciowa, prosby.rezerwacja] }, "tylko na prośbę");
   await refused("prośba bez towaru w zamówieniu", { ...order, prosby: [...order.prosby, prosby.pelny] }, "Prośby bez swojego towaru");
   await refused("cudza prośba", { ...order, prosby: [prosby.beta] }, "nie czekają u tego dostawcy");
+  await refused("symbol jednego towaru z numerem drugiego", change("KARTON-20", { twId: T.pelny }), "KARTON-20: numer");
   await refused("bez jednostki", change("KARTON-20", { jednostka: "" }), "jednostka");
-  const { plan } = (await zdSprawdz(order)) as { plan: { przesunieHarmonogram: boolean; tworzyKreator: boolean; ostrzezenia: string[]; prosby: unknown[] } };
+  const { plan } = (await zdSprawdz(order)) as { plan: { przesunieHarmonogram: boolean; tworzyKreator: boolean; ostrzezenia: string[]; prosby: Array<{ id: string; produkt: string; sztuk: number }> } };
   eq("plan: Kreator, harmonogram się przesunie, 3 prośby", [plan.tworzyKreator, plan.przesunieHarmonogram, plan.prosby.length], [true, true, 3]);
   eq("plan mówi o prośbach zostawionych na później", plan.ostrzezenia.some((o) => o.includes("zostają na później") && o.includes("PELNY-K")), true);
+  const drugi = (await zdSprawdz({ ...order, kontrahent: KH + 500 })) as { plan: { tworzyKreator: boolean } };
+  eq("dodatkowy kontrahent dostawcy: ZD nie idzie Kreatorem, który wystawiłby je na głównego", drugi.plan.tworzyKreator, false);
+  eq("i Kreator go odmawia", await zdUtworz({ ...order, kontrahent: KH + 500, znak: "[AI-42]" }, writer).then(() => "utworzył", (e: Error) => e.message), "Tego dostawcy nie ma w Kreatorze.");
   eq("sama kontrola nie tworzy ZD", zdDocs.length, 0);
+  const bylo = (await db.query("SELECT quantity FROM individual_orders WHERE id = $1", [prosby.rezerwacja])).rows[0].quantity as string;
   const cheaper = { ...order, znak: "[AI-41]", uwagi: "próba", pozycje: lines.map((l) => (l.symbol === "KOMPLET-B" ? { ...l, cenaNetto: 12.5 } : l)) };
   const [a, b] = await Promise.all([zdUtworz(cheaper, writer), zdUtworz(cheaper, writer)]);
   eq("dwa polecenia naraz: jedno ZD", [zdDocs.length, a.numer === b.numer], [1, true]);
+  forgetRequest("firma-zd", requestKey("AI-41".padStart(8, "0"))); // restart OnTime: pamięć procesu jest pusta
+  const po = await zdUtworz(cheaper, writer);
+  eq("ten sam znak po restarcie: to samo ZD, a nie drugie", [zdDocs.length, po.numer], [1, a.numer]);
   const doc = zdDocs[0]!;
   const onDoc = Object.fromEntries((doc.dok_Pozycja as Array<{ ob_TowId: number; ob_Ilosc: number; ob_CenaNetto: number }>).map((p) => [p.ob_TowId, p]));
   eq("na ZD są te same ilości, co w zgodzie", pick(Object.values(onDoc).map((p) => ({ twId: p.ob_TowId, ilosc: p.ob_Ilosc, sztuk: 0 }))), pick(lines.map((l) => ({ ...l, sztuk: 0 }))));
   eq("cena spoza kartoteki trafiła na ZD, znak jest w uwagach", [onDoc[T.komplet]!.ob_CenaNetto, doc.dok_Uwagi.startsWith("[AI-41]")], [12.5, true]);
-  const mark = await zdOznacz(order, writer);
+  await db.query("UPDATE individual_orders SET quantity = '30' WHERE id = $1", [prosby.rezerwacja]); // handlowiec zmienił prośbę już po ZD
+  const czesc = await zdOznacz({ ...order, zamowienie: "uzupełniające", stanProsb: plan.prosby }, writer);
+  eq("prośba zmieniona po ZD dalej czeka, reszta jest zamówiona", [czesc.oznaczone, czesc.uwagi.length, (await db.query("SELECT status FROM individual_orders WHERE id = $1", [prosby.rezerwacja])).rows[0].status], [2, 1, "Nowe"]);
+  await db.query("UPDATE individual_orders SET status = 'Nowe' WHERE id = ANY($1)", [order.prosby]);
+  await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.rezerwacja, bylo]);
+  const mark = await zdOznacz({ ...order, stanProsb: plan.prosby }, writer);
   eq("oznaczone 3 prośby, bez uwag", [mark.oznaczone, mark.uwagi], [3, []]);
   const state = (await db.query("SELECT id, status FROM individual_orders WHERE supplier_id = $1", [alfa])).rows as Array<{ id: string; status: string }>;
   eq("prośby zostawione na później dalej czekają", [prosby.pelny, prosby.wstrzymana].map((id) => state.find((s) => s.id === id)?.status), ["Nowe", "Nowe"]);

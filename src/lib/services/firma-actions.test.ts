@@ -19,7 +19,7 @@ const op = (mail?: true) =>
 let nr = 0;
 /** Osobna nazwa na każdą próbę: pamięć „jedno żądanie = jeden zapis” jest wspólna dla procesu. */
 const wykonaj = (input: Record<string, unknown>, mail?: true, nazwa = `proba${nr}`) => wykonajCzynnosc(nazwa, op(mail), { zgoda: "Z-1", ...input }, WRITER) as Promise<Record<string, unknown>>;
-const odcisk = async () => (await wykonaj({ ilosc: 5, sprawdz: true })).odcisk;
+const odcisk = async (input: Record<string, unknown> = {}, nazwa?: string) => (await wykonaj({ ilosc: 5, sprawdz: true, ...input }, undefined, nazwa)).odcisk;
 
 beforeEach(() => {
   nr++;
@@ -65,8 +65,31 @@ it("to samo żądanie drugi raz dostaje wynik pierwszego", async () => {
   expect(zapisz).toHaveBeenCalledTimes(2);
 });
 
-it("„wysłane, ale…” to wynik niepewny, a nie odmowa", async () => {
-  zapisz.mockResolvedValue({ ok: false, error: "Mail wysłany, ale nie zapisano statusu" });
+it("zgoda dotyczy tych pól, tej czynności i tego konta; treść pliku dochodzi dopiero przy zapisie", async () => {
+  const o = await odcisk();
+  await expect(wykonaj({ ilosc: 6, odcisk: o })).rejects.toMatchObject({ status: 409 });
+  await expect(wykonaj({ ilosc: 5, odcisk: o }, undefined, `inna${nr}`)).rejects.toMatchObject({ status: 409 });
+  await expect(wykonajCzynnosc(`proba${nr}`, op(), { ilosc: 5, zgoda: "Z-1", odcisk: o }, { ...WRITER, id: "u2" })).rejects.toMatchObject({ status: 409 });
+  expect(zapisz).not.toHaveBeenCalled();
+  const plik = (tresc: string) => ({ nazwa: "a.pdf", tresc: Buffer.from(tresc).toString("base64") });
+  await wykonaj({ ilosc: 5, plik: plik("prawdziwa treść"), odcisk: await odcisk({ plik: plik("podgląd") }) });
+  expect(zapisz).toHaveBeenCalledTimes(1);
+});
+
+it("wersje plików i zaznaczenia wchodzą do odcisku, a na zewnątrz nie wychodzą", async () => {
+  let wersja = "a";
+  const c = czynnosc({ dzial: "próba", opis: "x", pola: {}, stan: async () => ({ plik: "faktura.pdf", _wersje: wersja }), zapisz: async () => ({ ok: true }) });
+  const w = (await wykonajCzynnosc(`wersje${nr}`, c, { sprawdz: true }, WRITER)) as { przed: object; odcisk: string };
+  expect(w.przed).toEqual({ plik: "faktura.pdf" });
+  wersja = "b"; // ktoś podmienił plik pod tą samą nazwą
+  await expect(wykonajCzynnosc(`wersje${nr}`, c, { odcisk: w.odcisk, zgoda: "Z-1" }, WRITER)).rejects.toMatchObject({ status: 409 });
+});
+
+it.each([
+  "Mail wysłany, ale nie zapisano statusu", "Mail wyszedł z zakupy@example.com, ale nie zapisał się w historii (x).",
+  "Wysyłka nie powiodła się: Połączenie z Gmailem zostało przerwane. Sprawdź „Wysłane” w Gmailu, zanim wyślesz ponownie.", "Sprawdź w Subiekcie, czy ZD powstało.",
+])("mogło się stać: %s", async (error) => {
+  zapisz.mockResolvedValue({ ok: false, error });
   await expect(wykonaj({ ilosc: 5, odcisk: await odcisk() })).rejects.not.toMatchObject({ status: 409 });
 });
 
@@ -81,8 +104,8 @@ it("wyjątek: gdy stan się nie zmienił, to odmowa; gdy się zmienił albo móg
   const blad = new Error("coś poszło nie tak");
   zapisz.mockRejectedValue(blad);
   await expect(wykonaj({ ilosc: 5, odcisk: await odcisk() })).rejects.toMatchObject({ status: 409 });
-  await expect(wykonaj({ ilosc: 5, odcisk: await odcisk() }, true, `mail${nr}`)).rejects.toBe(blad);
-  const o = await odcisk();
+  await expect(wykonaj({ ilosc: 5, odcisk: await odcisk({}, `mail${nr}`) }, true, `mail${nr}`)).rejects.toBe(blad);
+  const o = await odcisk({}, `czesc${nr}`);
   zapisz.mockImplementation(async () => { baza.ilosc = 3; throw blad; });
   await expect(wykonaj({ ilosc: 5, odcisk: o }, undefined, `czesc${nr}`)).rejects.toBe(blad);
 });
@@ -95,7 +118,7 @@ it.each([
 });
 
 it("null czyści tylko tam, gdzie wolno", async () => {
-  await wykonaj({ ilosc: 5, dzien: null, plik: null, odcisk: await odcisk() });
+  await wykonaj({ ilosc: 5, dzien: null, plik: null, odcisk: await odcisk({ dzien: null }) });
   expect(zapisz).toHaveBeenCalledWith({ ilosc: 5, dzien: null });
 });
 
