@@ -333,10 +333,10 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
 const pelne = new WeakMap<Sheet, Promise<PelnyArkusz>>();
 /** `?dostawca=&strona=&limit=&obliczenie=&tw=`: cały zakres dostawcy partiami, z tego samego wyliczenia co `kreator`. */
 export async function kreator_pelny(p: FirmaParams) {
-  const wstep = await kreator({ ...p, q: "", limit: 1 });
+  const znaleziony = await znajdzDostawce(p.dostawca); // raz: nazwa zmieniona między dwoma szukaniami skleiłaby dane dwóch dostawców
+  const wstep = await kreator({ ...p, q: "", limit: 1 }, znaleziony);
   if (!("policzono" in wstep)) return wstep;
-  const { supplier } = await znajdzDostawce(p.dostawca);
-  const sheet = supplier && freshSheet(supplier.id);
+  const sheet = znaleziony.supplier && freshSheet(znaleziony.supplier.id);
   if (!sheet) return { stan: "liczy się", uwaga: "Poprzednie wyliczenie wygasło w trakcie odczytu. Zapytaj jeszcze raz od pierwszej partii." };
   // Arkusz żyje do 20 minut. Prośba albo ZD z tego czasu zmienia ilości, więc liczymy od nowa, zamiast oddać stare ilości obok nowych próśb.
   const zmieniony = { stan: "liczy się", uwaga: "Od ostatniego wyliczenia zmieniła się prośba albo doszło ZD. Zapytaj jeszcze raz za minutę od pierwszej partii." };
@@ -399,9 +399,9 @@ async function znajdzDostawce(dostawca: string) {
 }
 
 /** `?dostawca=&q=&limit=`: całe zamówienie u jednego dostawcy, policzone teraz silnikiem Kreatora, z prośbami i powodem każdej ilości. */
-export async function kreator({ dostawca, q, limit }: FirmaParams) {
+export async function kreator({ dostawca, q, limit }: FirmaParams, znaleziony?: Awaited<ReturnType<typeof znajdzDostawce>>) {
   if (!dostawca) return { stan: "podaj dostawcę", uwaga: "Podaj dostawca: Kreator liczy jednego dostawcę naraz." };
-  const { supplier, hits } = await znajdzDostawce(dostawca);
+  const { supplier, hits } = znaleziony ?? (await znajdzDostawce(dostawca));
   if (!supplier) return { stan: "podaj dostawcę", uwaga: hits.length ? "Pasuje kilku dostawców, podaj pełną nazwę." : "W OnTime nie ma takiego aktywnego dostawcy.", dostawcy: hits.slice(0, 20).map((s) => s.name) };
   const today = warsawNowParts().dateKey;
   const [open, flags, latest, scopes, zdToday] = await Promise.all([
