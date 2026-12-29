@@ -99,7 +99,11 @@ export async function daneTowarow(ids: readonly number[], todayKey: string) {
   const od = new Date(Date.parse(todayKey) - 730 * 86_400_000).toISOString().slice(0, 10);
   const zakupy = new Map<number, ZdPurchaseLineRow[]>();
   const historia = await listZdPurchaseLinesForTw(ids, od, ZAKUPY_MAX + 1, ZAKUPY_MAX + 1);
-  for (const z of historia.slice(0, ZAKUPY_MAX)) zakupy.set(z.subiektTwId, [...(zakupy.get(z.subiektTwId) ?? []), z]);
+  for (const z of historia.slice(0, ZAKUPY_MAX)) {
+    const jego = zakupy.get(z.subiektTwId);
+    if (jego) jego.push(z);
+    else zakupy.set(z.subiektTwId, [z]);
+  }
   return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy, zakupyUciete: historia.length > ZAKUPY_MAX };
 }
 
@@ -148,10 +152,14 @@ export const numerObliczenia = (supplierId: string, policzono: string, pozycje: 
 export const numerOdczytu = (obliczenie: string, stan: { zdDzisIle: number; propozycjaAutomatu: unknown }) =>
   createHash("sha256").update(JSON.stringify([obliczenie, stan.zdDzisIle, stan.propozycjaAutomatu])).digest("hex").slice(0, 16);
 
-type StanProsby = { id: string; status: unknown; ilosc: unknown; potrzeba: unknown; twId: unknown; podpowiedz?: { wynik: string } | null };
+/** Prośba, której teraz nie kupujemy, więc druga ilość jest policzona bez niej. */
+export const prosbaWstrzymana = (d: { wynik: string; powod?: string } | null | undefined) =>
+  d != null && (d.wynik === "czekaj" || d.wynik === "wyjaśnij" || Boolean(d.powod?.startsWith("powtórzenie")));
+
+type StanProsby = { id: string; status: unknown; ilosc: unknown; potrzeba: unknown; twId: unknown; podpowiedz?: { wynik: string; powod?: string } | null };
 /** Te same prośby w tym samym stanie i z tą samą podpowiedzią (flaga zakupów ją zmienia): inaczej ilości arkusza powstały z innych próśb niż te, które oddajemy obok. */
 export const teSameProsby = (a: readonly StanProsby[], b: readonly StanProsby[]) => {
-  const klucz = (rows: readonly StanProsby[]) => JSON.stringify(rows.map((o) => [o.id, o.status, o.ilosc, o.potrzeba, o.twId, o.podpowiedz?.wynik].join("|")).sort());
+  const klucz = (rows: readonly StanProsby[]) => JSON.stringify(rows.map((o) => [o.id, o.status, o.ilosc, o.potrzeba, o.twId, o.podpowiedz?.wynik, prosbaWstrzymana(o.podpowiedz)].join("|")).sort());
   return klucz(a) === klucz(b);
 };
 

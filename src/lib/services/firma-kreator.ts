@@ -28,7 +28,7 @@ import { zdLineAtReorderPoint, zdLineCanWait, zdReorderPointDays } from "@/lib/o
 import { isZdPlanDueForMark } from "@/lib/orders/zd-schedule-mark";
 import { requestKey, oncePerRequest } from "@/lib/once-per-request";
 import { gadkiLines } from "@/lib/services/firma-data-views";
-import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, pozycjaSilnika, prosbaDoPlanu, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
+import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, pozycjaSilnika, prosbaDoPlanu, prosbaWstrzymana, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
 import { cut, has, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { loadOpenRequestDecisions, mapRequest, openRequests, requestAwaitsDecision, type ProductSupply } from "@/lib/services/firma-requests";
 import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
@@ -265,10 +265,7 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
   const reorderDays = h ? zdReorderPointDays(h.nextOrderDays, h.automatLeadDays) : null;
   // Ilość bez próśb, których teraz nie kupujemy: ta sama lista policzona od nowa. Odjęcie ich od zaokrąglonej ilości dałoby zły wynik.
   // Prośba pokryta z półki zostaje: jej sztuki wyjdą z magazynu, więc zapas i tak trzeba uzupełnić.
-  const wstrzymana = (id: string) => {
-    const d = decisions.get(id);
-    return d != null && (d.wynik === "czekaj" || d.wynik === "wyjaśnij" || d.powod.startsWith("powtórzenie"));
-  };
+  const wstrzymana = (id: string) => prosbaWstrzymana(decisions.get(id));
   const bezWstrzymanych = (engine.pendingIndividuals ?? []).some((o) => wstrzymana(o.id))
     ? new Map(listaZdZWyliczenia(engine, (engine.pendingIndividuals ?? []).filter((o) => !wstrzymana(o.id))).lines.map((l) => [l.line.tw_Id, l]))
     : null;
@@ -338,9 +335,8 @@ const pelne = new WeakMap<Sheet, Promise<PelnyArkusz>>();
 export async function kreator_pelny(p: FirmaParams) {
   const wstep = await kreator({ ...p, q: "", limit: 1 });
   if (!("policzono" in wstep)) return wstep;
-  const all = await fetchSuppliersWithSchedules(undefined, { activeOnly: true });
-  const nazwa = (wstep.dostawca as { nazwa: string }).nazwa;
-  const sheet = freshSheet(all.find((s) => s.name === nazwa)!.id);
+  const { supplier } = await znajdzDostawce(p.dostawca);
+  const sheet = supplier && freshSheet(supplier.id);
   if (!sheet) return { stan: "liczy się", uwaga: "Poprzednie wyliczenie wygasło w trakcie odczytu. Zapytaj jeszcze raz od pierwszej partii." };
   // Arkusz żyje do 20 minut. Prośba albo ZD z tego czasu zmienia ilości, więc liczymy od nowa, zamiast oddać stare ilości obok nowych próśb.
   const zmieniony = { stan: "liczy się", uwaga: "Od ostatniego wyliczenia zmieniła się prośba albo doszło ZD. Zapytaj jeszcze raz za minutę od pierwszej partii." };
@@ -396,12 +392,16 @@ const freshSheet = (supplierId: string) => {
   return sheet && Date.now() - Date.parse(sheet.policzono) < FRESH_MS ? sheet : null;
 };
 
+/** Pełna nazwa albo fragment, który pasuje do jednego aktywnego dostawcy. */
+async function znajdzDostawce(dostawca: string) {
+  const hits = (await fetchSuppliersWithSchedules(undefined, { activeOnly: true })).filter((s) => has(dostawca, s.name));
+  return { hits, supplier: hits.find((s) => s.name.trim().toLocaleLowerCase("pl") === dostawca) ?? (hits.length === 1 ? hits[0]! : null) };
+}
+
 /** `?dostawca=&q=&limit=`: całe zamówienie u jednego dostawcy, policzone teraz silnikiem Kreatora, z prośbami i powodem każdej ilości. */
 export async function kreator({ dostawca, q, limit }: FirmaParams) {
   if (!dostawca) return { stan: "podaj dostawcę", uwaga: "Podaj dostawca: Kreator liczy jednego dostawcę naraz." };
-  const all = await fetchSuppliersWithSchedules(undefined, { activeOnly: true });
-  const hits = all.filter((s) => has(dostawca, s.name));
-  const supplier = hits.find((s) => s.name.trim().toLocaleLowerCase("pl") === dostawca) ?? (hits.length === 1 ? hits[0] : null);
+  const { supplier, hits } = await znajdzDostawce(dostawca);
   if (!supplier) return { stan: "podaj dostawcę", uwaga: hits.length ? "Pasuje kilku dostawców, podaj pełną nazwę." : "W OnTime nie ma takiego aktywnego dostawcy.", dostawcy: hits.slice(0, 20).map((s) => s.name) };
   const today = warsawNowParts().dateKey;
   const [open, flags, latest, scopes, zdToday] = await Promise.all([

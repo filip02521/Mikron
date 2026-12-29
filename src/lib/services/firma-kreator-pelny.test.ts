@@ -68,6 +68,9 @@ describe("kreator_pelny: partie", () => {
     expect(teSameProsby([o("a")], [o("a", 2)])).toBe(false);
     const z = (wynik: string) => [{ ...o("a"), podpowiedz: { wynik } }];
     expect([teSameProsby(z("czekaj"), z("czekaj")), teSameProsby(z("zamów teraz"), z("czekaj"))]).toEqual([true, false]);
+    // powtórzona prośba i prośba pokryta z półki mają ten sam wynik, a tylko druga zostaje w ilości
+    const n = (powod: string) => [{ ...o("a"), podpowiedz: { wynik: "nie zamawiaj", powod } }];
+    expect([teSameProsby(n("powtórzenie starszej prośby x"), n("10 szt. jest wolne w magazynie")), teSameProsby(n("10 szt. jest wolne w magazynie"), n("12 szt. jest wolne w magazynie"))]).toEqual([false, true]);
     expect(prosbaDoPlanu(o("a"))).toMatchObject({ id: "a", ilosc: 1, uwagi: "pilne" });
     expect(JSON.stringify(prosbaDoPlanu(o("a")))).not.toMatch(/Testowy/);
   });
