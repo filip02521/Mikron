@@ -145,6 +145,9 @@ async function seed(db: pg.Client) {
     rezerwacja: await ask(alfa, T.rezerwacja, "5", { source_zk_number: "ZK 5/M/01/2026", sales_client_kh_id: 700 }),
     pelny: await ask(alfa, T.pelny, "4"),
     wstrzymana: await ask(alfa, T.pelny, "7", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
+    // Dwie prośby na ten sam towar w paczkach po 12: jedna czeka na decyzję zakupów, więc nie wolno jej kupić razem z drugą.
+    sztuki: await ask(alfa, T.sztuki, "2"),
+    sztukiWstrzymana: await ask(alfa, T.sztuki, "30", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
     beta: await ask(beta, T.osobny, "2", { procurement_flag: "11111111-1111-4111-8111-111111111101" }),
   };
   await q(`INSERT INTO stock_watch_runs (run_date, sales_end_date, status) VALUES ($1, $2, 'ok')`, [key(0), key(-1)]);
@@ -197,6 +200,12 @@ async function main() {
   eq("paleta: krok to pełna paleta", [one("PALETA-10").opakowanie.krokZd, one("PALETA-10").opakowanie.krokSztuk], [48, 480]);
   eq("sztuki w wielokrotności: krok to paczka", [one("SZTUKI-12").opakowanie.krokZd, one("SZTUKI-12").opakowanie.krokSztuk], [12, 12]);
   eq("rezerwacja ma numer zamówienia", one("REZERWACJA-J").rezerwacje?.map((x) => [x.zk, x.sztuk]), [["ZK 5/M/01/2026", 5]]);
+  // Dwie sztuki pierwszej prośby są na półce, więc zostają w rachunku zapasu.
+  // Wstrzymana prośba: druga ilość jest policzona od nowa bez niej, w pełnych paczkach, a nie odjęta od gotowej.
+  const held = one("SZTUKI-12") as unknown as { ilosc: { naZd: number; sztuk: number; potrzebaSztuk: number }; prosby: Array<{ id: string; sztuk: number; wynik: string | null }>; bezWstrzymanychProsb: { naZd: number; sztuk: number; potrzebaSztuk: number } | null };
+  eq("prośby mają wynik podpowiedzi", held.prosby.map((x) => [x.id, x.sztuk, x.wynik]).sort(), [[prosby.sztuki, 2, "nie zamawiaj"], [prosby.sztukiWstrzymana, 30, "czekaj"]].sort());
+  eq("bez wstrzymanej prośby potrzeba jest mniejsza o jej sztuki, a ilość dalej w pełnych paczkach", held.bezWstrzymanychProsb && [held.ilosc.potrzebaSztuk - held.bezWstrzymanychProsb.potrzebaSztuk, held.bezWstrzymanychProsb.sztuk % 12, held.bezWstrzymanychProsb.sztuk >= held.bezWstrzymanychProsb.potrzebaSztuk], [30, 0, true]);
+  eq("towar bez wstrzymanej prośby nie ma drugiej ilości", (one("PROSBA-E") as unknown as { bezWstrzymanychProsb: unknown }).bezWstrzymanychProsb, null);
   eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
 
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.

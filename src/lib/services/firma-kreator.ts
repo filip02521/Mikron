@@ -36,7 +36,7 @@ import { createZdFromEstimate, getZdScheduleMarkContext, markZdIndividualsGlowne
 import { unitPricePerPiece } from "@/lib/stock-watch/analysis";
 import { resolveStockWatchLineFigures } from "@/lib/stock-watch/bom-stock";
 import { listStockWatchItems } from "@/lib/stock-watch/data";
-import { loadSupplierOrderContext, runSupplierZdOrder } from "@/lib/stock-watch/worker";
+import { listaZdZWyliczenia, loadSupplierOrderContext, runSupplierZdOrder } from "@/lib/stock-watch/worker";
 import { classifySubiektException, feedbackFromException } from "@/lib/subiekt/feedback";
 import { searchSubiektOrdersZd } from "@/lib/subiekt/api";
 import { warsawNowParts } from "@/lib/time/warsaw";
@@ -59,7 +59,7 @@ type Sheet = {
   /** Towary zakresu, których Kreator teraz nie zamawia, z powodem. */
   inne: Array<{ symbol: string; nazwa: string; twId: number; dlaczegoNie: string; dostepne: number; wDrodzeSztuk: number; sprzedazDziennie: number }>;
   /** Składniki pełnego odczytu; dokumenty sprzedaży i historia dochodzą dopiero, gdy ktoś o niego zapyta. */
-  zrodlo: { ctx: SupplierContext; calc: SupplierCalc; figuresOf: Map<number, ReturnType<typeof resolveStockWatchLineFigures>>; extras: ReturnType<typeof buildZdCreateInputFromAutoProposal>["extras"]; gadki: Map<string, number>; requests: OpenRequests };
+  zrodlo: { ctx: SupplierContext; calc: SupplierCalc; figuresOf: Map<number, ReturnType<typeof resolveStockWatchLineFigures>>; extras: ReturnType<typeof buildZdCreateInputFromAutoProposal>["extras"]; gadki: Map<string, number>; requests: OpenRequests; decisions: Awaited<ReturnType<typeof loadOpenRequestDecisions>> };
 };
 type SupplierContext = Extract<Awaited<ReturnType<typeof loadSupplierOrderContext>>, { status: "ok" }>;
 type SupplierCalc = Extract<Awaited<ReturnType<typeof runSupplierZdOrder>>, { ok: true }>;
@@ -215,6 +215,7 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
       ostrzezenia,
       dostawca: {
         ...terms,
+        kontrahentId: ctx.supplier.subiekt_kh_id ?? null,
         dniCelu: engine.dniZapasuUsed,
         strategia: engine.orderPolicy.strategy,
         czasDostawyDni: ctx.horizon?.leadDays ?? null,
@@ -235,13 +236,13 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
           (engine.hardExcludedTwIds.has(l.tw_Id) ? "wykluczony z zamówień" : engine.onRequestTwIds.has(l.tw_Id) ? "zamawiamy tylko na prośbę, a prośby nie ma" : "zapasu starczy");
         return { symbol: l.tw_Symbol, nazwa: String(l.tw_Nazwa ?? "").trim(), twId: l.tw_Id, dlaczegoNie, dostepne: pairPiece ? 0 : f.availableQty, wDrodzeSztuk: pairPiece ? 0 : f.openZdQty, sprzedazDziennie: round(f.velocityDaily, 2) };
       }),
-    zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: open.filter((o) => o.supplier_id === supplierId) },
+    zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: open.filter((o) => o.supplier_id === supplierId), decisions },
   };
 }
 
 /** Pełny arkusz z tego samego wyliczenia co lista: każdy towar zakresu, także spoza „Do ZD”, z rachunkiem, dokumentami i historią. */
 async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
-  const { ctx, calc, figuresOf, extras, gadki, requests } = sheet.zrodlo;
+  const { ctx, calc, figuresOf, extras, gadki, requests, decisions } = sheet.zrodlo;
   const { engine, list } = calc;
   const listed = new Map(list.lines.map((l) => [l.line.tw_Id, l]));
   const shown = new Map(sheet.view.pozycje.map((p) => [p.twId, p]));
@@ -256,6 +257,15 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
   const reserved = await rezerwacjeTowarow(held);
   const h = ctx.horizon;
   const reorderDays = h ? zdReorderPointDays(h.nextOrderDays, h.automatLeadDays) : null;
+  // Ilość bez próśb, których teraz nie kupujemy: ta sama lista policzona od nowa. Odjęcie ich od zaokrąglonej ilości dałoby zły wynik.
+  // Prośba pokryta z półki zostaje: jej sztuki wyjdą z magazynu, więc zapas i tak trzeba uzupełnić.
+  const wstrzymana = (id: string) => {
+    const d = decisions.get(id);
+    return d != null && (d.wynik === "czekaj" || d.wynik === "wyjaśnij" || d.powod.startsWith("powtórzenie"));
+  };
+  const bezWstrzymanych = (engine.pendingIndividuals ?? []).some((o) => wstrzymana(o.id))
+    ? new Map(listaZdZWyliczenia(engine, (engine.pendingIndividuals ?? []).filter((o) => !wstrzymana(o.id))).lines.map((l) => [l.line.tw_Id, l]))
+    : null;
   const pozycje: PelnaPozycja[] = lines.map((line) => {
     const tw = line.tw_Id;
     const f = figuresOf.get(tw)!;
@@ -291,7 +301,8 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
         naZd: l.zdUnits, sztuk: l.piecesArriving, potrzebaSztuk: l.piecesNeeded, nadwyzkaSztuk: round(l.piecesArriving - l.piecesNeeded, 3), zProsbSztuk: l.individualExtraPieces, prosbyZPolkiSztuk: l.qty.prosbaFromSupplyPieces ?? 0,
         dlaczegoTyle: shown.get(tw)?.dlaczegoTyle ?? [], ostrzezenia: shown.get(tw)?.ostrzezenia ?? [],
       } : null,
-      prosby: (extra?.requests ?? []).map((x) => ({ id: x.orderId, sztuk: x.qty })),
+      prosby: (extra?.requests ?? []).map((x) => ({ id: x.orderId, sztuk: x.qty, wynik: decisions.get(x.orderId)?.wynik ?? null })),
+      bezWstrzymanychProsb: bezWstrzymanych && (extra?.requests ?? []).some((x) => wstrzymana(x.orderId)) ? { naZd: bezWstrzymanych.get(tw)?.zdUnits ?? 0, sztuk: bezWstrzymanych.get(tw)?.piecesArriving ?? 0, potrzebaSztuk: bezWstrzymanych.get(tw)?.piecesNeeded ?? 0 } : null,
       rezerwacjeProsb: engine.prosbaReservedByTwId?.get(tw)?.length ?? 0,
       mozePoczekac: l ? zdLineCanWait({ ...facts, orderPieces: l.piecesArriving, reorderDays }) : null, naPunkcieZamowienia: reorderDays == null ? null : zdLineAtReorderPoint(facts, reorderDays),
       cenaZaSztukeNettoPln: price, cenaZ: ctx.prices.get(tw)?.dokNr ? { zd: ctx.prices.get(tw)!.dokNr, data: ctx.prices.get(tw)!.dokDate } : null,
