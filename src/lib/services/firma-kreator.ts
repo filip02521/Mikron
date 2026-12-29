@@ -28,7 +28,7 @@ import { zdLineAtReorderPoint, zdLineCanWait, zdReorderPointDays } from "@/lib/o
 import { isZdPlanDueForMark } from "@/lib/orders/zd-schedule-mark";
 import { requestKey, oncePerRequest } from "@/lib/once-per-request";
 import { gadkiLines } from "@/lib/services/firma-data-views";
-import { daneTowarow, kroki, numerObliczenia, partia, pozycjaSilnika, rezerwacjeTowarow, sprzedazDokumentow, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
+import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, pozycjaSilnika, prosbaDoPlanu, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
 import { cut, has, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { loadOpenRequestDecisions, mapRequest, openRequests, requestAwaitsDecision, type ProductSupply } from "@/lib/services/firma-requests";
 import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
@@ -52,6 +52,8 @@ const round = (v: number, digits = 0) => Math.round(v * 10 ** digits) / 10 ** di
 type Sheet = {
   supplierId: string;
   policzono: string;
+  /** Czy w chwili liczenia było już dzisiejsze ZD do tego dostawcy. */
+  zdDzis: boolean;
   /** twId → ilość na ZD z Kreatora. */
   proposed: Map<number, number>;
   supply: Map<number, ProductSupply>;
@@ -98,6 +100,8 @@ const coverDays = (s: ProductSupply | null, ordered: number) => (s && s.velocity
 async function computeSheet(supplierId: string): Promise<Sheet> {
   const ctx = await loadSupplierOrderContext(supplierId);
   if (ctx.status !== "ok") throw new Error(ctx.status === "no_scope" ? "Dostawca nie ma grupy ani cechy w Kreatorze." : "OnTime nie ma połączenia z Subiektem.");
+  // Przed liczeniem: ZD wystawione w trakcie ma unieważnić ten arkusz, a nie wyglądać na policzone.
+  const zdDzis = (await listSuppliersWithZdLinkedToday(ctx.todayKey)).some((s) => s.id === supplierId);
   const calc = await runSupplierZdOrder({ ...ctx, salesProfileRefresh: "readonly" });
   if (!calc.ok) throw new Error(calc.message);
   const { engine, list } = calc;
@@ -209,6 +213,7 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
   return {
     supplierId,
     policzono: new Date().toISOString(),
+    zdDzis,
     proposed: new Map(pozycje.map((p) => [p.twId, p.ilosc])),
     supply,
     view: {
@@ -233,7 +238,7 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
         const pairPiece = l.pair?.role === "piece" && !l.pair.partnerMissing;
         const dlaczegoNie =
           wrongCardReason(l.tw_Id, { pairs: engine.productPairs, sets }) ??
-          (engine.hardExcludedTwIds.has(l.tw_Id) ? "wykluczony z zamówień" : engine.onRequestTwIds.has(l.tw_Id) ? "zamawiamy tylko na prośbę, a prośby nie ma" : "zapasu starczy");
+          (list.explodeBomIncomplete ? "nie policzono: zestaw bez kompletu danych" : engine.hardExcludedTwIds.has(l.tw_Id) ? "wykluczony z zamówień" : engine.onRequestTwIds.has(l.tw_Id) ? "zamawiamy tylko na prośbę, a prośby nie ma" : "zapasu starczy");
         return { symbol: l.tw_Symbol, nazwa: String(l.tw_Nazwa ?? "").trim(), twId: l.tw_Id, dlaczegoNie, dostepne: pairPiece ? 0 : f.availableQty, wDrodzeSztuk: pairPiece ? 0 : f.openZdQty, sprzedazDziennie: round(f.velocityDaily, 2) };
       }),
     zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: open.filter((o) => o.supplier_id === supplierId), decisions },
@@ -277,7 +282,7 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
     const zakupy = more.zakupy.get(tw) ?? [];
     const open = (more.otwarteZd.get(tw) ?? []).map((z) => {
       const own = zakupy.find((x) => x.dokId === Number(z.dokId));
-      return { zd: z.zd, data: z.data, termin: z.termin, zamowionoSztuk: round(piecesOf(Number(z.naZd), own?.qtyInPieces === true), 3), faktury: own?.fzCount ?? 0, zalegle: Boolean(line.staleOpenZd?.docs.some((d) => d.dokId === Number(z.dokId))) };
+      return { zd: z.zd, data: z.data, termin: z.termin, zamowionoSztuk: own ? round(piecesOf(Number(z.naZd), own.qtyInPieces === true), 3) : null, faktury: own ? (own.fzCount ?? 0) : null, zalegle: Boolean(line.staleOpenZd?.docs.some((d) => d.dokId === Number(z.dokId))) };
     });
     const extra = extras.byTwId.get(tw);
     const min = engine.minStockByTwId.get(tw) ?? null;
@@ -318,7 +323,7 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
     reguly: { strategia: engine.orderPolicy, prosbyIMinimum: engine.extrasPolicy, podbicia: engine.boostPreset, wygladzenie: Boolean(engine.salesSmoothing) },
     dostawa: h ? { pelnaDni: h.leadDays, pierwszaDni: h.automatLeadDays, zrodlo: h.leadSource, probek: h.leadSampleCount, nastepneZamowienie: h.nextOrderDate, nastepneZaDni: h.nextOrderDays, nastepneZrodlo: h.nextOrderSource, przezUrlop: h.nextOrderVacation, punktZamowieniaDni: reorderDays } : null,
     kompletnosc: {
-      zSubiekta: engine.fetch.totalCountApi, wWyliczeniu: ids.length, uciete: engine.fetch.truncated, zestawBezDanych: list.explodeBomIncomplete, prosbyUciete: engine.pendingIndividualsTruncated, bladProsb: engine.pendingIndividualsError, historiaZd: !engine.historyFetchFailed,
+      zSubiekta: engine.fetch.totalCountApi, wWyliczeniu: ids.length, uciete: engine.fetch.truncated, zestawBezDanych: list.explodeBomIncomplete, prosbyUciete: engine.pendingIndividualsTruncated, bladProsb: engine.pendingIndividualsError, historiaZd: !engine.historyFetchFailed, zakupyUciete: more.zakupyUciete,
       brakPartnera: [...engine.missingPartnerTwIds], brakSkladnika: [...engine.missingBomTwIds], sprzedazDokumentow: { potrzebne: toOrder.length, odczytane: [...sales.values()].filter((x) => x !== "blad").length }, rezerwacje: { potrzebne: held.length, odczytane: [...reserved.values()].filter((x) => x !== "blad").length }, prosbyNiekompletne: engine.incompleteProsbyCount,
     },
     prosbyPozaLista: requests.filter((o) => requestAwaitsDecision(o) && !(o.subiekt_tw_id != null && known.has(Number(o.subiekt_tw_id)))).map((o) => o.id),
@@ -336,11 +341,17 @@ export async function kreator_pelny(p: FirmaParams) {
   const nazwa = (wstep.dostawca as { nazwa: string }).nazwa;
   const sheet = freshSheet(all.find((s) => s.name === nazwa)!.id);
   if (!sheet) return { stan: "liczy się", uwaga: "Poprzednie wyliczenie wygasło w trakcie odczytu. Zapytaj jeszcze raz od pierwszej partii." };
+  // Arkusz żyje do 20 minut. Prośba albo ZD z tego czasu zmienia ilości, więc liczymy od nowa, zamiast oddać stare ilości obok nowych próśb.
+  if (sheet.zdDzis !== wstep.zdDzisUtworzone || !teSameProsby(sheet.zrodlo.requests.filter(requestAwaitsDecision).map((o) => mapRequest(o)), wstep.prosby)) {
+    if (jobs.get(sheet.supplierId)?.sheet === sheet) jobs.delete(sheet.supplierId);
+    return { stan: "liczy się", uwaga: "Od ostatniego wyliczenia doszła prośba albo ZD. Zapytaj jeszcze raz za minutę od pierwszej partii." };
+  }
   if (!pelne.has(sheet)) pelne.set(sheet, pelnyArkusz(sheet));
   const gotowy = await Promise.race([pelne.get(sheet)!.catch((e: unknown) => { pelne.delete(sheet); throw e; }), new Promise<null>((ok) => setTimeout(() => ok(null), WAIT_MS))]);
   if (!gotowy) return { stan: "liczy się", uwaga: "Trwa zbieranie dokumentów i historii. Zapytaj jeszcze raz za minutę." };
   const { zdDzisUtworzone, propozycjaAutomatu, prosby } = wstep;
-  return { ...partia(gotowy, p), ...(p.strona === 1 && !p.obliczenie ? { zdDzisUtworzone, propozycjaAutomatu, prosby } : {}) };
+  const w = partia({ ...gotowy, obliczenie: numerOdczytu(gotowy.obliczenie, wstep) }, p);
+  return { ...w, ...(w.stan === "policzone" && p.strona === 1 ? { zdDzisUtworzone, propozycjaAutomatu, prosby: prosby.map(prosbaDoPlanu) } : {}) };
 }
 
 const bomSets = (rows: readonly ZdProductBomRow[]) =>

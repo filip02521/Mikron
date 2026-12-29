@@ -207,6 +207,17 @@ async function main() {
   eq("bez wstrzymanej prośby potrzeba jest mniejsza o jej sztuki, a ilość dalej w pełnych paczkach", held.bezWstrzymanychProsb && [held.ilosc.potrzebaSztuk - held.bezWstrzymanychProsb.potrzebaSztuk, held.bezWstrzymanychProsb.sztuk % 12, held.bezWstrzymanychProsb.sztuk >= held.bezWstrzymanychProsb.potrzebaSztuk], [30, 0, true]);
   eq("towar bez wstrzymanej prośby nie ma drugiej ilości", (one("PROSBA-E") as unknown as { bezWstrzymanychProsb: unknown }).bezWstrzymanychProsb, null);
   eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
+  // Prośba zmieniona w trakcie: stare ilości nie wychodzą obok nowych próśb, a po przeliczeniu wszystko jest z jednej chwili.
+  const ileBylo = (await db.query("SELECT quantity FROM individual_orders WHERE id = $1", [prosby.naProsbe])).rows[0].quantity as string;
+  const druga = `dostawca=alfa testowa&limit=7&strona=2&obliczenie=${full.obliczenie}`;
+  await db.query("UPDATE individual_orders SET quantity = '9' WHERE id = $1", [prosby.naProsbe]);
+  eq("po zmianie prośby dalsza partia nie wychodzi ze starego arkusza", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "liczy się");
+  const nowy = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full & { prosby: Array<Record<string, unknown>> };
+  eq("nowy arkusz ma nową ilość prośby", [nowy.stan, nowy.pozycje.find((x) => x.symbol === "PROSBA-E")?.ilosc?.naZd, nowy.prosby.find((x) => x.id === prosby.naProsbe)?.ilosc], ["policzone", 9, "9"]);
+  eq("pełny odczyt nie podaje klienta ani handlowca", nowy.prosby.some((x) => "klient" in x || "handlowiec" in x), false);
+  eq("stary numer po przeliczeniu nie przechodzi", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "nowe obliczenie");
+  await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.naProsbe, ileBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa"); // odrzuca arkusz ze zmienioną prośbą
 
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.
   const ctx = await loadSupplierOrderContext(alfa);

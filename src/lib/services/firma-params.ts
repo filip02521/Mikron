@@ -4,6 +4,14 @@ export type FirmaParams = { dostawca: string; q: string; limit: number; tabela: 
 const LIMIT_DEFAULT = 40;
 const LIMIT_MAX = 200;
 
+const TW_MAX = 500;
+/** Lista numerów towarów; `[0]`, gdy choć jeden jest zły albo jest ich za dużo: taki odczyt nie oddaje żadnego towaru, zamiast całego zakresu. */
+function twIds(raw: string | null): number[] {
+  if (!raw?.trim()) return [];
+  const ids = raw.split(",").map((x) => Number(x.trim() || NaN));
+  return ids.length <= TW_MAX && ids.every((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31) ? [...new Set(ids)] : [0];
+}
+
 export function parseFirmaParams(search: URLSearchParams): FirmaParams {
   const text = (key: string) => (search.get(key) ?? "").trim().slice(0, 100).toLocaleLowerCase("pl");
   const limit = Number(search.get("limit"));
@@ -14,8 +22,9 @@ export function parseFirmaParams(search: URLSearchParams): FirmaParams {
     tabela: text("tabela"),
     id: text("id"),
     strona: Math.min(10_000, Math.max(1, Math.trunc(Number(search.get("strona"))) || 1)),
-    obliczenie: /^[0-9a-f]{16}$/.test(search.get("obliczenie") ?? "") ? search.get("obliczenie")! : "",
-    tw: [...new Set((search.get("tw") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31))].slice(0, 200),
+    // Zły numer albo zły filtr zostaje zły: zamieniony na „brak” oddałby inne dane, niż ktoś prosił.
+    obliczenie: text("obliczenie"),
+    tw: twIds(search.get("tw")),
   };
 }
 

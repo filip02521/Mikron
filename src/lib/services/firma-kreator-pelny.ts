@@ -17,6 +17,9 @@ export const PARTIA_MAX = 40;
 /** Rozbicie sprzedaży na dokumenty to osobne pytanie do Subiekta na towar, więc tylko dla pozycji do zamówienia. */
 export const DOKUMENTY_MAX = 60;
 const REZERWACJE_MAX = 60;
+export const ZAKUPY_MAX = 20_000;
+/** Subiekt ma obsłużyć też ekrany: zbieranie dokumentów i rezerwacji kończy się po tym czasie, każde osobno. */
+const BUDZET_MS = 40_000;
 
 const r = (v: number | null | undefined, d = 2) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
 const some = <T extends object>(o: T | null | undefined): T | null => (o && Object.values(o).some((v) => v != null) ? o : null);
@@ -33,9 +36,11 @@ export function udzialySprzedazy(docs: ReadonlyArray<Pick<SubiektProductSaleDoc,
   const byDoc = sum((d) => String(d.dokId));
   const byBuyer = sum((d) => String(d.khId ?? `bez odbiorcy ${d.dokId}`));
   const total = [...byDoc.values()].reduce((a, b) => a + b, 0);
+  // Dokument bez odbiorcy mógł być dla kogokolwiek, więc udziału największego odbiorcy wtedy nie znamy.
+  const nieznany = docs.some((d) => d.qty > 0 && d.khId == null);
   if (!(total > 0)) return null;
   const share = (m: Map<string, number>) => r(Math.max(...m.values()) / total, 3);
-  return { sztuk: r(total, 3), dokumentow: byDoc.size, odbiorcow: byBuyer.size, najwiekszyDokument: share(byDoc), najwiekszyOdbiorca: share(byBuyer), zwroty: r(docs.reduce((a, d) => a + (d.qty < 0 ? -d.qty : 0), 0), 3) };
+  return { sztuk: r(total, 3), dokumentow: byDoc.size, odbiorcow: nieznany ? null : byBuyer.size, najwiekszyDokument: share(byDoc), najwiekszyOdbiorca: nieznany ? null : share(byBuyer), zwroty: r(docs.reduce((a, d) => a + (d.qty < 0 ? -d.qty : 0), 0), 3) };
 }
 
 /** Ilość po jednym dozwolonym kroku mniej i więcej: pełne opakowania i palety jak na ZD. */
@@ -93,14 +98,16 @@ export async function daneTowarow(ids: readonly number[], todayKey: string) {
   const serwis = await byId(`SELECT waiting_part_tw_id AS tw, number AS zlecenie, waiting_part_qty::float8 AS sztuk, to_char(waiting_since, 'YYYY-MM-DD') AS od FROM service_orders WHERE waiting_part_tw_id = ANY($1::int[]) AND closed_at IS NULL AND $2::text IS NOT NULL`);
   const od = new Date(Date.parse(todayKey) - 730 * 86_400_000).toISOString().slice(0, 10);
   const zakupy = new Map<number, ZdPurchaseLineRow[]>();
-  for (const z of await listZdPurchaseLinesForTw(ids, od, 20_000, 20_000)) zakupy.set(z.subiektTwId, [...(zakupy.get(z.subiektTwId) ?? []), z]);
-  return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy };
+  const historia = await listZdPurchaseLinesForTw(ids, od, ZAKUPY_MAX, ZAKUPY_MAX);
+  for (const z of historia) zakupy.set(z.subiektTwId, [...(zakupy.get(z.subiektTwId) ?? []), z]);
+  return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy, zakupyUciete: historia.length >= ZAKUPY_MAX };
 }
 
 /** Sprzedaż dokument po dokumencie dla pozycji do zamówienia; błąd jednego towaru to `null` i wpis w brakach, a nie cisza. */
-export async function sprzedazDokumentow(ids: readonly number[], okno: { dataOd: string; dataDo: string }) {
+export async function sprzedazDokumentow(ids: readonly number[], okno: { dataOd: string; dataDo: string }, koniec = Date.now() + BUDZET_MS) {
   const out = new Map<number, ReturnType<typeof udzialySprzedazy> | "blad">();
   for (const id of ids.slice(0, DOKUMENTY_MAX)) {
+    if (Date.now() > koniec) break; // nieodczytane widać w `kompletnosc`
     try {
       const { rows, truncated } = await fetchSubiektProductSalesDocs({ towarId: id, ...okno });
       out.set(id, truncated ? "blad" : udzialySprzedazy(rows));
@@ -116,12 +123,13 @@ const Z_REZERWACJA = 7;
  * Które ZK trzymają towar. Bez `tylkoBezRez: false` Subiekt oddaje wyłącznie zamówienia bez rezerwacji, a wtedy rezerwacja wygląda na niewyjaśnioną.
  * Odbiorca idzie numerem: firma AI rozpoznaje po nim blokady i zapas zapisany na naszą firmę.
  */
-export async function rezerwacjeTowarow(ids: readonly number[]) {
+export async function rezerwacjeTowarow(ids: readonly number[], koniec = Date.now() + BUDZET_MS) {
   const out = new Map<number, Array<{ zk: string; data: string | null; sztuk: number; odbiorcaId: number | null }> | "blad">();
   for (const id of ids.slice(0, REZERWACJE_MAX)) {
+    if (Date.now() > koniec) break;
     try {
       const { data, pagination } = await fetchSubiektZdEstimateZkPage({ towarId: id, tylkoBezRez: false, page: 1, pageSize: 200 });
-      if ((pagination?.totalPages ?? 1) > 1) throw new Error("rezerwacje na kilku stronach");
+      if ((pagination?.totalPages ?? (data.pozycje.length >= 200 ? 2 : 1)) > 1) throw new Error("rezerwacje na kilku stronach");
       out.set(id, data.pozycje.filter((x) => Number(x.dok_Status) === Z_REZERWACJA).map((x) => ({ zk: String(x.dok_NrPelny ?? ""), data: String(x.dok_DataWyst ?? "").slice(0, 10) || null, sztuk: Number(x.ob_Ilosc) || 0, odbiorcaId: Number(x.dok_OdbiorcaId) || null })));
     } catch {
       out.set(id, "blad");
@@ -136,9 +144,25 @@ export type PelnyArkusz = { obliczenie: string; naglowek: object; pozycje: Pelna
 export const numerObliczenia = (supplierId: string, policzono: string, pozycje: readonly PelnaPozycja[]) =>
   createHash("sha256").update(JSON.stringify([KREATOR_PELNY_WERSJA, supplierId, policzono, pozycje])).digest("hex").slice(0, 16);
 
+/** Numer całego odczytu: arkusz razem z tym, co zmienia się obok niego. Bez tego druga partia przeszłaby po pojawieniu się propozycji Automatu. */
+export const numerOdczytu = (obliczenie: string, stan: { zdDzisUtworzone: unknown; propozycjaAutomatu: unknown }) =>
+  createHash("sha256").update(JSON.stringify([obliczenie, stan.zdDzisUtworzone, stan.propozycjaAutomatu])).digest("hex").slice(0, 16);
+
+type StanProsby = { id: string; status: unknown; ilosc: unknown; potrzeba: unknown; twId: unknown };
+/** Te same prośby w tym samym stanie: inaczej ilości arkusza powstały z innych próśb niż te, które oddajemy obok. */
+export const teSameProsby = (a: readonly StanProsby[], b: readonly StanProsby[]) => {
+  const klucz = (rows: readonly StanProsby[]) => JSON.stringify(rows.map((o) => [o.id, o.status, o.ilosc, o.potrzeba, o.twId].join("|")).sort());
+  return klucz(a) === klucz(b);
+};
+
+/** Prośba bez nazw klienta i handlowca: do ilości wystarcza numer, towar, uwagi i podpowiedź. */
+export const prosbaDoPlanu = (o: StanProsby & Record<string, unknown>) =>
+  Object.fromEntries(["id", "rodzaj", "status", "symbol", "twId", "produkt", "ilosc", "potrzeba", "uwagi", "flagaZakupow", "flagaOpis", "zlozono", "podpowiedz"].map((k) => [k, o[k] ?? null]));
+
 /** Jedna partia. Bez `obliczenie` zaczyna od początku; z nieaktualnym mówi to wprost, zamiast skleić dwa wyliczenia. */
 export function partia(arkusz: PelnyArkusz, p: Pick<FirmaParams, "limit" | "strona" | "obliczenie" | "tw">) {
-  if (p.obliczenie && p.obliczenie !== arkusz.obliczenie) return { stan: "nowe obliczenie", obliczenie: arkusz.obliczenie, uwaga: "Dane policzono od nowa. Zacznij od pierwszej partii." };
+  if ((p.obliczenie || p.strona > 1) && p.obliczenie !== arkusz.obliczenie) return { stan: "nowe obliczenie", obliczenie: arkusz.obliczenie, uwaga: "Dane policzono od nowa. Zacznij od pierwszej partii." };
+  if (p.tw.includes(0)) return { stan: "zły filtr", uwaga: "Parametr tw to numery towarów po przecinku, najwyżej 500." };
   const wybrane = p.tw.length ? arkusz.pozycje.filter((x) => p.tw.includes(x.twId)) : arkusz.pozycje;
   const ile = Math.min(p.limit, PARTIA_MAX);
   const stron = Math.max(1, Math.ceil(wybrane.length / ile));

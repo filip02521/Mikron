@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { zk, docs } = vi.hoisted(() => ({ zk: vi.fn(), docs: vi.fn() }));
+const { zk, docs, zakupy } = vi.hoisted(() => ({ zk: vi.fn(), docs: vi.fn(), zakupy: vi.fn() }));
 vi.mock("@/lib/subiekt/api", () => ({ fetchSubiektZdEstimateZkPage: zk, fetchSubiektProductSalesDocs: docs }));
-vi.mock("@/lib/db/pool", () => ({ query: vi.fn() }));
-vi.mock("@/lib/stock-watch/data", () => ({ listZdPurchaseLinesForTw: vi.fn() }));
+vi.mock("@/lib/db/pool", () => ({ query: vi.fn().mockResolvedValue({ rows: [] }) }));
+vi.mock("@/lib/stock-watch/data", () => ({ listZdPurchaseLinesForTw: zakupy }));
 
 import { computeZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
 import type { ManualZdEstimateLine } from "@/lib/orders/zd-estimate-manual";
 import { parseFirmaParams } from "@/lib/services/firma-params";
-import { kroki, numerObliczenia, partia, PARTIA_MAX, pozycjaSilnika, rezerwacjeTowarow, sprzedazDokumentow, udzialySprzedazy, type PelnaPozycja } from "@/lib/services/firma-kreator-pelny";
+import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, PARTIA_MAX, pozycjaSilnika, prosbaDoPlanu, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, udzialySprzedazy, ZAKUPY_MAX, type PelnaPozycja } from "@/lib/services/firma-kreator-pelny";
 
 const poz = (n: number): PelnaPozycja[] => Array.from({ length: n }, (_, i) => ({ twId: i + 1, symbol: `TEST-${i + 1}`, nazwa: "Towar testowy", naLiscie: i % 3 === 0 }));
 const arkusz = (n: number) => ({ obliczenie: "a".repeat(16), naglowek: { kompletnosc: {} }, pozycje: poz(n) });
@@ -38,7 +38,35 @@ describe("kreator_pelny: partie", () => {
     expect(numerObliczenia("d", "t", poz(3))).not.toBe(numerObliczenia("d", "t", [{ ...poz(1)[0]!, naLiscie: false }, ...poz(3).slice(1)]));
   });
   it("dziwne parametry nie psują odczytu", () => {
-    expect(p("strona=-3&obliczenie=x&tw=0,-1,abc,7,7,99999999999")).toMatchObject({ strona: 1, obliczenie: "", tw: [7] });
+    expect(p("strona=-3&obliczenie=X&tw=7, 7,8")).toMatchObject({ strona: 1, obliczenie: "x", tw: [7, 8] });
+    expect(p("tw=")).toMatchObject({ tw: [] });
+  });
+  it("zły filtr nie oddaje całego zakresu ani uciętej listy", () => {
+    for (const zly of ["tw=abc", "tw=1,x", "tw=0", "tw=-1", "tw=1,,2", "tw=99999999999", `tw=${Array.from({ length: 501 }, (_, i) => i + 1).join(",")}`]) {
+      const w = partia(arkusz(30), p(zly));
+      expect(w).toMatchObject({ stan: "zły filtr" });
+      expect(w).not.toHaveProperty("pozycje");
+    }
+    expect(partia(arkusz(300), p(`tw=${Array.from({ length: 201 }, (_, i) => i + 1).join(",")}`))).toMatchObject({ razem: 201, nieznaneTwId: [] });
+  });
+  it("dalsza partia bez numeru albo ze złym numerem nie przechodzi", () => {
+    for (const q of ["strona=2", "strona=2&obliczenie=abc", "obliczenie=abc"]) expect(partia(arkusz(50), p(q))).toMatchObject({ stan: "nowe obliczenie" });
+  });
+  it("numer odczytu zmienia się, gdy pojawi się propozycja Automatu albo dzisiejsze ZD", () => {
+    const bez = { zdDzisUtworzone: false, propozycjaAutomatu: null };
+    const n = numerOdczytu("a".repeat(16), bez);
+    expect(numerOdczytu("a".repeat(16), { ...bez })).toBe(n);
+    expect(numerOdczytu("a".repeat(16), { ...bez, zdDzisUtworzone: true })).not.toBe(n);
+    expect(numerOdczytu("a".repeat(16), { ...bez, propozycjaAutomatu: { propozycja: "x" } })).not.toBe(n);
+  });
+  it("prośby: nowa, wycofana albo zmieniona unieważnia arkusz, a kolejność nie", () => {
+    const o = (id: string, ilosc = 1) => ({ id, status: "Nowe", ilosc, potrzeba: ilosc, twId: 5, klient: "Klient Testowy", handlowiec: "Handlowiec Testowy", uwagi: "pilne" });
+    expect(teSameProsby([o("a"), o("b")], [o("b"), o("a")])).toBe(true);
+    expect(teSameProsby([o("a")], [o("a"), o("b")])).toBe(false);
+    expect(teSameProsby([o("a")], [])).toBe(false);
+    expect(teSameProsby([o("a")], [o("a", 2)])).toBe(false);
+    expect(prosbaDoPlanu(o("a"))).toMatchObject({ id: "a", ilosc: 1, uwagi: "pilne" });
+    expect(JSON.stringify(prosbaDoPlanu(o("a")))).not.toMatch(/Testowy/);
   });
 });
 
@@ -48,6 +76,8 @@ describe("kreator_pelny: sprzedaż i rezerwacje", () => {
     expect(udzialySprzedazy([d(1, 5, 10), d(2, 5, 30), d(3, 6, 60), d(4, 7, -8)])).toEqual({ sztuk: 100, dokumentow: 3, odbiorcow: 2, najwiekszyDokument: 0.6, najwiekszyOdbiorca: 0.6, zwroty: 8 });
     expect(udzialySprzedazy([d(1, 5, 50), d(2, 5, 40), d(3, 6, 10)])).toMatchObject({ najwiekszyDokument: 0.5, najwiekszyOdbiorca: 0.9 });
     expect(udzialySprzedazy([])).toBeNull();
+    // dokument bez odbiorcy: koncentracji nie znamy, zamiast udawać wielu różnych odbiorców
+    expect(udzialySprzedazy([{ dokId: 1, khId: null, qty: 50 }, d(2, 5, 50)])).toMatchObject({ sztuk: 100, dokumentow: 2, odbiorcow: null, najwiekszyDokument: 0.5, najwiekszyOdbiorca: null });
   });
   it("nieudany odczyt jednego towaru zostaje błędem, a nie zerem", async () => {
     docs.mockResolvedValueOnce({ rows: [], truncated: true }).mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce({ rows: [], truncated: false });
@@ -57,6 +87,24 @@ describe("kreator_pelny: sprzedaż i rezerwacje", () => {
     zk.mockResolvedValueOnce({ data: { pozycje: [{ dok_NrPelny: "ZK 1/M/01/2027", dok_Status: 7, ob_Ilosc: 6, dok_OdbiorcaId: 11, dok_DataWyst: "2027-01-02T00:00:00" }, { dok_NrPelny: "ZK 2/M/01/2027", dok_Status: 6, ob_Ilosc: 9 }] }, pagination: { totalPages: 1 } });
     expect((await rezerwacjeTowarow([4])).get(4)).toEqual([{ zk: "ZK 1/M/01/2027", data: "2027-01-02", sztuk: 6, odbiorcaId: 11 }]);
     expect(zk).toHaveBeenCalledWith(expect.objectContaining({ towarId: 4, tylkoBezRez: false }));
+  });
+  it("pełna strona rezerwacji bez informacji o liczbie stron to brak danych", async () => {
+    const strona = (n: number) => ({ pozycje: Array.from({ length: n }, () => ({ dok_NrPelny: "ZK 1/M/01/2027", dok_Status: 7, ob_Ilosc: 1 })) });
+    zk.mockResolvedValueOnce({ data: strona(200) }).mockResolvedValueOnce({ data: strona(200), pagination: {} }).mockResolvedValueOnce({ data: strona(200), pagination: { totalPages: 1 } }).mockResolvedValueOnce({ data: strona(3), pagination: { totalPages: 2 } });
+    const w = await rezerwacjeTowarow([1, 2, 3, 4]);
+    expect([w.get(1), w.get(2), (w.get(3) as unknown[]).length, w.get(4)]).toEqual(["blad", "blad", 200, "blad"]);
+  });
+  it("po czasie przestaje pytać Subiekta, a nieodczytanych nie ma w wyniku", async () => {
+    docs.mockClear();
+    zk.mockClear();
+    expect((await sprzedazDokumentow([1, 2], { dataOd: "2027-01-01", dataDo: "2027-01-30" }, Date.now() - 1)).size).toBe(0);
+    expect((await rezerwacjeTowarow([1, 2], Date.now() - 1)).size).toBe(0);
+    expect([docs.mock.calls.length, zk.mock.calls.length]).toEqual([0, 0]);
+  });
+  it("ucięta historia zakupów jest nazwana", async () => {
+    zakupy.mockResolvedValueOnce([]).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX }, (_, i) => ({ subiektTwId: 1, dokId: i })));
+    expect((await daneTowarow([1], "2027-01-10")).zakupyUciete).toBe(false);
+    expect((await daneTowarow([1], "2027-01-10")).zakupyUciete).toBe(true);
   });
 });
 
