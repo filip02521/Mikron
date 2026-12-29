@@ -12,7 +12,7 @@ import { FIRMA_DATA_VIEWS, odprawySzczegoly } from "@/lib/services/firma-data-vi
 import { cut, has, parseFirmaParams, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { warsawNowParts } from "@/lib/time/warsaw";
 import { loadOpenRequestDecisions, mapRequest, openRequests } from "@/lib/services/firma-requests";
-import { kreator } from "@/lib/services/firma-kreator";
+import { kreator, kreator_pelny } from "@/lib/services/firma-kreator";
 
 /**
  * Widoki `/api/firma/<widok>` dla organizacji AI działu dostaw (repo mikran-firma-ai): wyłącznie odczyt.
@@ -239,5 +239,5 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
 }
 
 export const FIRMA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
-  tablica, prosby, harmonogram, braki, kreator, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
+  tablica, prosby, harmonogram, braki, kreator, kreator_pelny, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
 };

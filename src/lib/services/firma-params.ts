@@ -1,5 +1,5 @@
 /** Wspólne parametry i listy widoków `/api/firma/*`. */
-export type FirmaParams = { dostawca: string; q: string; limit: number; tabela: string; id: string };
+export type FirmaParams = { dostawca: string; q: string; limit: number; tabela: string; id: string; strona: number; obliczenie: string; tw: number[] };
 
 const LIMIT_DEFAULT = 40;
 const LIMIT_MAX = 200;
@@ -13,6 +13,9 @@ export function parseFirmaParams(search: URLSearchParams): FirmaParams {
     limit: Number.isInteger(limit) && limit > 0 ? Math.min(limit, LIMIT_MAX) : LIMIT_DEFAULT,
     tabela: text("tabela"),
     id: text("id"),
+    strona: Math.min(10_000, Math.max(1, Math.trunc(Number(search.get("strona"))) || 1)),
+    obliczenie: /^[0-9a-f]{16}$/.test(search.get("obliczenie") ?? "") ? search.get("obliczenie")! : "",
+    tw: [...new Set((search.get("tw") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0 && n < 2 ** 31))].slice(0, 200),
   };
 }
 

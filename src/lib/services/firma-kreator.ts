@@ -24,9 +24,11 @@ import { buildZdPackagingLookup, computeZdPackOrderQty } from "@/lib/orders/zd-e
 import { zdDocumentUnitsToPieces } from "@/lib/orders/zd-estimate-units";
 import { fetchZdEstimatePendingIndividualOrders } from "@/lib/orders/zd-order-engine";
 import { isPlnCurrency } from "@/lib/orders/zd-proposal-minimum-notice";
+import { zdLineAtReorderPoint, zdLineCanWait, zdReorderPointDays } from "@/lib/orders/zd-reorder-point";
 import { isZdPlanDueForMark } from "@/lib/orders/zd-schedule-mark";
 import { requestKey, oncePerRequest } from "@/lib/once-per-request";
 import { gadkiLines } from "@/lib/services/firma-data-views";
+import { daneTowarow, kroki, numerObliczenia, partia, pozycjaSilnika, rezerwacjeTowarow, sprzedazDokumentow, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
 import { cut, has, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { loadOpenRequestDecisions, mapRequest, openRequests, requestAwaitsDecision, type ProductSupply } from "@/lib/services/firma-requests";
 import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
@@ -56,7 +58,12 @@ type Sheet = {
   view: { ostrzezenia: string[]; dostawca: object; suma: object; pozycje: SheetLine[] };
   /** Towary zakresu, których Kreator teraz nie zamawia, z powodem. */
   inne: Array<{ symbol: string; nazwa: string; twId: number; dlaczegoNie: string; dostepne: number; wDrodzeSztuk: number; sprzedazDziennie: number }>;
+  /** Składniki pełnego odczytu; dokumenty sprzedaży i historia dochodzą dopiero, gdy ktoś o niego zapyta. */
+  zrodlo: { ctx: SupplierContext; calc: SupplierCalc; figuresOf: Map<number, ReturnType<typeof resolveStockWatchLineFigures>>; extras: ReturnType<typeof buildZdCreateInputFromAutoProposal>["extras"]; gadki: Map<string, number>; requests: OpenRequests };
 };
+type SupplierContext = Extract<Awaited<ReturnType<typeof loadSupplierOrderContext>>, { status: "ok" }>;
+type SupplierCalc = Extract<Awaited<ReturnType<typeof runSupplierZdOrder>>, { ok: true }>;
+type OpenRequests = Awaited<ReturnType<typeof openRequests>>;
 type SheetLine = { symbol: string; nazwa: string; twId: number; ilosc: number; jednostka: string; sztuk: number; ostrzezenia: string[] } & Record<string, unknown>;
 
 /** Karta dostawcy do zamówienia: rytm, termin, minimum i to, czy zamówienie dziś byłoby główne. */
@@ -228,7 +235,101 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
           (engine.hardExcludedTwIds.has(l.tw_Id) ? "wykluczony z zamówień" : engine.onRequestTwIds.has(l.tw_Id) ? "zamawiamy tylko na prośbę, a prośby nie ma" : "zapasu starczy");
         return { symbol: l.tw_Symbol, nazwa: String(l.tw_Nazwa ?? "").trim(), twId: l.tw_Id, dlaczegoNie, dostepne: pairPiece ? 0 : f.availableQty, wDrodzeSztuk: pairPiece ? 0 : f.openZdQty, sprzedazDziennie: round(f.velocityDaily, 2) };
       }),
+    zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: open.filter((o) => o.supplier_id === supplierId) },
   };
+}
+
+/** Pełny arkusz z tego samego wyliczenia co lista: każdy towar zakresu, także spoza „Do ZD”, z rachunkiem, dokumentami i historią. */
+async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
+  const { ctx, calc, figuresOf, extras, gadki, requests } = sheet.zrodlo;
+  const { engine, list } = calc;
+  const listed = new Map(list.lines.map((l) => [l.line.tw_Id, l]));
+  const shown = new Map(sheet.view.pozycje.map((p) => [p.twId, p]));
+  const skipped = new Map(sheet.inne.map((x) => [x.twId, x]));
+  const lines = [...engine.result.pozycje].sort((a, b) => a.tw_Id - b.tw_Id);
+  const ids = lines.map((l) => l.tw_Id);
+  const cards = new Map(engine.packaging.map((p) => [p.subiektTwId, p]));
+  const toOrder = lines.filter((l) => (listed.get(l.tw_Id)?.zdUnits ?? 0) > 0).map((l) => l.tw_Id);
+  const more = await daneTowarow(ids, ctx.todayKey);
+  const sales = await sprzedazDokumentow(toOrder, { dataOd: calc.window.dataOd, dataDo: calc.window.dataDo });
+  const held = lines.filter((l) => Number(l.tw_StanRez) > 0).map((l) => l.tw_Id);
+  const reserved = await rezerwacjeTowarow(held);
+  const h = ctx.horizon;
+  const reorderDays = h ? zdReorderPointDays(h.nextOrderDays, h.automatLeadDays) : null;
+  const pozycje: PelnaPozycja[] = lines.map((line) => {
+    const tw = line.tw_Id;
+    const f = figuresOf.get(tw)!;
+    const l = listed.get(tw) ?? null;
+    const card = cards.get(tw) ?? null;
+    const pack = engine.packagingLookup.get(tw);
+    const unit = zdDocumentUnit(pack);
+    const piecesOf = (units: number, inPieces: boolean) => (inPieces ? units : zdDocumentUnitsToPieces(units, card?.unitsPerPackage, card?.documentUnitMode ?? "packages"));
+    const zakupy = more.zakupy.get(tw) ?? [];
+    const open = (more.otwarteZd.get(tw) ?? []).map((z) => {
+      const own = zakupy.find((x) => x.dokId === Number(z.dokId));
+      return { zd: z.zd, data: z.data, termin: z.termin, zamowionoSztuk: round(piecesOf(Number(z.naZd), own?.qtyInPieces === true), 3), faktury: own?.fzCount ?? 0, zalegle: Boolean(line.staleOpenZd?.docs.some((d) => d.dokId === Number(z.dokId))) };
+    });
+    const extra = extras.byTwId.get(tw);
+    const min = engine.minStockByTwId.get(tw) ?? null;
+    const price = unitPricePerPiece(ctx.prices.get(tw)?.priceNet ?? null, pack ?? null);
+    const inGadki = gadki.get(line.tw_Symbol.trim().toLocaleLowerCase("pl")) ?? 0;
+    const facts = { positionPieces: f.availableQty + f.openZdQty, ratePerDay: f.velocityDaily, minStockPieces: min ?? 0, prosbaPieces: l?.individualExtraPieces ?? 0 };
+    return {
+      twId: tw, symbol: line.tw_Symbol, nazwa: String(line.tw_Nazwa ?? "").trim(), kodMikran: line.tw_PLU ?? null, grupa: line.grt_Nazwa || null,
+      naLiscie: (l?.zdUnits ?? 0) > 0, dlaczegoNie: skipped.get(tw)?.dlaczegoNie ?? null,
+      ...pozycjaSilnika(line),
+      przyjetaDziennie: round(f.velocityDaily, 4), celSztuk: round(f.targetQty, 2), dniCelu: engine.dniZapasuUsed,
+      sprzedazDokumenty: sales.get(tw) ?? null,
+      zapas: {
+        stan: line.tw_Stan, zarezerwowane: line.tw_StanRez, dostepne: f.availableQty, wDrodzeSztuk: f.openZdQty, zkBezRezerwacji: round(line.otwarteZkBezRez, 3), wGadkachSztuk: inGadki || null, zGadekIlosc: (shown.get(tw)?.iloscPoGadkach as number | undefined) ?? null,
+        zalegleZdJednostek: line.staleOpenZd?.units ?? null,
+      },
+      rezerwacje: reserved.get(tw) ?? null, otwarteZd: open, dniBezTowaru90: more.dniBezTowaru.get(tw)?.[0] ?? null,
+      minimumStanu: min, wykluczony: engine.hardExcludedTwIds.has(tw), tylkoNaProsbe: engine.onRequestTwIds.has(tw), zeby: engine.teethTwIds.includes(tw),
+      opakowanie: { jednostka: unit.jednostka, sztukWJednostce: unit.sztuk, wielokrotnosc: unit.wielokrotnosc, tryb: card ? (pack?.documentUnitMode ?? null) : null, ...kroki(l?.qty ?? null, pack) },
+      ilosc: l && l.zdUnits > 0 ? {
+        naZd: l.zdUnits, sztuk: l.piecesArriving, potrzebaSztuk: l.piecesNeeded, nadwyzkaSztuk: round(l.piecesArriving - l.piecesNeeded, 3), zProsbSztuk: l.individualExtraPieces, prosbyZPolkiSztuk: l.qty.prosbaFromSupplyPieces ?? 0,
+        dlaczegoTyle: shown.get(tw)?.dlaczegoTyle ?? [], ostrzezenia: shown.get(tw)?.ostrzezenia ?? [],
+      } : null,
+      prosby: (extra?.requests ?? []).map((x) => ({ id: x.orderId, sztuk: x.qty })),
+      rezerwacjeProsb: engine.prosbaReservedByTwId?.get(tw)?.length ?? 0,
+      mozePoczekac: l ? zdLineCanWait({ ...facts, orderPieces: l.piecesArriving, reorderDays }) : null, naPunkcieZamowienia: reorderDays == null ? null : zdLineAtReorderPoint(facts, reorderDays),
+      cenaZaSztukeNettoPln: price, cenaZ: ctx.prices.get(tw)?.dokNr ? { zd: ctx.prices.get(tw)!.dokNr, data: ctx.prices.get(tw)!.dokDate } : null,
+      ostatnieZakupy: zakupy.slice(0, 6).map((z) => ({ zd: z.dokNr, data: z.dokDate, sztuk: round(piecesOf(z.qty, z.qtyInPieces === true), 3), cenaNettoPln: z.priceNet, faktura: z.fzNr ?? null, fakturaZ: z.fzDate ?? null, faktur: z.fzCount ?? 0 })),
+      decyzjeOIlosci: more.decyzje.get(tw) ?? [], klasa: more.klasa.get(tw)?.[0] ?? null, dostawcy: more.inniDostawcy.get(tw) ?? [], innyDostawcaOstatnio: engine.otherSupplierHintByTwId[tw] ?? null, prosbyUInnych: engine.prosbyElsewhereByTwId[tw]?.length ?? 0,
+      zgloszonyBrak: Boolean(engine.stockOutByTwId[tw]), czekaSerwis: more.serwis.get(tw) ?? [],
+    };
+  });
+  const known = new Set(ids);
+  const naglowek = {
+    policzono: sheet.policzono, ...sheet.view, pozycje: undefined,
+    okno: { od: calc.window.dataOd, do: calc.window.dataDo, dniCelu: engine.dniZapasuUsed, dniZKarty: calc.dniZapasu },
+    reguly: { strategia: engine.orderPolicy, prosbyIMinimum: engine.extrasPolicy, podbicia: engine.boostPreset, wygladzenie: Boolean(engine.salesSmoothing) },
+    dostawa: h ? { pelnaDni: h.leadDays, pierwszaDni: h.automatLeadDays, zrodlo: h.leadSource, probek: h.leadSampleCount, nastepneZamowienie: h.nextOrderDate, nastepneZaDni: h.nextOrderDays, nastepneZrodlo: h.nextOrderSource, przezUrlop: h.nextOrderVacation, punktZamowieniaDni: reorderDays } : null,
+    kompletnosc: {
+      zSubiekta: engine.fetch.totalCountApi, wWyliczeniu: ids.length, uciete: engine.fetch.truncated, zestawBezDanych: list.explodeBomIncomplete, prosbyUciete: engine.pendingIndividualsTruncated, bladProsb: engine.pendingIndividualsError, historiaZd: !engine.historyFetchFailed,
+      brakPartnera: [...engine.missingPartnerTwIds], brakSkladnika: [...engine.missingBomTwIds], sprzedazDokumentow: { potrzebne: toOrder.length, odczytane: [...sales.values()].filter((x) => x !== "blad").length }, rezerwacje: { potrzebne: held.length, odczytane: [...reserved.values()].filter((x) => x !== "blad").length }, prosbyNiekompletne: engine.incompleteProsbyCount,
+    },
+    prosbyPozaLista: requests.filter((o) => requestAwaitsDecision(o) && !(o.subiekt_tw_id != null && known.has(Number(o.subiekt_tw_id)))).map((o) => o.id),
+    prosbyJakoUslugi: list.serviceOrderIds, uInnegoDostawcy: engine.assignedElsewhere.map((x) => ({ twId: x.twId, symbol: x.twSymbol, nazwa: x.twNazwa })),
+  };
+  return { obliczenie: numerObliczenia(sheet.supplierId, sheet.policzono, pozycje), naglowek, pozycje };
+}
+
+const pelne = new WeakMap<Sheet, Promise<PelnyArkusz>>();
+/** `?dostawca=&strona=&limit=&obliczenie=&tw=`: cały zakres dostawcy partiami, z tego samego wyliczenia co `kreator`. */
+export async function kreator_pelny(p: FirmaParams) {
+  const wstep = await kreator({ ...p, q: "", limit: 1 });
+  if (!("policzono" in wstep)) return wstep;
+  const all = await fetchSuppliersWithSchedules(undefined, { activeOnly: true });
+  const nazwa = (wstep.dostawca as { nazwa: string }).nazwa;
+  const sheet = freshSheet(all.find((s) => s.name === nazwa)!.id);
+  if (!sheet) return { stan: "liczy się", uwaga: "Poprzednie wyliczenie wygasło w trakcie odczytu. Zapytaj jeszcze raz od pierwszej partii." };
+  if (!pelne.has(sheet)) pelne.set(sheet, pelnyArkusz(sheet));
+  const gotowy = await Promise.race([pelne.get(sheet)!.catch((e: unknown) => { pelne.delete(sheet); throw e; }), new Promise<null>((ok) => setTimeout(() => ok(null), WAIT_MS))]);
+  if (!gotowy) return { stan: "liczy się", uwaga: "Trwa zbieranie dokumentów i historii. Zapytaj jeszcze raz za minutę." };
+  const { zdDzisUtworzone, propozycjaAutomatu, prosby } = wstep;
+  return { ...partia(gotowy, p), ...(p.strona === 1 && !p.obliczenie ? { zdDzisUtworzone, propozycjaAutomatu, prosby } : {}) };
 }
 
 const bomSets = (rows: readonly ZdProductBomRow[]) =>

@@ -182,6 +182,23 @@ async function main() {
   console.log(JSON.stringify(got));
   if (process.argv.includes("--pokaz")) console.log(JSON.stringify(sheet, null, 1));
 
+  // 1a. Pełny odczyt: każdy towar zakresu, w partiach, z tego samego wyliczenia; też niczego nie zapisuje.
+  const beforeFull = await writes();
+  type Full = { stan: string; obliczenie: string; stron: number; razem: number; wszystkieTwId: number[]; pozycje: Array<{ twId: number; symbol: string; naLiscie: boolean; dlaczegoNie: string | null; ilosc: { naZd: number; sztuk: number } | null; opakowanie: { krokZd: number; krokSztuk: number }; rezerwacje: Array<{ zk: string; sztuk: number }> | null; zapas: { dostepne: number } }> };
+  const full = (await read("kreator_pelny", "dostawca=alfa testowa&limit=7")) as unknown as Full;
+  const parts = [...full.pozycje];
+  for (let s = 2; s <= full.stron; s += 1) parts.push(...((await read("kreator_pelny", `dostawca=alfa testowa&limit=7&strona=${s}&obliczenie=${full.obliczenie}`)) as unknown as Full).pozycje);
+  eq(`pełny odczyt niczego nie zapisał (${full.stron} partii)`, await writes(), beforeFull);
+  eq("każdy towar zakresu jest dokładnie raz", parts.map((x) => x.twId), products.map((x) => x.tw).sort((a, b) => a - b));
+  eq("te same ilości co odczyt kreator", parts.filter((x) => x.ilosc).map((x) => [x.twId, x.ilosc!.naZd, x.ilosc!.sztuk]), sheet.pozycje.lista.map((l) => [l.twId, l.ilosc, l.sztuk]).sort((a, b) => a[0]! - b[0]!));
+  eq("każdy towar spoza listy ma powód", parts.filter((x) => !x.naLiscie && !x.dlaczegoNie).map((x) => x.symbol), []);
+  const one = (symbol: string) => parts.find((x) => x.symbol === symbol)!;
+  eq("wykluczony mówi, że wykluczony", one("WYKL-G").dlaczegoNie, "wykluczony z zamówień");
+  eq("paleta: krok to pełna paleta", [one("PALETA-10").opakowanie.krokZd, one("PALETA-10").opakowanie.krokSztuk], [48, 480]);
+  eq("sztuki w wielokrotności: krok to paczka", [one("SZTUKI-12").opakowanie.krokZd, one("SZTUKI-12").opakowanie.krokSztuk], [12, 12]);
+  eq("rezerwacja ma numer zamówienia", one("REZERWACJA-J").rezerwacje?.map((x) => [x.zk, x.sztuk]), [["ZK 5/M/01/2026", 5]]);
+  eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
+
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.
   const ctx = await loadSupplierOrderContext(alfa);
   if (ctx.status !== "ok") throw new Error(ctx.status);
