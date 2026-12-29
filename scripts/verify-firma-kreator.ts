@@ -208,7 +208,7 @@ async function main() {
   eq("towar bez wstrzymanej prośby nie ma drugiej ilości", (one("PROSBA-E") as unknown as { bezWstrzymanychProsb: unknown }).bezWstrzymanychProsb, null);
   eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
   // Prośba zmieniona w trakcie: stare ilości nie wychodzą obok nowych próśb, a po przeliczeniu wszystko jest z jednej chwili.
-  const ileBylo = (await db.query("SELECT quantity FROM individual_orders WHERE id = $1", [prosby.naProsbe])).rows[0].quantity as string;
+  const { quantity: ileBylo, procurement_flag: flagaBylo } = (await db.query("SELECT quantity, procurement_flag FROM individual_orders WHERE id = $1", [prosby.naProsbe])).rows[0] as { quantity: string; procurement_flag: string | null };
   const druga = `dostawca=alfa testowa&limit=7&strona=2&obliczenie=${full.obliczenie}`;
   await db.query("UPDATE individual_orders SET quantity = '9' WHERE id = $1", [prosby.naProsbe]);
   eq("po zmianie prośby dalsza partia nie wychodzi ze starego arkusza", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "liczy się");
@@ -218,6 +218,13 @@ async function main() {
   eq("stary numer po przeliczeniu nie przechodzi", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "nowe obliczenie");
   await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.naProsbe, ileBylo]);
   await read("kreator_pelny", "dostawca=alfa testowa"); // odrzuca arkusz ze zmienioną prośbą
+  const flaga = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full;
+  eq("po cofnięciu zmiany odczyt znów jest policzony", flaga.stan, "policzone");
+  await db.query("UPDATE individual_orders SET procurement_flag = '11111111-1111-4111-8111-111111111104' WHERE id = $1", [prosby.naProsbe]);
+  const poFladze = (await read("kreator_pelny", `dostawca=alfa testowa&limit=200&strona=2&obliczenie=${flaga.obliczenie}`)) as unknown as Full;
+  eq("zmiana samej flagi zakupów też unieważnia arkusz", poFladze.stan, "liczy się");
+  await db.query("UPDATE individual_orders SET procurement_flag = $2 WHERE id = $1", [prosby.naProsbe, flagaBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa");
 
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.
   const ctx = await loadSupplierOrderContext(alfa);

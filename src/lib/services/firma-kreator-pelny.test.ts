@@ -53,10 +53,11 @@ describe("kreator_pelny: partie", () => {
     for (const q of ["strona=2", "strona=2&obliczenie=abc", "obliczenie=abc"]) expect(partia(arkusz(50), p(q))).toMatchObject({ stan: "nowe obliczenie" });
   });
   it("numer odczytu zmienia się, gdy pojawi się propozycja Automatu albo dzisiejsze ZD", () => {
-    const bez = { zdDzisUtworzone: false, propozycjaAutomatu: null };
+    const bez = { zdDzisIle: 0, propozycjaAutomatu: null };
     const n = numerOdczytu("a".repeat(16), bez);
     expect(numerOdczytu("a".repeat(16), { ...bez })).toBe(n);
-    expect(numerOdczytu("a".repeat(16), { ...bez, zdDzisUtworzone: true })).not.toBe(n);
+    expect(numerOdczytu("a".repeat(16), { ...bez, zdDzisIle: 1 })).not.toBe(n);
+    expect(numerOdczytu("a".repeat(16), { ...bez, zdDzisIle: 2 })).not.toBe(numerOdczytu("a".repeat(16), { ...bez, zdDzisIle: 1 }));
     expect(numerOdczytu("a".repeat(16), { ...bez, propozycjaAutomatu: { propozycja: "x" } })).not.toBe(n);
   });
   it("prośby: nowa, wycofana albo zmieniona unieważnia arkusz, a kolejność nie", () => {
@@ -65,6 +66,8 @@ describe("kreator_pelny: partie", () => {
     expect(teSameProsby([o("a")], [o("a"), o("b")])).toBe(false);
     expect(teSameProsby([o("a")], [])).toBe(false);
     expect(teSameProsby([o("a")], [o("a", 2)])).toBe(false);
+    const z = (wynik: string) => [{ ...o("a"), podpowiedz: { wynik } }];
+    expect([teSameProsby(z("czekaj"), z("czekaj")), teSameProsby(z("zamów teraz"), z("czekaj"))]).toEqual([true, false]);
     expect(prosbaDoPlanu(o("a"))).toMatchObject({ id: "a", ilosc: 1, uwagi: "pilne" });
     expect(JSON.stringify(prosbaDoPlanu(o("a")))).not.toMatch(/Testowy/);
   });
@@ -102,7 +105,8 @@ describe("kreator_pelny: sprzedaż i rezerwacje", () => {
     expect([docs.mock.calls.length, zk.mock.calls.length]).toEqual([0, 0]);
   });
   it("ucięta historia zakupów jest nazwana", async () => {
-    zakupy.mockResolvedValueOnce([]).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX }, (_, i) => ({ subiektTwId: 1, dokId: i })));
+    zakupy.mockResolvedValueOnce([]).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX }, (_, i) => ({ subiektTwId: 1, dokId: i }))).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX + 1 }, (_, i) => ({ subiektTwId: 1, dokId: i })));
+    expect((await daneTowarow([1], "2027-01-10")).zakupyUciete).toBe(false);
     expect((await daneTowarow([1], "2027-01-10")).zakupyUciete).toBe(false);
     expect((await daneTowarow([1], "2027-01-10")).zakupyUciete).toBe(true);
   });

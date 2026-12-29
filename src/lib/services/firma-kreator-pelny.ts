@@ -98,9 +98,9 @@ export async function daneTowarow(ids: readonly number[], todayKey: string) {
   const serwis = await byId(`SELECT waiting_part_tw_id AS tw, number AS zlecenie, waiting_part_qty::float8 AS sztuk, to_char(waiting_since, 'YYYY-MM-DD') AS od FROM service_orders WHERE waiting_part_tw_id = ANY($1::int[]) AND closed_at IS NULL AND $2::text IS NOT NULL`);
   const od = new Date(Date.parse(todayKey) - 730 * 86_400_000).toISOString().slice(0, 10);
   const zakupy = new Map<number, ZdPurchaseLineRow[]>();
-  const historia = await listZdPurchaseLinesForTw(ids, od, ZAKUPY_MAX, ZAKUPY_MAX);
-  for (const z of historia) zakupy.set(z.subiektTwId, [...(zakupy.get(z.subiektTwId) ?? []), z]);
-  return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy, zakupyUciete: historia.length >= ZAKUPY_MAX };
+  const historia = await listZdPurchaseLinesForTw(ids, od, ZAKUPY_MAX + 1, ZAKUPY_MAX + 1);
+  for (const z of historia.slice(0, ZAKUPY_MAX)) zakupy.set(z.subiektTwId, [...(zakupy.get(z.subiektTwId) ?? []), z]);
+  return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy, zakupyUciete: historia.length > ZAKUPY_MAX };
 }
 
 /** Sprzedaż dokument po dokumencie dla pozycji do zamówienia; błąd jednego towaru to `null` i wpis w brakach, a nie cisza. */
@@ -145,13 +145,13 @@ export const numerObliczenia = (supplierId: string, policzono: string, pozycje: 
   createHash("sha256").update(JSON.stringify([KREATOR_PELNY_WERSJA, supplierId, policzono, pozycje])).digest("hex").slice(0, 16);
 
 /** Numer całego odczytu: arkusz razem z tym, co zmienia się obok niego. Bez tego druga partia przeszłaby po pojawieniu się propozycji Automatu. */
-export const numerOdczytu = (obliczenie: string, stan: { zdDzisUtworzone: unknown; propozycjaAutomatu: unknown }) =>
-  createHash("sha256").update(JSON.stringify([obliczenie, stan.zdDzisUtworzone, stan.propozycjaAutomatu])).digest("hex").slice(0, 16);
+export const numerOdczytu = (obliczenie: string, stan: { zdDzisIle: number; propozycjaAutomatu: unknown }) =>
+  createHash("sha256").update(JSON.stringify([obliczenie, stan.zdDzisIle, stan.propozycjaAutomatu])).digest("hex").slice(0, 16);
 
-type StanProsby = { id: string; status: unknown; ilosc: unknown; potrzeba: unknown; twId: unknown };
-/** Te same prośby w tym samym stanie: inaczej ilości arkusza powstały z innych próśb niż te, które oddajemy obok. */
+type StanProsby = { id: string; status: unknown; ilosc: unknown; potrzeba: unknown; twId: unknown; podpowiedz?: { wynik: string } | null };
+/** Te same prośby w tym samym stanie i z tą samą podpowiedzią (flaga zakupów ją zmienia): inaczej ilości arkusza powstały z innych próśb niż te, które oddajemy obok. */
 export const teSameProsby = (a: readonly StanProsby[], b: readonly StanProsby[]) => {
-  const klucz = (rows: readonly StanProsby[]) => JSON.stringify(rows.map((o) => [o.id, o.status, o.ilosc, o.potrzeba, o.twId].join("|")).sort());
+  const klucz = (rows: readonly StanProsby[]) => JSON.stringify(rows.map((o) => [o.id, o.status, o.ilosc, o.potrzeba, o.twId, o.podpowiedz?.wynik].join("|")).sort());
   return klucz(a) === klucz(b);
 };
 

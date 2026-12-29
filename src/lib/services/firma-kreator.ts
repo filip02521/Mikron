@@ -52,8 +52,8 @@ const round = (v: number, digits = 0) => Math.round(v * 10 ** digits) / 10 ** di
 type Sheet = {
   supplierId: string;
   policzono: string;
-  /** Czy w chwili liczenia było już dzisiejsze ZD do tego dostawcy. */
-  zdDzis: boolean;
+  /** Ile dzisiejszych ZD do tego dostawcy było przed liczeniem. */
+  zdDzis: number;
   /** twId → ilość na ZD z Kreatora. */
   proposed: Map<number, number>;
   supply: Map<number, ProductSupply>;
@@ -100,8 +100,9 @@ const coverDays = (s: ProductSupply | null, ordered: number) => (s && s.velocity
 async function computeSheet(supplierId: string): Promise<Sheet> {
   const ctx = await loadSupplierOrderContext(supplierId);
   if (ctx.status !== "ok") throw new Error(ctx.status === "no_scope" ? "Dostawca nie ma grupy ani cechy w Kreatorze." : "OnTime nie ma połączenia z Subiektem.");
-  // Przed liczeniem: ZD wystawione w trakcie ma unieważnić ten arkusz, a nie wyglądać na policzone.
-  const zdDzis = (await listSuppliersWithZdLinkedToday(ctx.todayKey)).some((s) => s.id === supplierId);
+  // Przed liczeniem: ZD albo prośba z czasu liczenia ma unieważnić ten arkusz, a nie wyglądać na policzone.
+  const zdDzis = (await listSuppliersWithZdLinkedToday(ctx.todayKey)).find((s) => s.id === supplierId)?.zd ?? 0;
+  const przed = await openRequests();
   const calc = await runSupplierZdOrder({ ...ctx, salesProfileRefresh: "readonly" });
   if (!calc.ok) throw new Error(calc.message);
   const { engine, list } = calc;
@@ -241,7 +242,7 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
           (list.explodeBomIncomplete ? "nie policzono: zestaw bez kompletu danych" : engine.hardExcludedTwIds.has(l.tw_Id) ? "wykluczony z zamówień" : engine.onRequestTwIds.has(l.tw_Id) ? "zamawiamy tylko na prośbę, a prośby nie ma" : "zapasu starczy");
         return { symbol: l.tw_Symbol, nazwa: String(l.tw_Nazwa ?? "").trim(), twId: l.tw_Id, dlaczegoNie, dostepne: pairPiece ? 0 : f.availableQty, wDrodzeSztuk: pairPiece ? 0 : f.openZdQty, sprzedazDziennie: round(f.velocityDaily, 2) };
       }),
-    zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: open.filter((o) => o.supplier_id === supplierId), decisions },
+    zrodlo: { ctx, calc, figuresOf, extras, gadki: gadkiBySymbol, requests: przed.filter((o) => o.supplier_id === supplierId), decisions },
   };
 }
 
@@ -306,7 +307,7 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
         naZd: l.zdUnits, sztuk: l.piecesArriving, potrzebaSztuk: l.piecesNeeded, nadwyzkaSztuk: round(l.piecesArriving - l.piecesNeeded, 3), zProsbSztuk: l.individualExtraPieces, prosbyZPolkiSztuk: l.qty.prosbaFromSupplyPieces ?? 0,
         dlaczegoTyle: shown.get(tw)?.dlaczegoTyle ?? [], ostrzezenia: shown.get(tw)?.ostrzezenia ?? [],
       } : null,
-      prosby: (extra?.requests ?? []).map((x) => ({ id: x.orderId, sztuk: x.qty, wynik: decisions.get(x.orderId)?.wynik ?? null })),
+      prosby: (extra?.requests ?? []).map((x) => ({ id: x.orderId, sztuk: x.qty, wynik: decisions.get(x.orderId)?.wynik ?? null, wstrzymana: wstrzymana(x.orderId) })),
       bezWstrzymanychProsb: bezWstrzymanych && (extra?.requests ?? []).some((x) => wstrzymana(x.orderId)) ? { naZd: bezWstrzymanych.get(tw)?.zdUnits ?? 0, sztuk: bezWstrzymanych.get(tw)?.piecesArriving ?? 0, potrzebaSztuk: bezWstrzymanych.get(tw)?.piecesNeeded ?? 0 } : null,
       rezerwacjeProsb: engine.prosbaReservedByTwId?.get(tw)?.length ?? 0,
       mozePoczekac: l ? zdLineCanWait({ ...facts, orderPieces: l.piecesArriving, reorderDays }) : null, naPunkcieZamowienia: reorderDays == null ? null : zdLineAtReorderPoint(facts, reorderDays),
@@ -342,13 +343,17 @@ export async function kreator_pelny(p: FirmaParams) {
   const sheet = freshSheet(all.find((s) => s.name === nazwa)!.id);
   if (!sheet) return { stan: "liczy się", uwaga: "Poprzednie wyliczenie wygasło w trakcie odczytu. Zapytaj jeszcze raz od pierwszej partii." };
   // Arkusz żyje do 20 minut. Prośba albo ZD z tego czasu zmienia ilości, więc liczymy od nowa, zamiast oddać stare ilości obok nowych próśb.
-  if (sheet.zdDzis !== wstep.zdDzisUtworzone || !teSameProsby(sheet.zrodlo.requests.filter(requestAwaitsDecision).map((o) => mapRequest(o)), wstep.prosby)) {
+  const zmieniony = { stan: "liczy się", uwaga: "Od ostatniego wyliczenia zmieniła się prośba albo doszło ZD. Zapytaj jeszcze raz za minutę od pierwszej partii." };
+  const { requests, decisions } = sheet.zrodlo;
+  if (sheet.zdDzis !== wstep.zdDzisIle || !teSameProsby(requests.filter(requestAwaitsDecision).map((o) => mapRequest(o, [], decisions.get(o.id))), wstep.prosby)) {
     if (jobs.get(sheet.supplierId)?.sheet === sheet) jobs.delete(sheet.supplierId);
-    return { stan: "liczy się", uwaga: "Od ostatniego wyliczenia doszła prośba albo ZD. Zapytaj jeszcze raz za minutę od pierwszej partii." };
+    sheetJob(sheet.supplierId); // od razu, żeby następne pytanie zastało wynik
+    return zmieniony;
   }
   if (!pelne.has(sheet)) pelne.set(sheet, pelnyArkusz(sheet));
   const gotowy = await Promise.race([pelne.get(sheet)!.catch((e: unknown) => { pelne.delete(sheet); throw e; }), new Promise<null>((ok) => setTimeout(() => ok(null), WAIT_MS))]);
   if (!gotowy) return { stan: "liczy się", uwaga: "Trwa zbieranie dokumentów i historii. Zapytaj jeszcze raz za minutę." };
+  if (jobs.get(sheet.supplierId)?.sheet !== sheet) return zmieniony; // inny odczyt unieważnił ten arkusz, gdy czekaliśmy na dokumenty
   const { zdDzisUtworzone, propozycjaAutomatu, prosby } = wstep;
   const w = partia({ ...gotowy, obliczenie: numerOdczytu(gotowy.obliczenie, wstep) }, p);
   return { ...w, ...(w.stan === "policzone" && p.strona === 1 ? { zdDzisUtworzone, propozycjaAutomatu, prosby: prosby.map(prosbaDoPlanu) } : {}) };
@@ -407,7 +412,8 @@ export async function kreator({ dostawca, q, limit }: FirmaParams) {
     listSuppliersWithZdLinkedToday(today),
   ]);
   const automat = latest && ["pending", "deferred"].includes(latest.status) ? { propozycja: latest.id, stan: latest.status === "pending" ? "czeka na zatwierdzenie" : "odłożona", utworzona: latest.createdAt, pozycji: latest.lineCount } : null;
-  const common = { zdDzisUtworzone: zdToday.some((s) => s.id === supplier.id), propozycjaAutomatu: automat };
+  const zdDzisIle = zdToday.find((s) => s.id === supplier.id)?.zd ?? 0;
+  const common = { zdDzisUtworzone: zdDzisIle > 0, zdDzisIle, propozycjaAutomatu: automat };
   const requestsOf = async (supply?: Map<number, ProductSupply>) => {
     const decisions = await loadOpenRequestDecisions(open, supply);
     return open.filter((o) => o.supplier_id === supplier.id && requestAwaitsDecision(o)).map((o) => mapRequest(o, flags, decisions.get(o.id)));
