@@ -28,7 +28,7 @@ import { zdLineAtReorderPoint, zdLineCanWait, zdReorderPointDays } from "@/lib/o
 import { isZdPlanDueForMark } from "@/lib/orders/zd-schedule-mark";
 import { requestKey, oncePerRequest } from "@/lib/once-per-request";
 import { gadkiLines } from "@/lib/services/firma-data-views";
-import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, pozycjaSilnika, prosbaDoPlanu, prosbaWstrzymana, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
+import { czasLinii, daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, pozycjaSilnika, prosbaDoPlanu, prosbaWstrzymana, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, type PelnaPozycja, type PelnyArkusz } from "@/lib/services/firma-kreator-pelny";
 import { cut, has, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { loadOpenRequestDecisions, mapRequest, openRequests, requestAwaitsDecision, type ProductSupply } from "@/lib/services/firma-requests";
 import { FirmaWriteError, type FirmaWriter } from "@/lib/services/firma-write-types";
@@ -319,7 +319,7 @@ async function pelnyArkusz(sheet: Sheet): Promise<PelnyArkusz> {
     policzono: sheet.policzono, ...sheet.view, pozycje: undefined,
     okno: { od: calc.window.dataOd, do: calc.window.dataDo, dniCelu: engine.dniZapasuUsed, dniZKarty: calc.dniZapasu },
     reguly: { strategia: engine.orderPolicy, prosbyIMinimum: engine.extrasPolicy, podbicia: engine.boostPreset, wygladzenie: Boolean(engine.salesSmoothing) },
-    dostawa: h ? { pelnaDni: h.leadDays, pierwszaDni: h.automatLeadDays, zrodlo: h.leadSource, probek: h.leadSampleCount, nastepneZamowienie: h.nextOrderDate, nastepneZaDni: h.nextOrderDays, nastepneZrodlo: h.nextOrderSource, przezUrlop: h.nextOrderVacation, punktZamowieniaDni: reorderDays } : null,
+    dostawa: h ? { pelnaDni: h.leadDays, pierwszaDni: h.automatLeadDays, zrodlo: h.leadSource, probek: h.leadSampleCount, nastepneZamowienie: h.nextOrderDate, nastepneZaDni: h.nextOrderDays, nastepneZrodlo: h.nextOrderSource, przezUrlop: h.nextOrderVacation, punktZamowieniaDni: reorderDays, linie: await czasLinii(ctx.supplier.subiekt_kh_id ?? null, ctx.todayKey) } : null,
     kompletnosc: {
       zSubiekta: engine.fetch.totalCountApi, wWyliczeniu: ids.length, uciete: engine.fetch.truncated, zestawBezDanych: list.explodeBomIncomplete, prosbyUciete: engine.pendingIndividualsTruncated, bladProsb: engine.pendingIndividualsError, historiaZd: !engine.historyFetchFailed, zakupyUciete: more.zakupyUciete,
       brakPartnera: [...engine.missingPartnerTwIds], brakSkladnika: [...engine.missingBomTwIds], sprzedazDokumentow: { potrzebne: toOrder.length, odczytane: [...sales.values()].filter((x) => x !== "blad").length }, rezerwacje: { potrzebne: held.length, odczytane: [...reserved.values()].filter((x) => x !== "blad").length }, prosbyNiekompletne: engine.incompleteProsbyCount,
