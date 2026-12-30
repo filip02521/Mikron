@@ -4,7 +4,8 @@
  */
 import { isUndefinedTableError, query } from "@/lib/db/pool";
 
-export type ZdTodaySupplier = { id: string; name: string };
+/** `zd`: ile takich ZD; drugie tego samego dnia też zmienia ilości. */
+export type ZdTodaySupplier = { id: string; name: string; zd: number };
 
 export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<ZdTodaySupplier[]> {
   try {
@@ -14,7 +15,7 @@ export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<
       // Wspólny zakres dwóch dostawców: liczy się dostawca, do którego kontrahentów (karta albo alias) należy ZD —
       // tak samo zapisuje go tworzenie i powiązanie ZD. Bez tego sąsiad z innym kontrahentem trafiał do „Zrobione dziś”.
       // Dostawca bez żadnego kontrahenta zostaje dopasowany po samym zakresie (jak wcześniej).
-      `SELECT DISTINCT z.supplier_id AS id, s.name AS name
+      `SELECT z.supplier_id AS id, s.name AS name, count(DISTINCT h.dok_id)::int AS zd
          FROM zd_estimate_order_snapshots h
          JOIN zd_estimate_supplier_scopes z
            ON (h.scope_mode = 'grupa' AND z.mode = 'grupa' AND z.grupa_id = h.grt_id)
@@ -32,10 +33,11 @@ export async function listSuppliersWithZdLinkedToday(todayKey: string): Promise<
               s.subiekt_kh_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM supplier_subiekt_kh_aliases a2 WHERE a2.supplier_id = s.id)
             )
-          )`,
+          )
+        GROUP BY z.supplier_id, s.name`,
       [todayKey]
     );
-    return res.rows.map((r) => ({ id: r.id, name: r.name ?? "" }));
+    return res.rows.map((r) => ({ id: r.id, name: r.name ?? "", zd: Number(r.zd) || 0 }));
   } catch (e) {
     if (isUndefinedTableError(e)) return [];
     throw e;

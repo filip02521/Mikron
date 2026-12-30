@@ -89,6 +89,7 @@ const server = createServer((req, res) => {
     });
     return;
   }
+  if (url.pathname === "/documents/zd") return send({ data: zdDocs, pagination: { page: 1, pageSize: 200, totalCount: zdDocs.length, totalPages: 1 } });
   const one = url.pathname.match(/^\/documents\/zd\/(\d+)$/);
   if (one) return send({ data: zdDocs.find((d) => d.dok_Id === Number(one[1])) });
   if (url.pathname === "/documents/fs") return send({ data: [{ dok_DataWyst: key(-1) }], pagination: { totalPages: 1 } });
@@ -126,6 +127,9 @@ async function seed(db: pg.Client) {
     const id = (await q(`INSERT INTO zd_product_boms (parent_tw_id, parent_symbol, demand_allocation, purchase_target, stock_as_cover) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [parent, symbol, alloc, target, alloc === "explode"]))[0].id;
     for (const [c, s, n] of parts) await q(`INSERT INTO zd_product_bom_components (bom_id, component_tw_id, component_symbol, qty_per_parent) VALUES ($1,$2,$3,$4)`, [id, c, s, n]);
   }
+  for (const p of products) await q(`INSERT INTO subiekt_products (subiekt_tw_id, symbol, name) VALUES ($1,$2,$3) ON CONFLICT (subiekt_tw_id) DO UPDATE SET symbol = $2, name = $3`, [p.tw, p.s, name(p)]);
+  await q(`UPDATE suppliers SET mails = E'https://sklep.example\nLogin: demo\nHasło: Zx9-tajne' WHERE id = $1`, [alfa]);
+  await q(`INSERT INTO supplier_subiekt_kh_aliases (supplier_id, subiekt_kh_id) VALUES ($1, $2)`, [alfa, KH + 500]);
   await q(`INSERT INTO zd_estimate_on_request (subiekt_tw_id) VALUES ($1), ($2)`, [T.naProsbe, T.naProsbeBez]);
   await q(`INSERT INTO zd_estimate_exclusions (subiekt_tw_id) VALUES ($1)`, [T.wykluczony]);
   await q(`INSERT INTO zd_estimate_min_stock (subiekt_tw_id, min_stock_szt) VALUES ($1, 40)`, [T.minimum]);
@@ -141,6 +145,9 @@ async function seed(db: pg.Client) {
     rezerwacja: await ask(alfa, T.rezerwacja, "5", { source_zk_number: "ZK 5/M/01/2026", sales_client_kh_id: 700 }),
     pelny: await ask(alfa, T.pelny, "4"),
     wstrzymana: await ask(alfa, T.pelny, "7", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
+    // Dwie prośby na ten sam towar w paczkach po 12: jedna czeka na decyzję zakupów, więc nie wolno jej kupić razem z drugą.
+    sztuki: await ask(alfa, T.sztuki, "2"),
+    sztukiWstrzymana: await ask(alfa, T.sztuki, "30", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
     beta: await ask(beta, T.osobny, "2", { procurement_flag: "11111111-1111-4111-8111-111111111101" }),
   };
   await q(`INSERT INTO stock_watch_runs (run_date, sales_end_date, status) VALUES ($1, $2, 'ok')`, [key(0), key(-1)]);
@@ -155,6 +162,7 @@ async function main() {
   const { alfa, prosby, user } = await seed(db);
   const { FIRMA_VIEWS, parseFirmaParams } = await import("../src/lib/services/firma-views");
   const { zdSprawdz, zdUtworz, zdOznacz } = await import("../src/lib/services/firma-kreator");
+  const { forgetRequest, requestKey } = await import("../src/lib/once-per-request");
   const { loadSupplierOrderContext, refreshStockWatchSupplier, runSupplierZdOrder } = await import("../src/lib/stock-watch/worker");
   const { buildZdCreatePreviewFromOrderable } = await import("../src/lib/orders/zd-estimate-create-zd");
   const { buildIndividualEstimateExtras, individualExtraPiecesMap } = await import("../src/lib/orders/zd-estimate-individual");
@@ -176,6 +184,47 @@ async function main() {
   const got = Object.fromEntries(sheet.pozycje.lista.map((l) => [l.symbol, [l.ilosc, l.jednostka, l.sztuk]]));
   console.log(JSON.stringify(got));
   if (process.argv.includes("--pokaz")) console.log(JSON.stringify(sheet, null, 1));
+
+  // 1a. Pełny odczyt: każdy towar zakresu, w partiach, z tego samego wyliczenia; też niczego nie zapisuje.
+  const beforeFull = await writes();
+  type Full = { stan: string; obliczenie: string; stron: number; razem: number; wszystkieTwId: number[]; pozycje: Array<{ twId: number; symbol: string; naLiscie: boolean; dlaczegoNie: string | null; ilosc: { naZd: number; sztuk: number } | null; opakowanie: { krokZd: number; krokSztuk: number }; rezerwacje: Array<{ zk: string; sztuk: number }> | null; zapas: { dostepne: number } }> };
+  const full = (await read("kreator_pelny", "dostawca=alfa testowa&limit=7")) as unknown as Full;
+  const parts = [...full.pozycje];
+  for (let s = 2; s <= full.stron; s += 1) parts.push(...((await read("kreator_pelny", `dostawca=alfa testowa&limit=7&strona=${s}&obliczenie=${full.obliczenie}`)) as unknown as Full).pozycje);
+  eq(`pełny odczyt niczego nie zapisał (${full.stron} partii)`, await writes(), beforeFull);
+  eq("każdy towar zakresu jest dokładnie raz", parts.map((x) => x.twId), products.map((x) => x.tw).sort((a, b) => a - b));
+  eq("te same ilości co odczyt kreator", parts.filter((x) => x.ilosc).map((x) => [x.twId, x.ilosc!.naZd, x.ilosc!.sztuk]), sheet.pozycje.lista.map((l) => [l.twId, l.ilosc, l.sztuk]).sort((a, b) => a[0]! - b[0]!));
+  eq("każdy towar spoza listy ma powód", parts.filter((x) => !x.naLiscie && !x.dlaczegoNie).map((x) => x.symbol), []);
+  const one = (symbol: string) => parts.find((x) => x.symbol === symbol)!;
+  eq("wykluczony mówi, że wykluczony", one("WYKL-G").dlaczegoNie, "wykluczony z zamówień");
+  eq("paleta: krok to pełna paleta", [one("PALETA-10").opakowanie.krokZd, one("PALETA-10").opakowanie.krokSztuk], [48, 480]);
+  eq("sztuki w wielokrotności: krok to paczka", [one("SZTUKI-12").opakowanie.krokZd, one("SZTUKI-12").opakowanie.krokSztuk], [12, 12]);
+  eq("rezerwacja ma numer zamówienia", one("REZERWACJA-J").rezerwacje?.map((x) => [x.zk, x.sztuk]), [["ZK 5/M/01/2026", 5]]);
+  // Dwie sztuki pierwszej prośby są na półce, więc zostają w rachunku zapasu.
+  // Wstrzymana prośba: druga ilość jest policzona od nowa bez niej, w pełnych paczkach, a nie odjęta od gotowej.
+  const held = one("SZTUKI-12") as unknown as { ilosc: { naZd: number; sztuk: number; potrzebaSztuk: number }; prosby: Array<{ id: string; sztuk: number; wynik: string | null }>; bezWstrzymanychProsb: { naZd: number; sztuk: number; potrzebaSztuk: number } | null };
+  eq("prośby mają wynik podpowiedzi", held.prosby.map((x) => [x.id, x.sztuk, x.wynik]).sort(), [[prosby.sztuki, 2, "nie zamawiaj"], [prosby.sztukiWstrzymana, 30, "czekaj"]].sort());
+  eq("bez wstrzymanej prośby potrzeba jest mniejsza o jej sztuki, a ilość dalej w pełnych paczkach", held.bezWstrzymanychProsb && [held.ilosc.potrzebaSztuk - held.bezWstrzymanychProsb.potrzebaSztuk, held.bezWstrzymanychProsb.sztuk % 12, held.bezWstrzymanychProsb.sztuk >= held.bezWstrzymanychProsb.potrzebaSztuk], [30, 0, true]);
+  eq("towar bez wstrzymanej prośby nie ma drugiej ilości", (one("PROSBA-E") as unknown as { bezWstrzymanychProsb: unknown }).bezWstrzymanychProsb, null);
+  eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
+  // Prośba zmieniona w trakcie: stare ilości nie wychodzą obok nowych próśb, a po przeliczeniu wszystko jest z jednej chwili.
+  const { quantity: ileBylo, procurement_flag: flagaBylo } = (await db.query("SELECT quantity, procurement_flag FROM individual_orders WHERE id = $1", [prosby.naProsbe])).rows[0] as { quantity: string; procurement_flag: string | null };
+  const druga = `dostawca=alfa testowa&limit=7&strona=2&obliczenie=${full.obliczenie}`;
+  await db.query("UPDATE individual_orders SET quantity = '9' WHERE id = $1", [prosby.naProsbe]);
+  eq("po zmianie prośby dalsza partia nie wychodzi ze starego arkusza", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "liczy się");
+  const nowy = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full & { prosby: Array<Record<string, unknown>> };
+  eq("nowy arkusz ma nową ilość prośby", [nowy.stan, nowy.pozycje.find((x) => x.symbol === "PROSBA-E")?.ilosc?.naZd, nowy.prosby.find((x) => x.id === prosby.naProsbe)?.ilosc], ["policzone", 9, "9"]);
+  eq("pełny odczyt nie podaje klienta ani handlowca", nowy.prosby.some((x) => "klient" in x || "handlowiec" in x), false);
+  eq("stary numer po przeliczeniu nie przechodzi", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "nowe obliczenie");
+  await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.naProsbe, ileBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa"); // odrzuca arkusz ze zmienioną prośbą
+  const flaga = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full;
+  eq("po cofnięciu zmiany odczyt znów jest policzony", flaga.stan, "policzone");
+  await db.query("UPDATE individual_orders SET procurement_flag = '11111111-1111-4111-8111-111111111104' WHERE id = $1", [prosby.naProsbe]);
+  const poFladze = (await read("kreator_pelny", `dostawca=alfa testowa&limit=200&strona=2&obliczenie=${flaga.obliczenie}`)) as unknown as Full;
+  eq("zmiana samej flagi zakupów też unieważnia arkusz", poFladze.stan, "liczy się");
+  await db.query("UPDATE individual_orders SET procurement_flag = $2 WHERE id = $1", [prosby.naProsbe, flagaBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa");
 
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.
   const ctx = await loadSupplierOrderContext(alfa);
@@ -238,19 +287,32 @@ async function main() {
   await refused("na prośbę bez prośby", { ...order, prosby: [prosby.czesciowa, prosby.rezerwacja] }, "tylko na prośbę");
   await refused("prośba bez towaru w zamówieniu", { ...order, prosby: [...order.prosby, prosby.pelny] }, "Prośby bez swojego towaru");
   await refused("cudza prośba", { ...order, prosby: [prosby.beta] }, "nie czekają u tego dostawcy");
+  await refused("symbol jednego towaru z numerem drugiego", change("KARTON-20", { twId: T.pelny }), "KARTON-20: numer");
   await refused("bez jednostki", change("KARTON-20", { jednostka: "" }), "jednostka");
-  const { plan } = (await zdSprawdz(order)) as { plan: { przesunieHarmonogram: boolean; tworzyKreator: boolean; ostrzezenia: string[]; prosby: unknown[] } };
+  const { plan } = (await zdSprawdz(order)) as { plan: { przesunieHarmonogram: boolean; tworzyKreator: boolean; ostrzezenia: string[]; prosby: Array<{ id: string; produkt: string; sztuk: number }> } };
   eq("plan: Kreator, harmonogram się przesunie, 3 prośby", [plan.tworzyKreator, plan.przesunieHarmonogram, plan.prosby.length], [true, true, 3]);
   eq("plan mówi o prośbach zostawionych na później", plan.ostrzezenia.some((o) => o.includes("zostają na później") && o.includes("PELNY-K")), true);
+  const drugi = (await zdSprawdz({ ...order, kontrahent: KH + 500 })) as { plan: { tworzyKreator: boolean } };
+  eq("dodatkowy kontrahent dostawcy: ZD nie idzie Kreatorem, który wystawiłby je na głównego", drugi.plan.tworzyKreator, false);
+  eq("i Kreator go odmawia", await zdUtworz({ ...order, kontrahent: KH + 500, znak: "[AI-42]" }, writer).then(() => "utworzył", (e: Error) => e.message), "Tego dostawcy nie ma w Kreatorze.");
   eq("sama kontrola nie tworzy ZD", zdDocs.length, 0);
+  const bylo = (await db.query("SELECT quantity FROM individual_orders WHERE id = $1", [prosby.rezerwacja])).rows[0].quantity as string;
   const cheaper = { ...order, znak: "[AI-41]", uwagi: "próba", pozycje: lines.map((l) => (l.symbol === "KOMPLET-B" ? { ...l, cenaNetto: 12.5 } : l)) };
   const [a, b] = await Promise.all([zdUtworz(cheaper, writer), zdUtworz(cheaper, writer)]);
   eq("dwa polecenia naraz: jedno ZD", [zdDocs.length, a.numer === b.numer], [1, true]);
+  forgetRequest("firma-zd", requestKey("AI-41".padStart(8, "0"))); // restart OnTime: pamięć procesu jest pusta
+  const po = await zdUtworz(cheaper, writer);
+  eq("ten sam znak po restarcie: to samo ZD, a nie drugie", [zdDocs.length, po.numer], [1, a.numer]);
   const doc = zdDocs[0]!;
   const onDoc = Object.fromEntries((doc.dok_Pozycja as Array<{ ob_TowId: number; ob_Ilosc: number; ob_CenaNetto: number }>).map((p) => [p.ob_TowId, p]));
   eq("na ZD są te same ilości, co w zgodzie", pick(Object.values(onDoc).map((p) => ({ twId: p.ob_TowId, ilosc: p.ob_Ilosc, sztuk: 0 }))), pick(lines.map((l) => ({ ...l, sztuk: 0 }))));
   eq("cena spoza kartoteki trafiła na ZD, znak jest w uwagach", [onDoc[T.komplet]!.ob_CenaNetto, doc.dok_Uwagi.startsWith("[AI-41]")], [12.5, true]);
-  const mark = await zdOznacz(order, writer);
+  await db.query("UPDATE individual_orders SET quantity = '30' WHERE id = $1", [prosby.rezerwacja]); // handlowiec zmienił prośbę już po ZD
+  const czesc = await zdOznacz({ ...order, zamowienie: "uzupełniające", stanProsb: plan.prosby }, writer);
+  eq("prośba zmieniona po ZD dalej czeka, reszta jest zamówiona", [czesc.oznaczone, czesc.uwagi.length, (await db.query("SELECT status FROM individual_orders WHERE id = $1", [prosby.rezerwacja])).rows[0].status], [2, 1, "Nowe"]);
+  await db.query("UPDATE individual_orders SET status = 'Nowe' WHERE id = ANY($1)", [order.prosby]);
+  await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.rezerwacja, bylo]);
+  const mark = await zdOznacz({ ...order, stanProsb: plan.prosby }, writer);
   eq("oznaczone 3 prośby, bez uwag", [mark.oznaczone, mark.uwagi], [3, []]);
   const state = (await db.query("SELECT id, status FROM individual_orders WHERE supplier_id = $1", [alfa])).rows as Array<{ id: string; status: string }>;
   eq("prośby zostawione na później dalej czekają", [prosby.pelny, prosby.wstrzymana].map((id) => state.find((s) => s.id === id)?.status), ["Nowe", "Nowe"]);
@@ -260,6 +322,42 @@ async function main() {
   const again = await zdOznacz(order, writer);
   eq("ponowne oznaczenie niczego nie zmienia", [again.oznaczone, await next()], [0, plan1]);
   await refused("drugi raz te same prośby", order, "już nie czekają");
+
+  // 7a. Czas dostawy z pozycji ZD: braki u dostawcy go nie wydłużają.
+  const { loadSubiektLineLeadBySupplier } = await import("../src/lib/data/subiekt-automat-lead");
+  const testowy = async (name: string, kh: number) => (await db.query("INSERT INTO suppliers (name, location, subiekt_kh_id) VALUES ($1, 'POLSKA', $2) RETURNING id", [name, kh])).rows[0].id as string;
+  const [gamma, delta, epsilon] = [await testowy("Gamma Testowa", KH + 10), await testowy("Delta Testowa", KH + 14), await testowy("Epsilon Testowa", KH + 14)];
+  await db.query("INSERT INTO supplier_subiekt_kh_aliases (supplier_id, subiekt_kh_id) VALUES ($1, $2), ($3, $4)", [gamma, KH + 13, delta, KH + 11]);
+  let nr = 900_000;
+  const dok = async (typ: number, kh: number, data: string, od: number | null, linii = 0, status = 8) => {
+    nr += 1;
+    await db.query("INSERT INTO subiekt_purchase_docs (dok_id, typ, kh_id, data_wyst, data_mag, status, do_dok_id) VALUES ($1,$2,$3,$4,$4,$5,$6)", [nr, typ, kh, data, status, od]);
+    for (let i = 1; i <= linii; i++) await db.query("INSERT INTO zd_purchase_lines (dok_id, subiekt_tw_id, dok_date, kh_id, qty) VALUES ($1,$2,$3,$4,1)", [nr, i, data, kh]);
+    return nr;
+  };
+  await db.query("DELETE FROM subiekt_purchase_docs WHERE dok_id > 900000");
+  await db.query("DELETE FROM zd_purchase_lines WHERE dok_id > 900000");
+  const DZIS = "2027-06-20";
+  // Duże ZD: część przyszła po 10 dniach, reszta (ZD resztowe) nadal czeka albo przyszła po 70 dniach.
+  const duze = await dok(15, KH + 10, "2027-03-01", null, 60);
+  await dok(1, KH + 10, "2027-03-11", duze);
+  await dok(15, KH + 10, "2027-03-11", duze, 5, 6);
+  const drugie = await dok(15, KH + 13, "2027-03-02", null, 40); // drugi kontrahent tego samego dostawcy
+  const reszta = await dok(15, KH + 13, "2027-03-14", drugie, 3);
+  await dok(1, KH + 13, "2027-03-14", drugie);
+  await dok(1, KH + 13, "2027-05-31", reszta); // niepewna data późniejszej faktury nie skreśla pierwszej dostawy
+  // Pięć ZD po jednej pozycji na towar, którego dostawca nie miał.
+  for (let i = 0; i < 5; i++) await dok(1, KH + 10, `2027-05-1${i}`, await dok(15, KH + 10, `2027-03-1${i}`, null, 1));
+  // Nie liczą się: faktura z ostatniego dnia miesiąca, z przyszłości, innego kontrahenta i ZD sprzed roku.
+  await dok(1, KH + 10, "2027-04-30", await dok(15, KH + 10, "2027-04-01", null, 50));
+  await dok(1, KH + 10, "2027-06-25", await dok(15, KH + 10, "2027-04-02", null, 50));
+  await dok(1, KH + 11, "2027-04-05", await dok(15, KH + 10, "2027-04-03", null, 50));
+  await dok(1, KH + 10, "2026-06-04", await dok(15, KH + 10, "2026-06-01", null, 50));
+  await dok(1, KH + 14, "2027-04-05", await dok(15, KH + 14, "2027-04-01", null, 80)); // kontrahent wspólny dla dwóch dostawców
+  await dok(1, KH + 11, "2027-04-08", await dok(15, KH + 11, "2027-04-05", null, 7));
+  const linie = await loadSubiektLineLeadBySupplier([gamma, delta, epsilon], DZIS);
+  eq("czas dostawy z pozycji: braki, wspólny kontrahent i niepewne daty nie liczą się", [linie.get(gamma), linie.get(delta), linie.get(epsilon) ?? null], [{ p50: 10, p90: 12, count: 105 }, { p50: 3, p90: 3, count: 7 }, null]);
+  eq("czas dostawy z pozycji: pusta lista dostawców", (await loadSubiektLineLeadBySupplier([], DZIS)).size, 0);
 
   await Promise.all(later);
   // 8. Subiekt nie odpowiada: bez ilości i z powodem dla człowieka.

@@ -1110,6 +1110,30 @@ export function individualServiceReasonLabel(
   }
 }
 
+/** Prośby na towar bez kartoteki w Subiekcie: na ZD trafiają tylko do uwag, więc ktoś musi jeszcze założyć kartę. */
+export function requestIdsWithoutCard(
+  serviceLines: readonly ZdEstimateIndividualServiceLine[]
+): Set<string> {
+  return new Set(
+    serviceLines
+      .filter((l) => l.reason === "no_subiekt")
+      .flatMap((l) => l.requests.map((r) => r.orderId))
+  );
+}
+
+/** Co z próśb bez pozycji trafi do uwag ZD — ta sama funkcja i limit co przy tworzeniu, więc podgląd nie różni się od zapisu. */
+export function previewZdServiceNotes(
+  serviceLines: readonly ZdEstimateIndividualServiceLine[],
+  mark: string
+): { text: string; omittedCount: number; markFits: boolean } {
+  const done = composeZdCreateUwagiWithServices({ baseUwagi: mark, serviceLines, prioritizeServices: true });
+  return {
+    text: done.uwagi.replace(mark, "").trim(),
+    omittedCount: done.omittedServiceCount,
+    markFits: done.uwagi.includes(mark),
+  };
+}
+
 /** Filtr próśb po id (create / freeze) — bez side-effects. */
 export function filterPendingOrdersByIds(
   orders: readonly ZdEstimatePendingIndividualOrder[],

@@ -4,6 +4,7 @@
  */
 import { formatAutomatDay } from "@/lib/orders/zd-automat-daily";
 import type { OrderInterval } from "@/lib/orders/dates";
+import type { ZdLeadTimeSource } from "@/lib/orders/zd-order-horizon";
 
 export type ZdNextOrderFact =
   | { kind: "on_demand" }
@@ -80,8 +81,9 @@ export function zdCoverageNeed(input: {
  * Opis pod „Dostawa trwa”: skąd jest liczba. p90 to nie „zwykle” — to czas, w którym przychodzi 9 na 10 dostaw.
  * source null = Policz jeszcze nie liczył (liczba z nocnej analizy, ta sama reguła źródła, opis ogólny).
  */
-export function zdLeadSourceNote(source: "p90" | "p50" | "default" | null, hasLead: boolean): string {
+export function zdLeadSourceNote(source: ZdLeadTimeSource | null, hasLead: boolean): string {
   if (!hasLead) return "brak historii dostaw";
+  if (source === "lines") return "9 na 10 pozycji, bez braków";
   if (source === "p90") return "9 na 10 dostaw w tym czasie";
   if (source === "p50") return "typowo, mało dostaw w historii";
   if (source === "default") return "brak historii, przyjęto tydzień";

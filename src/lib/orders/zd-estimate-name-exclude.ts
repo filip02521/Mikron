@@ -150,6 +150,11 @@ export function matchZdNameAutoExclude(
     return { reason: "wycofane", matched: "wyco" };
   }
 
+  // Skrót „… WYC” wpisywany ręcznie albo ucięty przez limit pola: tylko wersalikami, na końcu i jako osobne słowo.
+  if (WYC_END_UPPER.test(raw)) {
+    return { reason: "wycofane", matched: "wyc" };
+  }
+
   return null;
 }
 
@@ -157,6 +162,7 @@ export function matchZdNameAutoExclude(
 export const ZD_NAME_SUBIEKT_MAX_LENGTH = 50;
 const WYCO_END_TOKEN = /(?:^|[^\p{L}\p{N}])wyco[^\p{L}\p{N}]*$/iu;
 const WYCO_END_GLUED_UPPER = /WYCO[^\p{L}\p{N}]*$/u;
+const WYC_END_UPPER = /[^\p{L}\p{N}]WYC[^\p{L}\p{N}]*$/u;
 
 export function isZdNameAutoExcluded(nazwa: string): boolean {
   return matchZdNameAutoExclude(nazwa) != null;

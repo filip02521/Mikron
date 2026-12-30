@@ -143,7 +143,7 @@ export async function gadkiLines() {
   const { links } = await fetchGadkiPageData(site.id);
   return links.flatMap((l) =>
     [...l.lines, ...l.orphanLines].map((x) => ({
-      symbol: x.symbol, nazwa: x.product, ilosc: x.quantity, paleta: x.palletLabel, uwaga: x.note ?? x.lineNote ?? null, zk: l.zkNumber, dla: l.label ?? l.clientLabel,
+      idZk: l.id, klucz: x.key, symbol: x.symbol, nazwa: x.product, ilosc: x.quantity, paleta: x.palletLabel, uwaga: x.note ?? x.lineNote ?? null, zk: l.zkNumber, dla: l.label ?? l.clientLabel,
       wydane: l.realized, spozaZk: Boolean(x.orphan), odczytZk: l.lastSyncedAt,
     }))
   );
@@ -208,7 +208,7 @@ async function wyslane({ dostawca, q, limit }: FirmaParams) {
 /** Sprawdzone potwierdzenia zamówień (OC wobec ZD). Bez filtra tylko nierozstrzygnięte. */
 async function potwierdzenia({ dostawca, q, limit }: FirmaParams) {
   return page(
-    `SELECT c.supplier_name AS dostawca, c.zd_number AS zd, c.oc_number AS potwierdzenie, c.oc_received_at AS "przyszlo", c.status AS wynik, c.priority AS waga, c.summary AS opis, c.next_step AS "nastepnyKrok",
+    `SELECT c.id, c.supplier_name AS dostawca, c.zd_number AS zd, c.oc_number AS potwierdzenie, c.oc_received_at AS "przyszlo", c.status AS wynik, c.priority AS waga, c.summary AS opis, c.next_step AS "nastepnyKrok",
             c.lines_total AS pozycji, c.lines_ok AS zgodnych, c.resolved_at AS rozstrzygnieto, c.resolution_note AS rozstrzygniecie,
             (SELECT json_agg(json_build_object('symbol', l.symbol, 'nazwa', l.name, 'zamowiono', l.qty_ordered, 'potwierdzono', l.qty_confirmed, 'jednostkaZd', l.unit_ordered, 'jednostkaOc', l.unit_confirmed,
                     'cenaZd', l.price_ordered, 'cenaOc', l.price_confirmed, 'waluta', l.currency, 'termin', l.delivery_date, 'rodzaj', l.kind, 'uwaga', l.note) ORDER BY l.position) FROM oc_check_lines l WHERE l.check_id = c.id AND l.kind <> 'ok') AS roznice
@@ -227,7 +227,7 @@ async function przyjecia({ dostawca, q, limit }: FirmaParams) {
         WHERE ${match(1, "s.name", "r.supplier_label")} AND ${match(2, "c.label", "r.carrier", "r.note", "r.received_date::text")}`,
       "x.data DESC, x.wpisano DESC", limit, [like(dostawca), like(q)]
     ),
-    read(`SELECT c.label AS przewoznik, json_agg(json_build_object('opis', p.label, 'telefon', p.phone) ORDER BY p.sort_order) FILTER (WHERE p.id IS NOT NULL) AS telefony
+    read(`SELECT c.label AS przewoznik, json_agg(json_build_object('id', p.id, 'opis', p.label, 'telefon', p.phone) ORDER BY p.sort_order) FILTER (WHERE p.id IS NOT NULL) AS telefony
             FROM warehouse_carriers c LEFT JOIN warehouse_carrier_phones p ON p.carrier_slug = c.slug WHERE c.is_active GROUP BY c.slug, c.label, c.sort_order ORDER BY c.sort_order`),
   ]);
   return { ...dziennik, kurierzy };
@@ -292,7 +292,7 @@ export async function odprawySzczegoly({ dostawca, q, limit }: FirmaParams) {
               CASE c.status WHEN 'sent' THEN 'wysłana do agencji' ELSE 'szkic' END AS stan, c.agency_email AS agencja, c.created_at AS utworzono, c.sent_at AS wyslano, c.forwarder AS spedytor, c.transport_ref AS "numerTransportu",
               c.eta, c.arrived_at AS "dotarla", c.free_storage_days AS "dniBezSkladowego", c.duties_amount AS naleznosci, c.duties_paid_at AS "naleznosciZaplacone", c.mrn, c.delivered_at AS dostarczono, c.invoice_file_name AS "plikFaktury",
               c.shipment_description AS opis, (SELECT count(*)::int FROM customs_clearance_lines l WHERE l.clearance_id = c.id) AS pozycji,
-              CASE WHEN $1 <> '%%' OR $2 <> '%%' THEN (SELECT json_agg(json_build_object('kodDostawcy', l.supplier_article_code, 'nazwa', l.supplier_name, 'ilosc', l.quantity, 'jednostka', l.unit, 'cena', l.unit_price, 'wartosc', l.amount,
+              CASE WHEN $1 <> '%%' OR $2 <> '%%' THEN (SELECT json_agg(json_build_object('id', l.id, 'kodDostawcy', l.supplier_article_code, 'nazwa', l.supplier_name, 'ilosc', l.quantity, 'jednostka', l.unit, 'cena', l.unit_price, 'wartosc', l.amount,
                     'iloscWZd', l.zd_quantity, 'cnZFaktury', l.invoice_hs_code, 'cnZKarty', k.cn_code, 'opis', k.description_pl, 'vat', k.vat_rate, 'kartaZatwierdzona', k.status = 'confirmed') ORDER BY l.position)
                     FROM customs_clearance_lines l LEFT JOIN customs_product_cards k ON k.id = l.card_id WHERE l.clearance_id = c.id) END AS linie
          FROM customs_clearances c LEFT JOIN suppliers s ON s.id = c.supplier_id
@@ -300,7 +300,7 @@ export async function odprawySzczegoly({ dostawca, q, limit }: FirmaParams) {
       "x.utworzono DESC", limit, args
     ),
     page(
-      `SELECT d.awb, coalesce(s.name, d.extraction->>'sellerName') AS nadawca, d.stage AS etap, coalesce(d.requested_at, d.first_seen_at) AS "prosbaZ", d.reminder_count AS ponaglen, d.duties_due_at AS "cloDo", d.duties_paid_at AS "cloZaplacone",
+      `SELECT d.id, d.awb, coalesce(s.name, d.extraction->>'sellerName') AS nadawca, d.stage AS etap, coalesce(d.requested_at, d.first_seen_at) AS "prosbaZ", d.reminder_count AS ponaglen, d.duties_due_at AS "cloDo", d.duties_paid_at AS "cloZaplacone",
               d.mrn, d.delivered_at AS dostarczono, d.note AS uwaga, d.clearance_id AS "idOdprawy", d.last_event_at AS "ostatnieZdarzenie"
          FROM customs_dhl_shipments d LEFT JOIN suppliers s ON s.id = d.supplier_id
         WHERE d.dismissed_at IS NULL AND coalesce(d.last_event_at, d.first_seen_at) > now() - interval '90 days' AND ${match(1, "s.name", "d.extraction->>'sellerName'")} AND ${match(2, "d.awb", "d.ticket", "d.mrn")}`,
@@ -321,7 +321,7 @@ async function zeby({ dostawca, q, limit }: FirmaParams) {
       "x.nastepne NULLS LAST", limit, args.slice(0, 1)
     ),
     page(
-      `SELECT s.name AS dostawca, b.manufacturer AS producent, b.product_line AS linia, b.color AS kolor, b.mould AS fason, b.kind AS rodzaj, b.available_from AS "dostepneOd", b.note AS uwaga, b.updated_at AS zmieniono
+      `SELECT b.id, s.name AS dostawca, b.manufacturer AS producent, b.product_line AS linia, b.color AS kolor, b.mould AS fason, b.kind AS rodzaj, b.available_from AS "dostepneOd", b.note AS uwaga, b.updated_at AS zmieniono
          FROM teeth_supplier_shortages b LEFT JOIN suppliers s ON s.id = b.supplier_id WHERE b.active AND ${match(1, "s.name")} AND ${match(2, "b.manufacturer", "b.product_line", "b.color", "b.mould", "b.note")}`,
       "x.zmieniono DESC", limit, args
     ),
@@ -332,7 +332,7 @@ async function zeby({ dostawca, q, limit }: FirmaParams) {
       g.items.flatMap((i) =>
         isScheduledItem(i) || !has(q, i.symbol, i.products, i.sales_person_name, i.sales_client_name)
           ? []
-          : [{ dostawca: g.supplierName, handlowiec: i.sales_person_name, klient: i.sales_client_name ?? null, produkt: i.products, ilosc: i.quantity, status: i.status, zlozono: i.created_at ?? null,
+          : [{ id: i.id, dostawca: g.supplierName, handlowiec: i.sales_person_name, klient: i.sales_client_name ?? null, produkt: i.products, ilosc: i.quantity, status: i.status, zlozono: i.created_at ?? null,
                zeby: (i.teeth_details ?? []).map((t) => ({ kolor: t.color, fason: t.mould, rozmiar: t.size, szczeka: t.jaw, rodzaj: t.kind, zamowiono: t.ordered_at ?? null })), dostawaOkolo: g.deliveryEta?.expectedDate ?? null }]
       )
     );
@@ -342,23 +342,35 @@ async function zeby({ dostawca, q, limit }: FirmaParams) {
 /** Raporty ROL dla Ivoclar: okresy, stan i pozycje (bez treści maili). */
 async function ivoclar({ q, limit }: FirmaParams) {
   return page(
-    `SELECT p.label AS program, b.period AS okres, b.period_end AS "okresDo", b.status AS stan, b.scanned_at AS policzono, b.change_note AS zmiana, b.zd_nr AS zd, (SELECT max(r.sent_at) FROM rol_sends r WHERE r.batch_id = b.id) AS wyslano,
-            (SELECT json_agg(json_build_object('symbol', l.symbol, 'numerIvoclar', l.ivoclar_catalog_no, 'nazwa', l.name, 'ilosc', coalesce(l.qty_override, l.qty_fs - l.qty_kfs), 'uwaga', l.note) ORDER BY l.symbol) FROM rol_batch_lines l WHERE l.batch_id = b.id AND NOT l.excluded) AS pozycje
+    `SELECT b.id, p.label AS program, b.period AS okres, b.period_end AS "okresDo", b.status AS stan, b.scanned_at AS policzono, b.change_note AS zmiana, b.zd_nr AS zd, (SELECT max(r.sent_at) FROM rol_sends r WHERE r.batch_id = b.id) AS wyslano,
+            (SELECT json_agg(json_build_object('fsId', f.fs_dok_id, 'fs', f.fs_nr, 'data', f.fs_date, 'pominieta', f.excluded, 'powod', f.excluded_reason) ORDER BY f.fs_dok_id) FROM rol_batch_invoices f WHERE f.batch_id = b.id) AS faktury,
+            (SELECT json_agg(json_build_object('id', l.id, 'symbol', l.symbol, 'numerIvoclar', l.ivoclar_catalog_no, 'nazwa', l.name, 'ilosc', coalesce(l.qty_override, l.qty_fs - l.qty_kfs), 'uwaga', l.note) ORDER BY l.symbol) FROM rol_batch_lines l WHERE l.batch_id = b.id AND NOT l.excluded) AS pozycje
        FROM rol_batches b JOIN rol_programs p ON p.id = b.program_id WHERE ${match(1, "p.label", "b.period::text", "b.zd_nr", "b.status")}`,
     "x.okres DESC, x.program", Math.min(limit, 20), [like(q)]
   );
 }
 
+/** Nazwy, których wymagają czynności: flagi próśb, handlowcy, przewoźnicy i otwarte notatki działu. */
+async function slowniki() {
+  const [flagi, handlowcy, przewoznicy, notatki] = await Promise.all([
+    read("SELECT label AS flaga, is_active AS aktywna FROM procurement_flag_definitions ORDER BY sort_order"),
+    read("SELECT name FROM sales_people ORDER BY name"),
+    read("SELECT label AS nazwa FROM warehouse_carriers WHERE is_active ORDER BY sort_order"),
+    read(`SELECT id, title AS tytul, body AS tresc, follow_up_at AS przypomnij, updated_at AS zmieniono FROM operations_notes WHERE department = 'zakupy' AND visibility = 'public' AND archived_at IS NULL ORDER BY updated_at DESC LIMIT 60`),
+  ]);
+  return { flagi, handlowcy: handlowcy.map((h) => h.name), przewoznicy: przewoznicy.map((p) => p.nazwa), notatki };
+}
+
 /** Kto jest nieobecny: handlowcy (z zastępstwem), pracownicy i przerwy dostawców; trwające i przyszłe. */
 async function nieobecnosci({ q, limit }: FirmaParams) {
   return page(
-    `SELECT 'handlowiec' AS kto, p.name AS nazwa, v.start_date AS od, v.end_date AS "do", v.category AS rodzaj,
+    `SELECT NULL::uuid AS id, 'handlowiec' AS kto, p.name AS nazwa, v.start_date AS od, v.end_date AS "do", v.category AS rodzaj,
             (SELECT string_agg(coalesce(z.name, d.email), ', ') FROM sales_vacation_delegations g JOIN profiles d ON d.id = g.delegate_profile_id LEFT JOIN sales_people z ON z.id = d.sales_person_id
               WHERE g.sales_person_id = v.sales_person_id AND g.start_date <= v.end_date AND g.end_date >= v.start_date) AS zastepuje
        FROM sales_vacation_periods v JOIN sales_people p ON p.id = v.sales_person_id WHERE v.end_date >= current_date AND ${match(1, "p.name")}
-     UNION ALL SELECT 'pracownik', coalesce(p.name, f.email), v.start_date, v.end_date, v.category, NULL
+     UNION ALL SELECT NULL, 'pracownik', coalesce(p.name, f.email), v.start_date, v.end_date, v.category, NULL
        FROM staff_vacation_periods v JOIN profiles f ON f.id = v.user_id LEFT JOIN sales_people p ON p.id = f.sales_person_id WHERE v.end_date >= current_date AND ${match(1, "p.name", "f.email")}
-     UNION ALL SELECT 'dostawca', s.name, v.start_date, v.end_date, 'ostatnie zamówienie: ' || coalesce(v.last_order_date::text, 'nie podano'), NULL
+     UNION ALL SELECT v.id, 'dostawca', s.name, v.start_date, v.end_date, 'ostatnie zamówienie: ' || coalesce(v.last_order_date::text, 'nie podano'), NULL
        FROM vacations v JOIN suppliers s ON s.id = v.supplier_id WHERE v.active AND v.end_date >= current_date AND ${match(1, "s.name")}`,
     "x.od, x.nazwa", limit, [like(q)]
   );
@@ -456,7 +468,7 @@ export const FIRMA_TABLES: Record<string, string> = {
 
 /** Pola uwag, w których mogą być dane logowania. */
 const withoutSecretFields = (row: Row): Row =>
-  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" && ["extra_info", "notes"].includes(k) ? withoutCredentials(v) : v]));
+  Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === "string" && ["extra_info", "notes", "mails"].includes(k) ? withoutCredentials(v) : v]));
 
 /** Surowe wiersze jednej tabeli z listy. Bez `tabela` oddaje spis tabel z kolumnami. */
 async function dane({ tabela, dostawca, q, limit }: FirmaParams) {
@@ -481,5 +493,5 @@ async function dane({ tabela, dostawca, q, limit }: FirmaParams) {
 }
 
 export const FIRMA_DATA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
-  towar, gadki, historia, wyslane, potwierdzenia, przyjecia, czasy_dostaw, cenniki, karty_celne, zeby, ivoclar, nieobecnosci, system, plik, dane,
+  slowniki, towar, gadki, historia, wyslane, potwierdzenia, przyjecia, czasy_dostaw, cenniki, karty_celne, zeby, ivoclar, nieobecnosci, system, plik, dane,
 };

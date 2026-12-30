@@ -9,6 +9,9 @@ vi.mock("@/lib/services/firma-writes", () => ({
   firmaWriter: writer,
   FirmaWriteError: class extends Error { constructor(readonly status: number, m: string) { super(m); } },
 }));
+const akcja = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/services/firma-action-list", () => ({ FIRMA_CZYNNOSCI: { dostawca_dodaj: { dzial: "dostawcy" } } }));
+vi.mock("@/lib/services/firma-actions", () => ({ wykonajCzynnosc: akcja, opisCzynnosci: () => ({ dostawca_dodaj: { opis: "x" } }) }));
 import { FirmaWriteError } from "@/lib/services/firma-writes";
 import { GET, POST } from "./route";
 
@@ -37,7 +40,7 @@ it("dopóki nikt nie włączył zapisu w Ustawieniach, dobry token niczego nie z
   const req = new Request("https://ontime.example/api/firma/zapis", { headers: { authorization: `Bearer ${TOKEN}` } });
   expect((await GET(req)).status).toBe(503);
   writer.mockResolvedValue({ id: "u1" });
-  expect(await (await GET(req)).json()).toEqual({ operacje: ["termin_zd"] });
+  expect(await (await GET(req)).json()).toEqual({ operacje: ["termin_zd", "dostawca_dodaj"], czynnosci: { dostawca_dodaj: { opis: "x" } } });
 });
 
 it.each(["", "[]", "null", "5", '{"operacja":"wyslij_zd"}', '{"operacja":"constructor"}', '{"operacja":["termin_zd"]}'])("nieznana operacja %s", async (body) => {
@@ -53,4 +56,11 @@ it("odmowa z powodem, a awaria jako niepewny wynik", async () => {
   run.mockRejectedValue(new Error("timeout"));
   const bad = await post('{"operacja":"termin_zd"}');
   expect([bad.status, await bad.json()]).toEqual([500, { error: "timeout", niepewny: true }]);
+});
+
+it("czynność z listy idzie przez podgląd i odcisk, z kontem, które włączyło zapis", async () => {
+  akcja.mockResolvedValue({ przed: {}, po: {} });
+  expect((await post('{"operacja":"dostawca_dodaj","nazwa":"Alfa"}')).status).toBe(200);
+  expect(akcja).toHaveBeenCalledWith("dostawca_dodaj", { dzial: "dostawcy" }, { operacja: "dostawca_dodaj", nazwa: "Alfa" }, { id: "u1", role: "admin" });
+  expect(run).not.toHaveBeenCalled();
 });

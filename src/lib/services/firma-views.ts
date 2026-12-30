@@ -12,7 +12,7 @@ import { FIRMA_DATA_VIEWS, odprawySzczegoly } from "@/lib/services/firma-data-vi
 import { cut, has, parseFirmaParams, withoutCredentials, type FirmaParams } from "@/lib/services/firma-params";
 import { warsawNowParts } from "@/lib/time/warsaw";
 import { loadOpenRequestDecisions, mapRequest, openRequests } from "@/lib/services/firma-requests";
-import { kreator } from "@/lib/services/firma-kreator";
+import { kreator, kreator_pelny } from "@/lib/services/firma-kreator";
 
 /**
  * Widoki `/api/firma/<widok>` dla organizacji AI działu dostaw (repo mikran-firma-ai): wyłącznie odczyt.
@@ -230,7 +230,7 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
         dostawca: s.name, aktywny: s.is_active, rodzaj: s.location, naZgloszenie: s.order_on_demand, coIle: s.interval_raw ?? (s.interval_weeks != null ? `${s.interval_weeks} tyg.` : null), zapasNa: s.stock_raw,
         ostatnieZamowienie: s.schedule?.order_date ?? null, przesunieteNa: s.schedule?.shift_date ?? null, nastepne: s.schedule?.computed_next_date ?? null,
         minimum: s.min_order_value ?? null, minimumWaluta: s.min_order_currency ?? null, progDarmowejDostawyNettoPln: s.free_shipping_threshold ?? null,
-        odbiorWlasny: s.pickup_mikran, odbiorPaleta: s.pickup_pallet, khId: s.subiekt_kh_id ?? null, kraj: s.subiekt_country_name ?? null, maile: s.mails, notatki: withoutCredentials(s.notes), dodatkowe: withoutCredentials(s.extra_info),
+        odbiorWlasny: s.pickup_mikran, odbiorPaleta: s.pickup_pallet, khId: s.subiekt_kh_id ?? null, kraj: s.subiekt_country_name ?? null, maile: withoutCredentials(s.mails), notatki: withoutCredentials(s.notes), dodatkowe: withoutCredentials(s.extra_info),
         planowanyUrlop: vacations[s.id] ?? null, reguly: withPolicy ? await fetchZdSupplierOrderPolicy(s.id) : null,
       }))
     ).then((list) => [...list, ...rows.slice(limit).map((s) => ({ dostawca: s.name }))]),
@@ -239,5 +239,5 @@ async function dostawcy({ dostawca, q, limit }: FirmaParams) {
 }
 
 export const FIRMA_VIEWS: Record<string, (params: FirmaParams) => Promise<object>> = {
-  tablica, prosby, harmonogram, braki, kreator, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
+  tablica, prosby, harmonogram, braki, kreator, kreator_pelny, dostawy, odprawy, dostawcy, ...FIRMA_DATA_VIEWS,
 };
