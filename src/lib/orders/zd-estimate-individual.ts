@@ -1110,6 +1110,17 @@ export function individualServiceReasonLabel(
   }
 }
 
+/** Prośby na towar bez kartoteki w Subiekcie: na ZD trafiają tylko do uwag, więc ktoś musi jeszcze założyć kartę. */
+export function requestIdsWithoutCard(
+  serviceLines: readonly ZdEstimateIndividualServiceLine[]
+): Set<string> {
+  return new Set(
+    serviceLines
+      .filter((l) => l.reason === "no_subiekt")
+      .flatMap((l) => l.requests.map((r) => r.orderId))
+  );
+}
+
 /** Filtr próśb po id (create / freeze) — bez side-effects. */
 export function filterPendingOrdersByIds(
   orders: readonly ZdEstimatePendingIndividualOrder[],

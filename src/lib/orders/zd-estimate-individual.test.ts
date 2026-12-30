@@ -14,6 +14,7 @@ import {
   reclassifyMissingTwExtrasToServices,
   stripZdCreateUwagiServiceBlock,
   type ZdEstimatePendingIndividualOrder,
+  requestIdsWithoutCard,
 } from "./zd-estimate-individual";
 import type { IndividualOrder } from "@/types/database";
 
@@ -452,6 +453,8 @@ describe("buildIndividualEstimateExtras", () => {
       lines: [{ tw_Id: 1, tw_Symbol: "AAA" }],
     });
     expect(noMatch.serviceLines[0]?.reason).toBe("no_subiekt");
+    expect([...requestIdsWithoutCard(noMatch.serviceLines)]).toEqual(noMatch.serviceLines[0]?.requests.map((r) => r.orderId));
+    expect(requestIdsWithoutCard(noMatch.serviceLines.map((l) => ({ ...l, reason: "teeth" as const }))).size).toBe(0);
 
     const matched = buildIndividualEstimateExtras({
       orders: [

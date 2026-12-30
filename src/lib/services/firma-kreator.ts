@@ -18,6 +18,7 @@ import { checkFirmaZdLines, setRule, wrongCardReason, zdDocumentUnit, type Firma
 import { buildZdCreateInputFromAutoProposal } from "@/lib/orders/zd-auto-proposal-create";
 import { bomRowsToRefs } from "@/lib/orders/zd-estimate-bom";
 import { ZD_CREATE_MAX_LINES, ZD_CREATE_MAX_QTY } from "@/lib/orders/zd-estimate-create-zd";
+import { buildIndividualServiceUwagiBlock, requestIdsWithoutCard } from "@/lib/orders/zd-estimate-individual";
 import { explainZdOrderQty } from "@/lib/orders/zd-estimate-explain";
 import { isZdNameAutoExcluded } from "@/lib/orders/zd-estimate-name-exclude";
 import { buildZdPackagingLookup, computeZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
@@ -576,6 +577,10 @@ async function checkOrder(o: ZdOrder) {
     return sheet?.supply.get(tw) ?? (n ? { available: n.availableQty, incoming: n.openZdQty, velocityDaily: n.velocityDaily } : null);
   };
   const packPrice = new Set(pairs.map((p) => p.packTwId));
+  // Prośby bez pozycji na ZD OnTime dopisuje do uwag dokumentu; tyle miejsca zostaje im po znaku zamówienia.
+  const withoutCard = requestIdsWithoutCard(input.extras.serviceLines);
+  const notes = buildIndividualServiceUwagiBlock(input.extras.serviceLines, 470);
+  if (notes.omittedCount) ostrzezenia.push(`w uwagach ZD nie zmieści się ${notes.omittedCount} próśb bez pozycji na zamówieniu: podaj je dostawcy w mailu`);
   return {
     input,
     left,
@@ -590,7 +595,8 @@ async function checkOrder(o: ZdOrder) {
       przesunieHarmonogram: o.main && canMark,
       // Cena w Subiekcie jest za jednostkę karty: przy opakowaniu za sztukę, tylko karta paczki z pary ma cenę za paczkę.
       pozycje: pozycje.map((p) => ({ ...p, starczyNaDni: coverDays(supplyOf(p.twId), p.sztuk), sztukWCenie: packPrice.has(p.twId) ? p.sztukWJednostce : 1 })),
-      prosby: chosen.map((r) => ({ id: r.id, handlowiec: r.salesPersonName, klient: r.salesClientName ?? null, produkt: r.symbol || r.products, sztuk: r.qty })),
+      prosby: chosen.map((r) => ({ id: r.id, handlowiec: r.salesPersonName, klient: r.salesClientName ?? null, produkt: r.symbol || r.products, sztuk: r.qty, bezKartoteki: withoutCard.has(r.id) })),
+      doUwag: notes.text || null,
       minimum: o.supplier.min_order_value ?? null,
       minimumWaluta: o.supplier.min_order_value ? (o.supplier.min_order_currency ?? "PLN") : null,
       progDarmowejDostawyNettoPln: o.supplier.free_shipping_threshold ?? null,

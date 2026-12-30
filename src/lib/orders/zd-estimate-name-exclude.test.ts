@@ -40,6 +40,15 @@ describe("matchZdNameAutoExclude", () => {
     expect(matchZdNameAutoExclude("X-Outlet-Y")?.matched).toBe("outlet");
   });
 
+  it("skrót WYC: wersalikami, na końcu, jako osobne słowo", () => {
+    for (const n of ["Pędzelek do porcelany nr 7 WYC", "Płyn izolujący 1 l niebieski WYC.", "Zestaw wosków 34-37 (20 szt.)WYC"]) {
+      expect(matchZdNameAutoExclude(n)).toEqual({ reason: "wycofane", matched: "wyc" });
+    }
+    for (const n of ["Masa wyc", "Wyciąg stanowiskowy", "Filtr do wyc", "SZTYWYC", "WYC-20 końcówka", "WYC"]) {
+      expect(matchZdNameAutoExclude(n)).toBeNull();
+    }
+  });
+
   it("wycofane pełne i ucięte na końcu nazwy", () => {
     expect(
       matchZdNameAutoExclude("Wiertło diamentowe WYCOFANE")?.reason
