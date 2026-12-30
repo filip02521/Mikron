@@ -1,5 +1,6 @@
 import { cache } from "react";
-import { fetchOwnProfileForSession } from "@/lib/auth/profile";
+import { actingUserId } from "@/lib/auth/acting-user";
+import { fetchOwnProfileForSession, fetchProfileByUserId, type ProfileRow } from "@/lib/auth/profile";
 import { assertPasswordChangeCompleted } from "@/lib/auth/must-change-password-guard";
 import {
   assertAdminNotInReadOnlyPanelPreview,
@@ -42,10 +43,7 @@ export interface SessionUser {
   theme: ThemePreference;
 }
 
-async function loadSessionUser(): Promise<SessionUser | null> {
-  const profile = await fetchOwnProfileForSession();
-  if (!profile) return null;
-
+const toSessionUser = (profile: ProfileRow & { id: string }): SessionUser => {
   return {
     id: profile.id,
     email: profile.email ?? "",
@@ -58,14 +56,24 @@ async function loadSessionUser(): Promise<SessionUser | null> {
     fontScale: profile.font_scale,
     theme: profile.theme,
   };
-}
+};
+
+const loadSessionUser = cache(async (): Promise<SessionUser | null> => {
+  const profile = await fetchOwnProfileForSession();
+  return profile && toSessionUser(profile);
+});
 
 /**
  * Sesja bieżącego żądania — React cache() deduplikuje layout + page w jednym renderze RSC.
  * Zakres = jedno żądanie. Nie czytaj sesji ponownie po zmianie profilu w tym samym żądaniu
  * (wynik może być sprzed zmiany) — użyj wartości zwróconej przez mutację.
  */
-export const getSessionUser = cache(loadSessionUser);
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const acting = actingUserId();
+  if (!acting) return loadSessionUser();
+  const profile = await fetchProfileByUserId(acting);
+  return profile && toSessionUser({ ...profile, id: acting });
+}
 
 async function requireLoggedInUser(): Promise<SessionUser> {
   const user = await getSessionUser();

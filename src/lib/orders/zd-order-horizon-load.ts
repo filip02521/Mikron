@@ -10,9 +10,9 @@ import {
   loadDeliveryEtaQuantilesForSupplierIds,
   pickQuantilesForOrderType,
 } from "@/lib/orders/delivery-eta-quantiles-load";
-import { resolveZdOrderHorizon, type ZdOrderHorizon } from "@/lib/orders/zd-order-horizon";
+import { resolveZdOrderHorizon, type ZdLineLead, type ZdOrderHorizon } from "@/lib/orders/zd-order-horizon";
 import { quantilesFromSampleRows, selectSamplesForStats } from "@/lib/orders/delivery-stats-samples";
-import { loadSubiektLeadRowsBySupplier } from "@/lib/data/subiekt-automat-lead";
+import { loadSubiektLeadRowsBySupplier, loadSubiektLineLeadBySupplier } from "@/lib/data/subiekt-automat-lead";
 import { createAdminClient } from "@/lib/db/admin";
 import { parseVacationPeriodRow, type VacationPeriod } from "@/lib/orders/vacations";
 
@@ -57,6 +57,11 @@ export async function loadZdOrderHorizons(input: {
     console.error("[zd-order-horizon] ZD → FZ z Subiekta dla automatu", e);
     return new Map<string, never[]>();
   });
+  // Czas dostawy bez braków. Błąd odczytu = pomiar z zamówień, a nie brak Kreatora.
+  const lineLeads = await loadSubiektLineLeadBySupplier(input.suppliers.map((s) => s.id), input.todayKey).catch((e: unknown) => {
+    console.error("[zd-order-horizon] czas dostawy z pozycji ZD", e);
+    return new Map<string, ZdLineLead>();
+  });
   const vacationsBySupplierId = await loadActiveVacationsBySupplier(
     input.suppliers.map((s) => s.id),
     input.todayKey
@@ -80,7 +85,8 @@ export async function loadZdOrderHorizons(input: {
         interval: resolveSupplierInterval(s.interval_raw, s.interval_weeks),
         vacations: vacationsBySupplierId.get(s.id) ?? [],
         location: s.location,
-        lead: bucket ? { p50: bucket.p50, p90: bucket.p90, nOrders: bucket.nOrders, p90FirstReceipt: bucket.firstReceiptP90 } : null,
+        lead: bucket ? { p50: bucket.p50, p90: bucket.p90, nOrders: bucket.nOrders, p50FirstReceipt: bucket.firstReceiptP50, p90FirstReceipt: bucket.firstReceiptP90 } : null,
+        lineLead: lineLeads.get(s.id) ?? null,
         automatLead: (() => {
           const rows = automatRows.get(s.id);
           if (!rows?.length) return null;

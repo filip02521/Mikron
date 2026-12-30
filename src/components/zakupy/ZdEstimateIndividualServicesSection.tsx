@@ -40,7 +40,10 @@ export function ZdEstimateIndividualServicesSection({
   className?: string;
 }) {
   const [copyState, setCopyState] = useState<"idle" | "ok" | "fail">("idle");
-  const [expanded, setExpanded] = useState(false);
+  // Towar bez kartoteki łatwo przeoczyć, więc sekcja z nim jest od razu otwarta; klik użytkownika wygrywa.
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const withoutCard = serviceLines.filter((l) => l.reason === "no_subiekt").length;
+  const expanded = toggled ?? withoutCard > 0;
 
   if (!serviceLines.length) return null;
 
@@ -66,7 +69,7 @@ export function ZdEstimateIndividualServicesSection({
   };
 
   const n = serviceLines.length;
-  const title = `Usługi (${n})`;
+  const title = withoutCard ? `Usługi i towary bez kartoteki (${n})` : `Usługi (${n})`;
 
   return (
     <section
@@ -84,7 +87,7 @@ export function ZdEstimateIndividualServicesSection({
               type="button"
               className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-1 text-left transition hover:bg-amber-100/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               aria-expanded={expanded}
-              onClick={() => setExpanded((v) => !v)}
+              onClick={() => setToggled(!expanded)}
             >
               <IconChevronDown
                 size={15}
@@ -119,6 +122,12 @@ export function ZdEstimateIndividualServicesSection({
               Trafią do uwag ZD (nie jako towar). Po utworzeniu ZD w panelu na tej
               stronie zdecydujesz, czy odznaczyć je jako Główne (oprócz pozycji
               zębowych).
+            </p>
+          ) : null}
+          {withoutCard > 0 ? (
+            <p className="mt-1.5 rounded-md bg-amber-100/80 px-2 py-1 text-[11px] leading-snug text-amber-950 ring-1 ring-inset ring-amber-200/70">
+              Bez kartoteki: {withoutCard}. Na ZD będą tylko w uwagach. Załóż
+              karty w Subiekcie, zanim przyjdzie dostawa.
             </p>
           ) : null}
           {excludedRoutedCount > 0 ? (
