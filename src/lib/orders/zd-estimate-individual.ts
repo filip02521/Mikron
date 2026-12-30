@@ -1121,6 +1121,19 @@ export function requestIdsWithoutCard(
   );
 }
 
+/** Co z próśb bez pozycji trafi do uwag ZD — ta sama funkcja i limit co przy tworzeniu, więc podgląd nie różni się od zapisu. */
+export function previewZdServiceNotes(
+  serviceLines: readonly ZdEstimateIndividualServiceLine[],
+  mark: string
+): { text: string; omittedCount: number; markFits: boolean } {
+  const done = composeZdCreateUwagiWithServices({ baseUwagi: mark, serviceLines, prioritizeServices: true });
+  return {
+    text: done.uwagi.replace(mark, "").trim(),
+    omittedCount: done.omittedServiceCount,
+    markFits: done.uwagi.includes(mark),
+  };
+}
+
 /** Filtr próśb po id (create / freeze) — bez side-effects. */
 export function filterPendingOrdersByIds(
   orders: readonly ZdEstimatePendingIndividualOrder[],

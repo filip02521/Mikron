@@ -15,6 +15,7 @@ import {
   stripZdCreateUwagiServiceBlock,
   type ZdEstimatePendingIndividualOrder,
   requestIdsWithoutCard,
+  previewZdServiceNotes,
 } from "./zd-estimate-individual";
 import type { IndividualOrder } from "@/types/database";
 
@@ -437,6 +438,25 @@ describe("buildIndividualEstimateExtras", () => {
       teethTwIds: [55],
     });
     expect(bundle.serviceLines[0]?.reason).toBe("teeth");
+  });
+
+  it("podgląd uwag liczy to samo co zapis ZD", () => {
+    const mark = "[AI-99999]";
+    const lines = (n: number, len: number) =>
+      buildIndividualEstimateExtras({
+        orders: Array.from({ length: n }, (_, i) => pending({ id: `u${i}`, subiektTwId: null, symbol: null, products: `${i} ${"x".repeat(len)}`, qty: 1 })),
+        lines: [{ tw_Id: 1, tw_Symbol: "AAA" }],
+      }).serviceLines;
+    const few = previewZdServiceNotes(lines(2, 20), mark);
+    expect(few).toMatchObject({ omittedCount: 0, markFits: true });
+    expect(few.text).toContain("x".repeat(20));
+    for (const l of [lines(4, 90), lines(5, 90), lines(12, 90)]) {
+      const saved = composeZdCreateUwagiWithServices({ baseUwagi: mark, serviceLines: l, prioritizeServices: true });
+      const seen = previewZdServiceNotes(l, mark);
+      expect(seen.omittedCount).toBe(saved.omittedServiceCount);
+      expect(seen.markFits).toBe(saved.uwagi.includes(mark));
+      expect(saved.uwagi).toContain(seen.text);
+    }
   });
 
   it("brak tw / match → no_subiekt; symbol match działa", () => {
