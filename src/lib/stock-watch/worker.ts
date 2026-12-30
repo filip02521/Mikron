@@ -26,7 +26,7 @@ import {
   zdEstimateWindowDays,
 } from "@/lib/orders/zd-estimate-manual";
 import { ZD_ESTIMATE_UI_PREFS_DEFAULTS } from "@/lib/orders/zd-estimate-prefs";
-import { runZdOrderEngine } from "@/lib/orders/zd-order-engine";
+import { runZdOrderEngine, type ZdOrderEngineOutput } from "@/lib/orders/zd-order-engine";
 import { zdDeliveryRisk, type ZdOrderHorizon } from "@/lib/orders/zd-order-horizon";
 import { loadZdOrderHorizons } from "@/lib/orders/zd-order-horizon-load";
 import type { ZdProposalHookContext } from "@/lib/orders/zd-proposal-hook-context";
@@ -386,7 +386,12 @@ export async function runSupplierZdOrder(input: {
     salesProfileRefresh: input.salesProfileRefresh,
   });
   if (!engine.ok) return { ok: false as const, reason: "rules" as const, message: engine.feedback.message };
-  const list = buildZdOrderList({
+  return { ok: true as const, engine, list: listaZdZWyliczenia(engine, engine.pendingIndividuals), window, dniZapasu, scopeId };
+}
+
+/** Lista „Do ZD” z gotowego wyliczenia i podanych próśb: bez nowych pytań do Subiekta. */
+export function listaZdZWyliczenia(engine: ZdOrderEngineOutput, pendingIndividuals: ZdOrderEngineOutput["pendingIndividuals"]) {
+  return buildZdOrderList({
     lines: engine.result.pozycje,
     packagingLookup: engine.packagingLookup,
     hardExcludedTwIds: engine.hardExcludedTwIds,
@@ -395,13 +400,12 @@ export async function runSupplierZdOrder(input: {
     bomRefs: engine.bomRefs,
     missingBomTwIds: engine.missingBomTwIds,
     teethTwIds: engine.teethTwIds,
-    pendingIndividuals: engine.pendingIndividuals,
+    pendingIndividuals,
     // Jak Workbench po Policz: brak resolve = pusta mapa (bez korekty overlap).
     prosbaReservedByTwId: engine.prosbaReservedByTwId ?? new Map(),
     extrasPolicy: engine.extrasPolicy,
     minStockByTwId: engine.minStockByTwId,
   });
-  return { ok: true as const, engine, list, window, dniZapasu, scopeId };
 }
 
 /**

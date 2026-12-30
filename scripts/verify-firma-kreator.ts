@@ -145,6 +145,9 @@ async function seed(db: pg.Client) {
     rezerwacja: await ask(alfa, T.rezerwacja, "5", { source_zk_number: "ZK 5/M/01/2026", sales_client_kh_id: 700 }),
     pelny: await ask(alfa, T.pelny, "4"),
     wstrzymana: await ask(alfa, T.pelny, "7", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
+    // Dwie prośby na ten sam towar w paczkach po 12: jedna czeka na decyzję zakupów, więc nie wolno jej kupić razem z drugą.
+    sztuki: await ask(alfa, T.sztuki, "2"),
+    sztukiWstrzymana: await ask(alfa, T.sztuki, "30", { procurement_flag: "11111111-1111-4111-8111-111111111104" }),
     beta: await ask(beta, T.osobny, "2", { procurement_flag: "11111111-1111-4111-8111-111111111101" }),
   };
   await q(`INSERT INTO stock_watch_runs (run_date, sales_end_date, status) VALUES ($1, $2, 'ok')`, [key(0), key(-1)]);
@@ -181,6 +184,47 @@ async function main() {
   const got = Object.fromEntries(sheet.pozycje.lista.map((l) => [l.symbol, [l.ilosc, l.jednostka, l.sztuk]]));
   console.log(JSON.stringify(got));
   if (process.argv.includes("--pokaz")) console.log(JSON.stringify(sheet, null, 1));
+
+  // 1a. Pełny odczyt: każdy towar zakresu, w partiach, z tego samego wyliczenia; też niczego nie zapisuje.
+  const beforeFull = await writes();
+  type Full = { stan: string; obliczenie: string; stron: number; razem: number; wszystkieTwId: number[]; pozycje: Array<{ twId: number; symbol: string; naLiscie: boolean; dlaczegoNie: string | null; ilosc: { naZd: number; sztuk: number } | null; opakowanie: { krokZd: number; krokSztuk: number }; rezerwacje: Array<{ zk: string; sztuk: number }> | null; zapas: { dostepne: number } }> };
+  const full = (await read("kreator_pelny", "dostawca=alfa testowa&limit=7")) as unknown as Full;
+  const parts = [...full.pozycje];
+  for (let s = 2; s <= full.stron; s += 1) parts.push(...((await read("kreator_pelny", `dostawca=alfa testowa&limit=7&strona=${s}&obliczenie=${full.obliczenie}`)) as unknown as Full).pozycje);
+  eq(`pełny odczyt niczego nie zapisał (${full.stron} partii)`, await writes(), beforeFull);
+  eq("każdy towar zakresu jest dokładnie raz", parts.map((x) => x.twId), products.map((x) => x.tw).sort((a, b) => a - b));
+  eq("te same ilości co odczyt kreator", parts.filter((x) => x.ilosc).map((x) => [x.twId, x.ilosc!.naZd, x.ilosc!.sztuk]), sheet.pozycje.lista.map((l) => [l.twId, l.ilosc, l.sztuk]).sort((a, b) => a[0]! - b[0]!));
+  eq("każdy towar spoza listy ma powód", parts.filter((x) => !x.naLiscie && !x.dlaczegoNie).map((x) => x.symbol), []);
+  const one = (symbol: string) => parts.find((x) => x.symbol === symbol)!;
+  eq("wykluczony mówi, że wykluczony", one("WYKL-G").dlaczegoNie, "wykluczony z zamówień");
+  eq("paleta: krok to pełna paleta", [one("PALETA-10").opakowanie.krokZd, one("PALETA-10").opakowanie.krokSztuk], [48, 480]);
+  eq("sztuki w wielokrotności: krok to paczka", [one("SZTUKI-12").opakowanie.krokZd, one("SZTUKI-12").opakowanie.krokSztuk], [12, 12]);
+  eq("rezerwacja ma numer zamówienia", one("REZERWACJA-J").rezerwacje?.map((x) => [x.zk, x.sztuk]), [["ZK 5/M/01/2026", 5]]);
+  // Dwie sztuki pierwszej prośby są na półce, więc zostają w rachunku zapasu.
+  // Wstrzymana prośba: druga ilość jest policzona od nowa bez niej, w pełnych paczkach, a nie odjęta od gotowej.
+  const held = one("SZTUKI-12") as unknown as { ilosc: { naZd: number; sztuk: number; potrzebaSztuk: number }; prosby: Array<{ id: string; sztuk: number; wynik: string | null }>; bezWstrzymanychProsb: { naZd: number; sztuk: number; potrzebaSztuk: number } | null };
+  eq("prośby mają wynik podpowiedzi", held.prosby.map((x) => [x.id, x.sztuk, x.wynik]).sort(), [[prosby.sztuki, 2, "nie zamawiaj"], [prosby.sztukiWstrzymana, 30, "czekaj"]].sort());
+  eq("bez wstrzymanej prośby potrzeba jest mniejsza o jej sztuki, a ilość dalej w pełnych paczkach", held.bezWstrzymanychProsb && [held.ilosc.potrzebaSztuk - held.bezWstrzymanychProsb.potrzebaSztuk, held.bezWstrzymanychProsb.sztuk % 12, held.bezWstrzymanychProsb.sztuk >= held.bezWstrzymanychProsb.potrzebaSztuk], [30, 0, true]);
+  eq("towar bez wstrzymanej prośby nie ma drugiej ilości", (one("PROSBA-E") as unknown as { bezWstrzymanychProsb: unknown }).bezWstrzymanychProsb, null);
+  eq("partia z innego obliczenia nie skleja się z tą", ((await read("kreator_pelny", `dostawca=alfa testowa&strona=2&obliczenie=${"0".repeat(16)}`)) as unknown as Full).stan, "nowe obliczenie");
+  // Prośba zmieniona w trakcie: stare ilości nie wychodzą obok nowych próśb, a po przeliczeniu wszystko jest z jednej chwili.
+  const { quantity: ileBylo, procurement_flag: flagaBylo } = (await db.query("SELECT quantity, procurement_flag FROM individual_orders WHERE id = $1", [prosby.naProsbe])).rows[0] as { quantity: string; procurement_flag: string | null };
+  const druga = `dostawca=alfa testowa&limit=7&strona=2&obliczenie=${full.obliczenie}`;
+  await db.query("UPDATE individual_orders SET quantity = '9' WHERE id = $1", [prosby.naProsbe]);
+  eq("po zmianie prośby dalsza partia nie wychodzi ze starego arkusza", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "liczy się");
+  const nowy = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full & { prosby: Array<Record<string, unknown>> };
+  eq("nowy arkusz ma nową ilość prośby", [nowy.stan, nowy.pozycje.find((x) => x.symbol === "PROSBA-E")?.ilosc?.naZd, nowy.prosby.find((x) => x.id === prosby.naProsbe)?.ilosc], ["policzone", 9, "9"]);
+  eq("pełny odczyt nie podaje klienta ani handlowca", nowy.prosby.some((x) => "klient" in x || "handlowiec" in x), false);
+  eq("stary numer po przeliczeniu nie przechodzi", ((await read("kreator_pelny", druga)) as unknown as Full).stan, "nowe obliczenie");
+  await db.query("UPDATE individual_orders SET quantity = $2 WHERE id = $1", [prosby.naProsbe, ileBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa"); // odrzuca arkusz ze zmienioną prośbą
+  const flaga = (await read("kreator_pelny", "dostawca=alfa testowa&limit=200")) as unknown as Full;
+  eq("po cofnięciu zmiany odczyt znów jest policzony", flaga.stan, "policzone");
+  await db.query("UPDATE individual_orders SET procurement_flag = '11111111-1111-4111-8111-111111111104' WHERE id = $1", [prosby.naProsbe]);
+  const poFladze = (await read("kreator_pelny", `dostawca=alfa testowa&limit=200&strona=2&obliczenie=${flaga.obliczenie}`)) as unknown as Full;
+  eq("zmiana samej flagi zakupów też unieważnia arkusz", poFladze.stan, "liczy się");
+  await db.query("UPDATE individual_orders SET procurement_flag = $2 WHERE id = $1", [prosby.naProsbe, flagaBylo]);
+  await read("kreator_pelny", "dostawca=alfa testowa");
 
   // 2. Ekran Kreatora: to, co poszłoby w „Utwórz ZD”, z tych samych danych Subiekta.
   const ctx = await loadSupplierOrderContext(alfa);
