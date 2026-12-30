@@ -5,11 +5,10 @@ vi.mock("@/lib/subiekt/api", () => ({ fetchSubiektZdEstimateZkPage: zk, fetchSub
 vi.mock("@/lib/db/pool", () => ({ query: vi.fn().mockResolvedValue({ rows: [] }) }));
 vi.mock("@/lib/stock-watch/data", () => ({ listZdPurchaseLinesForTw: zakupy }));
 
-import { query } from "@/lib/db/pool";
 import { computeZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
 import type { ManualZdEstimateLine } from "@/lib/orders/zd-estimate-manual";
 import { parseFirmaParams } from "@/lib/services/firma-params";
-import { czasLinii, daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, PARTIA_MAX, pozycjaSilnika, prosbaDoPlanu, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, udzialySprzedazy, ZAKUPY_MAX, type PelnaPozycja } from "@/lib/services/firma-kreator-pelny";
+import { daneTowarow, kroki, numerObliczenia, numerOdczytu, partia, PARTIA_MAX, pozycjaSilnika, prosbaDoPlanu, rezerwacjeTowarow, sprzedazDokumentow, teSameProsby, udzialySprzedazy, ZAKUPY_MAX, type PelnaPozycja } from "@/lib/services/firma-kreator-pelny";
 
 const poz = (n: number): PelnaPozycja[] => Array.from({ length: n }, (_, i) => ({ twId: i + 1, symbol: `TEST-${i + 1}`, nazwa: "Towar testowy", naLiscie: i % 3 === 0 }));
 const arkusz = (n: number) => ({ obliczenie: "a".repeat(16), naglowek: { kompletnosc: {} }, pozycje: poz(n) });
@@ -107,12 +106,6 @@ describe("kreator_pelny: sprzedaż i rezerwacje", () => {
     expect((await sprzedazDokumentow([1, 2], { dataOd: "2027-01-01", dataDo: "2027-01-30" }, Date.now() - 1)).size).toBe(0);
     expect((await rezerwacjeTowarow([1, 2], Date.now() - 1)).size).toBe(0);
     expect([docs.mock.calls.length, zk.mock.calls.length]).toEqual([0, 0]);
-  });
-  it("czas dostawy ważony liniami: brak próbek i brak kontrahenta to null", async () => {
-    vi.mocked(query).mockResolvedValueOnce({ rows: [{ mediana: 11, p90: 14, probek: 100 }] } as never).mockResolvedValueOnce({ rows: [{ mediana: null, p90: null, probek: 0 }] } as never);
-    expect(await czasLinii(5, "2027-01-10")).toEqual({ mediana: 11, p90: 14, probek: 100 });
-    expect(await czasLinii(5, "2027-01-10")).toBeNull();
-    expect(await czasLinii(null, "2027-01-10")).toBeNull();
   });
   it("ucięta historia zakupów jest nazwana", async () => {
     zakupy.mockResolvedValueOnce([]).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX }, (_, i) => ({ subiektTwId: 1, dokId: i }))).mockResolvedValueOnce(Array.from({ length: ZAKUPY_MAX + 1 }, (_, i) => ({ subiektTwId: 1, dokId: i })));

@@ -5,7 +5,6 @@
  */
 import { createHash } from "node:crypto";
 import { query } from "@/lib/db/pool";
-import { SUBIEKT_DOC_TYPE_FZ, SUBIEKT_DOC_TYPE_ZD } from "@/lib/orders/subiekt-lead-times";
 import { computeZdPackOrderQty, type PackagingLookup, type ZdPackOrderQty } from "@/lib/orders/zd-estimate-packaging";
 import type { ManualZdEstimateLine } from "@/lib/orders/zd-estimate-manual";
 import { listZdPurchaseLinesForTw, type ZdPurchaseLineRow } from "@/lib/stock-watch/data";
@@ -106,39 +105,6 @@ export async function daneTowarow(ids: readonly number[], todayKey: string) {
     else zakupy.set(z.subiektTwId, [z]);
   }
   return { otwarteZd, dniBezTowaru, klasa, decyzje, inniDostawcy, serwis, zakupy, zakupyUciete: historia.length > ZAKUPY_MAX };
-}
-
-/**
- * Czas dostawy ważony liniami: od ZD do pierwszej faktury do niego, z ostatnich 12 miesięcy. Próbki dostawcy liczą każde ZD raz,
- * więc małe ZD na towar, którego dostawca nie ma, waży tyle co sto linii, które przyszły w dwa tygodnie.
- * Zasady jak w `subiekt-lead-times`: ZD resztowe należy do pierwotnego, faktura tego samego dostawcy, a data z ostatniego dnia miesiąca jest niepewna.
- */
-export async function czasLinii(khId: number | null, todayKey: string) {
-  if (!khId) return null;
-  const { rows } = await query<{ mediana: number | null; p90: number | null; probek: number }>(
-    `WITH RECURSIVE lancuch AS (
-       SELECT zd.dok_id AS poczatek, zd.dok_id, 0 AS n
-         FROM subiekt_purchase_docs zd
-        WHERE zd.typ = $3 AND zd.kh_id = $1 AND zd.data_wyst BETWEEN $2::date - 365 AND $2::date
-          AND NOT EXISTS (SELECT 1 FROM subiekt_purchase_docs p WHERE p.dok_id = zd.do_dok_id AND p.typ = $3 AND p.kh_id = $1)
-       UNION
-       SELECT l.poczatek, z.dok_id, l.n + 1
-         FROM lancuch l JOIN subiekt_purchase_docs z ON z.do_dok_id = l.dok_id AND z.typ = $3 AND z.kh_id = $1
-        WHERE l.n < 20
-     ), dostawy AS (
-       SELECT l.poczatek, min(coalesce(fz.data_mag, fz.data_wyst))::date AS dzien
-         FROM lancuch l JOIN subiekt_purchase_docs fz ON fz.do_dok_id = l.dok_id AND fz.typ = $4 AND fz.kh_id = $1
-        WHERE coalesce(fz.data_mag, fz.data_wyst)::date <= $2::date
-        GROUP BY 1
-       HAVING NOT bool_or(extract(month FROM coalesce(fz.data_mag, fz.data_wyst)::date + 1) <> extract(month FROM coalesce(fz.data_mag, fz.data_wyst)::date))
-     )
-     SELECT percentile_disc(0.5) WITHIN GROUP (ORDER BY d.dzien - x.dok_date)::int AS mediana, percentile_disc(0.9) WITHIN GROUP (ORDER BY d.dzien - x.dok_date)::int AS p90, count(*)::int AS probek
-       FROM dostawy d JOIN zd_purchase_lines x ON x.dok_id = d.poczatek
-      WHERE d.dzien >= x.dok_date`,
-    [khId, todayKey, SUBIEKT_DOC_TYPE_ZD, SUBIEKT_DOC_TYPE_FZ]
-  );
-  const w = rows[0];
-  return w && w.probek > 0 ? w : null;
 }
 
 /** Sprzedaż dokument po dokumencie dla pozycji do zamówienia; błąd jednego towaru to `null` i wpis w brakach, a nie cisza. */
