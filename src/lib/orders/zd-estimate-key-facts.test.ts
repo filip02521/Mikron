@@ -91,6 +91,7 @@ describe("zdCoverageNeed — urlop dostawcy", () => {
 
 describe("zdLeadSourceNote", () => {
   it("opis według źródła liczby, p90 nie jest „zwykle”", () => {
+    expect(zdLeadSourceNote("lines", true)).toBe("9 na 10 pozycji, bez braków");
     expect(zdLeadSourceNote("p90", true)).toBe("9 na 10 dostaw w tym czasie");
     expect(zdLeadSourceNote("p50", true)).toBe("typowo, mało dostaw w historii");
     expect(zdLeadSourceNote("default", true)).toBe("brak historii, przyjęto tydzień");

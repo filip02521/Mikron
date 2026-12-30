@@ -323,6 +323,42 @@ async function main() {
   eq("ponowne oznaczenie niczego nie zmienia", [again.oznaczone, await next()], [0, plan1]);
   await refused("drugi raz te same prośby", order, "już nie czekają");
 
+  // 7a. Czas dostawy z pozycji ZD: braki u dostawcy go nie wydłużają.
+  const { loadSubiektLineLeadBySupplier } = await import("../src/lib/data/subiekt-automat-lead");
+  const testowy = async (name: string, kh: number) => (await db.query("INSERT INTO suppliers (name, location, subiekt_kh_id) VALUES ($1, 'POLSKA', $2) RETURNING id", [name, kh])).rows[0].id as string;
+  const [gamma, delta, epsilon] = [await testowy("Gamma Testowa", KH + 10), await testowy("Delta Testowa", KH + 14), await testowy("Epsilon Testowa", KH + 14)];
+  await db.query("INSERT INTO supplier_subiekt_kh_aliases (supplier_id, subiekt_kh_id) VALUES ($1, $2), ($3, $4)", [gamma, KH + 13, delta, KH + 11]);
+  let nr = 900_000;
+  const dok = async (typ: number, kh: number, data: string, od: number | null, linii = 0, status = 8) => {
+    nr += 1;
+    await db.query("INSERT INTO subiekt_purchase_docs (dok_id, typ, kh_id, data_wyst, data_mag, status, do_dok_id) VALUES ($1,$2,$3,$4,$4,$5,$6)", [nr, typ, kh, data, status, od]);
+    for (let i = 1; i <= linii; i++) await db.query("INSERT INTO zd_purchase_lines (dok_id, subiekt_tw_id, dok_date, kh_id, qty) VALUES ($1,$2,$3,$4,1)", [nr, i, data, kh]);
+    return nr;
+  };
+  await db.query("DELETE FROM subiekt_purchase_docs WHERE dok_id > 900000");
+  await db.query("DELETE FROM zd_purchase_lines WHERE dok_id > 900000");
+  const DZIS = "2027-06-20";
+  // Duże ZD: część przyszła po 10 dniach, reszta (ZD resztowe) nadal czeka albo przyszła po 70 dniach.
+  const duze = await dok(15, KH + 10, "2027-03-01", null, 60);
+  await dok(1, KH + 10, "2027-03-11", duze);
+  await dok(15, KH + 10, "2027-03-11", duze, 5, 6);
+  const drugie = await dok(15, KH + 13, "2027-03-02", null, 40); // drugi kontrahent tego samego dostawcy
+  const reszta = await dok(15, KH + 13, "2027-03-14", drugie, 3);
+  await dok(1, KH + 13, "2027-03-14", drugie);
+  await dok(1, KH + 13, "2027-05-31", reszta); // niepewna data późniejszej faktury nie skreśla pierwszej dostawy
+  // Pięć ZD po jednej pozycji na towar, którego dostawca nie miał.
+  for (let i = 0; i < 5; i++) await dok(1, KH + 10, `2027-05-1${i}`, await dok(15, KH + 10, `2027-03-1${i}`, null, 1));
+  // Nie liczą się: faktura z ostatniego dnia miesiąca, z przyszłości, innego kontrahenta i ZD sprzed roku.
+  await dok(1, KH + 10, "2027-04-30", await dok(15, KH + 10, "2027-04-01", null, 50));
+  await dok(1, KH + 10, "2027-06-25", await dok(15, KH + 10, "2027-04-02", null, 50));
+  await dok(1, KH + 11, "2027-04-05", await dok(15, KH + 10, "2027-04-03", null, 50));
+  await dok(1, KH + 10, "2026-06-04", await dok(15, KH + 10, "2026-06-01", null, 50));
+  await dok(1, KH + 14, "2027-04-05", await dok(15, KH + 14, "2027-04-01", null, 80)); // kontrahent wspólny dla dwóch dostawców
+  await dok(1, KH + 11, "2027-04-08", await dok(15, KH + 11, "2027-04-05", null, 7));
+  const linie = await loadSubiektLineLeadBySupplier([gamma, delta, epsilon], DZIS);
+  eq("czas dostawy z pozycji: braki, wspólny kontrahent i niepewne daty nie liczą się", [linie.get(gamma), linie.get(delta), linie.get(epsilon) ?? null], [{ p50: 10, p90: 12, count: 105 }, { p50: 3, p90: 3, count: 7 }, null]);
+  eq("czas dostawy z pozycji: pusta lista dostawców", (await loadSubiektLineLeadBySupplier([], DZIS)).size, 0);
+
   await Promise.all(later);
   // 8. Subiekt nie odpowiada: bez ilości i z powodem dla człowieka.
   server.close();

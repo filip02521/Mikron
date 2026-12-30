@@ -31,11 +31,32 @@ describe("resolveZdOrderHorizon", () => {
     lead: { p50: 5, p90: 15, nOrders: 8 },
   };
 
-  it("automat: czas do pierwszej dostawy zamiast pełnej realizacji (zaległe pozycje wiszą w otwartych ZD)", () => {
+  it("czas do pierwszej dostawy zamiast pełnej realizacji (zaległe pozycje wiszą w otwartych ZD)", () => {
     // pełna realizacja p90 30 dni rob. (jedna pozycja z zaległości), pierwsza dostawa p90 5 dni rob.
     const h = resolveZdOrderHorizon({ ...base, lead: { p50: 5, p90: 30, nOrders: 8, p90FirstReceipt: 5 } });
-    expect(h.leadDays).toBeGreaterThan(40);
-    expect(h.automatLeadDays).toBe(7);
+    expect(h.fullLeadDays).toBeGreaterThan(40);
+    expect(h).toMatchObject({ leadDays: 7, leadBusinessDays: 5, leadSource: "p90", automatLeadDays: 7 });
+    expect(resolveZdOrderHorizon({ ...base, lead: { p50: 20, p90: 30, nOrders: 3, p50FirstReceipt: 5 } })).toMatchObject({ leadDays: 7, leadSource: "p50" });
+  });
+
+  it("braki u dostawcy nie wydłużają czasu dostawy: liczą się pozycje, a ilości automatu zostają przy swoim pomiarze", () => {
+    const lead = { p50: 8, p90: 35, nOrders: 40, p90FirstReceipt: 19 };
+    const lineLead = { p50: 12, p90: 15, count: 900 };
+    const bez = resolveZdOrderHorizon({ ...base, lead });
+    const h = resolveZdOrderHorizon({ ...base, lead, lineLead });
+    expect(h).toMatchObject({ leadDays: 15, leadBusinessDays: null, leadSource: "lines", leadSampleCount: 900, lineLead });
+    expect([h.fullLeadDays, h.automatLeadDays]).toEqual([bez.fullLeadDays, bez.automatLeadDays]);
+    expect(h.horizonDays).toBe(36); // 21 dni do następnego zamówienia + 15
+    expect(formatZdHorizonBreakdown(h)).toContain("dostawa ~15 d (9 na 10 pozycji z 900, bez braków u dostawcy)");
+    // dłuższy pomiar z pozycji też wygrywa: dużych zamówień nie przykrywają małe, szybkie
+    expect(resolveZdOrderHorizon({ ...base, lead: { ...lead, p90FirstReceipt: 3 }, lineLead }).leadDays).toBe(15);
+  });
+
+  it("za mało pozycji: czas z zamówień, a pomiar zostaje do wglądu", () => {
+    const lineLead = { p50: 2, p90: 4, count: 49 };
+    expect(resolveZdOrderHorizon({ ...base, lineLead })).toMatchObject({ leadDays: 21, leadSource: "p90", leadSampleCount: 8, lineLead });
+    expect(resolveZdOrderHorizon({ ...base, lineLead: { ...lineLead, count: 50 } })).toMatchObject({ leadDays: 4, leadSource: "lines" });
+    expect(resolveZdOrderHorizon({ ...base, lead: null, lineLead: { ...lineLead, count: 50 } })).toMatchObject({ leadDays: 4, automatLeadDays: 7 });
   });
   it("automat u dostawcy „OSOBNO”: ZD → FZ z Subiekta zamiast przyjęć z aplikacji", () => {
     // przyjęcia w aplikacji: p90 15 dni rob.; ZD → FZ z Subiekta: pełna 6, pierwsza dostawa 3 dni rob.
@@ -46,12 +67,12 @@ describe("resolveZdOrderHorizon", () => {
     expect(few.automatLeadDays).toBe(resolveZdOrderHorizon(base).automatLeadDays);
   });
 
-  it("automat bez próbek pierwszej dostawy albo przy < 5 zamówieniach — jak leadDays; nigdy dłużej niż leadDays", () => {
-    expect(resolveZdOrderHorizon(base).automatLeadDays).toBe(resolveZdOrderHorizon(base).leadDays);
+  it("automat bez próbek pierwszej dostawy albo przy < 5 zamówieniach — jak pełna realizacja; nigdy dłużej", () => {
+    expect(resolveZdOrderHorizon(base).automatLeadDays).toBe(resolveZdOrderHorizon(base).fullLeadDays);
     const few = resolveZdOrderHorizon({ ...base, lead: { p50: 5, p90: 15, nOrders: 3, p90FirstReceipt: 2 } });
-    expect(few.automatLeadDays).toBe(few.leadDays);
+    expect(few.automatLeadDays).toBe(few.fullLeadDays);
     const odd = resolveZdOrderHorizon({ ...base, lead: { p50: 5, p90: 3, nOrders: 8, p90FirstReceipt: 9 } });
-    expect(odd.automatLeadDays).toBe(odd.leadDays);
+    expect([odd.automatLeadDays, odd.leadDays]).toEqual([odd.fullLeadDays, odd.fullLeadDays]);
   });
 
   it("horyzont = do następnego zamówienia + p90 dostawy, gdy dłuższy niż zapas", () => {
