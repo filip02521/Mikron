@@ -8,6 +8,7 @@
  *      ta sama zgoda wysłana drugi raz po zerwanym połączeniu dostaje wynik pierwszej, a inna ruszy od nowa.
  */
 import { createHash } from "node:crypto";
+import { unwrapActionResult } from "@/lib/actions/action-error";
 import { runAsUser } from "@/lib/auth/acting-user";
 import { query } from "@/lib/db/pool";
 import { forgetRequest, oncePerRequest } from "@/lib/once-per-request";
@@ -186,7 +187,8 @@ export async function wykonajCzynnosc(nazwa: string, c: Czynnosc, input: Record<
       const bezZmian = async () => skrot(await c.stan(d, writer)) === skrot(przed);
       let wynik: unknown;
       try {
-        wynik = await c.zapisz(d, writer);
+        // Część akcji oddaje odmowę jako `actionError` zamiast rzucać: tu znów jest wyjątkiem, inaczej wyszłaby jako udany zapis.
+        wynik = await unwrapActionResult(c.zapisz(d, writer));
       } catch (e) {
         if (e instanceof FirmaWriteError) throw e;
         // Akcja rzuciła błąd: pewna odmowa jest tylko wtedy, gdy stan został taki sam i nie mógł wyjść mail.

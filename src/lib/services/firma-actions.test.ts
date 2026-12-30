@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 const query = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db/pool", () => ({ query }));
 
+import { runActionSafely } from "@/lib/actions/action-error";
 import { actingUserId } from "@/lib/auth/acting-user";
 import { czynnosc, odmowa, opisCzynnosci, wykonajCzynnosc } from "./firma-actions";
 
@@ -98,6 +99,20 @@ it("odmowa akcji jest pewna i nie blokuje następnej próby", async () => {
   zapisz.mockResolvedValueOnce({ success: false, error: "Brak pliku." });
   await expect(wykonaj({ ilosc: 5, odcisk: o })).rejects.toMatchObject({ status: 409, message: "Brak pliku." });
   expect(await wykonaj({ ilosc: 5, odcisk: o })).toMatchObject({ po: { ilosc: 5 } });
+});
+
+it("odmowa z runActionSafely (actionError) nie wychodzi jako zapis", async () => {
+  const odmow = () => runActionSafely(async () => { throw new Error("Towar jest na stanie."); });
+  const o = await odcisk();
+  zapisz.mockImplementationOnce(odmow);
+  await expect(wykonaj({ ilosc: 5, odcisk: o })).rejects.toMatchObject({ status: 409, message: "Towar jest na stanie." });
+  expect(await wykonaj({ ilosc: 5, odcisk: o })).toMatchObject({ po: { ilosc: 5 } }); // odmowa nie blokuje ponowienia
+  // część zdążyła się zapisać albo mógł wyjść mail: wynik niepewny, nie odmowa
+  baza.ilosc = 1;
+  zapisz.mockImplementation(async () => { baza.ilosc = 3; return odmow(); });
+  await expect(wykonaj({ ilosc: 5, odcisk: await odcisk({}, `ae-czesc${nr}`) }, undefined, `ae-czesc${nr}`)).rejects.not.toMatchObject({ status: 409 });
+  zapisz.mockImplementation(odmow);
+  await expect(wykonaj({ ilosc: 5, odcisk: await odcisk({}, `ae-mail${nr}`) }, true, `ae-mail${nr}`)).rejects.not.toMatchObject({ status: 409 });
 });
 
 it("wyjątek: gdy stan się nie zmienił, to odmowa; gdy się zmienił albo mógł wyjść mail, wynik jest niepewny", async () => {
