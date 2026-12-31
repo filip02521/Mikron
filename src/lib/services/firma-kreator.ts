@@ -3,6 +3,7 @@
  * `zd_sprawdz` też nie zapisuje. `zd_utworz` i `zd_oznacz` idą dopiero po zgodzie właściciela w biurze firmy AI:
  * ZD powstaje drogą Kreatora, a potem prośby i plan dostawcy są oznaczane jak z ekranu.
  */
+import { zdHistoryWarning } from "./zd-history-warning";
 import { fetchProcurementFlagDefinitions, fetchSuppliersOnVacationNow, fetchSuppliersPlannedVacation, fetchSuppliersWithSchedules } from "@/lib/data/queries";
 import { fetchTeethProductTwIdSet } from "@/lib/data/teeth-products";
 import { fetchLatestZdAutoProposal } from "@/lib/data/zd-auto-proposals";
@@ -156,7 +157,8 @@ async function computeSheet(supplierId: string): Promise<Sheet> {
       }
       if (line.staleOpenZd?.docs.length) ostrzezenia.push(`zaległe ZD nie liczą się jako towar w drodze: ${line.staleOpenZd.docs.map((d) => `${d.dokNr ?? d.dokId} (termin ${d.termin ?? "brak"})`).join(", ")}`);
       const last = engine.historyByTwId?.get(tw);
-      if (last && last.lastOrderedQty > 0 && (l.zdUnits >= 3 * last.lastOrderedQty || 3 * l.zdUnits <= last.lastOrderedQty)) ostrzezenia.push(`ostatnio na ZD było ${last.lastOrderedQty} ${unit.jednostka} (${last.linkedAt.slice(0, 10)}), teraz ${l.zdUnits}`);
+      const warning = last && zdHistoryWarning(last.lastOrderedQty, l.piecesArriving, last.linkedAt);
+      if (warning) ostrzezenia.push(warning);
       if (line.salesTrackQtyReview) ostrzezenia.push("Kreator oznacza tę ilość do weryfikacji");
       if (line.salesProfile?.kind === "spike") ostrzezenia.push("sprzedaż skoczyła wobec typowego miesiąca: sprawdź, czy to nie jednorazowe zamówienie");
       if (line.salesProfile?.kind === "rare") ostrzezenia.push("towar sprzedaje się rzadko");
