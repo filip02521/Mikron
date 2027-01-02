@@ -1,12 +1,9 @@
-import { addDays } from "date-fns";
-import { describe, expect, it } from "vitest";
-import { formatDateString } from "./dates";
+import { describe, expect, it, vi } from "vitest";
 import type { MyOrderRow } from "./my-order-presenter";
 import {
   formatCollapsedDeliveryTimingLabel,
   myOrderCollapsedMobileTiming,
 } from "./my-order-collapsed-mobile-timing";
-import { todayInWarsaw } from "@/lib/time/warsaw";
 import { createTestMyOrderRow } from "./test-fixtures";
 
 function row(extra: Partial<MyOrderRow> = {}): MyOrderRow {
@@ -30,24 +27,29 @@ describe("formatCollapsedDeliveryTimingLabel", () => {
     ).toBe("Dostępne od · 18.06.2026");
   });
 
-  it("preferuje termin ZD nad szacunkiem", () => {
-    const tomorrow = addDays(todayInWarsaw(), 1);
-    const deadline = formatDateString(tomorrow);
-    const shortDate = formatDateString(tomorrow, "dd.MM");
-
-    expect(
-      formatCollapsedDeliveryTimingLabel(
-        row({
-          timingLabel: "ok. 10.05.2026 (~5 dni rob.)",
-          zdFulfillment: {
-            deadline,
-            dokNr: "ZD/1/2026",
-            syncedAt: null,
-            source: "zd",
-          },
-        })
-      )
-    ).toMatch(new RegExp(`^\\S+ ${shortDate.replace(".", "\\.")} · jutro\x24`));
+  it.each([
+    ["2026-12-30", "2026-12-31", "Czw 31.12 · jutro"],
+    ["2026-12-31", "2027-01-01", "Pt 01.01.2027 · jutro"],
+  ])("preferuje termin ZD nad szacunkiem, dziś %s", (today, deadline, label) => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(today + "T12:00:00Z"));
+      expect(
+        formatCollapsedDeliveryTimingLabel(
+          row({
+            timingLabel: "ok. 10.05.2026 (~5 dni rob.)",
+            zdFulfillment: {
+              deadline,
+              dokNr: "ZD/1/2026",
+              syncedAt: null,
+              source: "zd",
+            },
+          })
+        )
+      ).toBe(label);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
